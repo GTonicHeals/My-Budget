@@ -1,0 +1,112 @@
+import { useState, type ReactNode } from "react";
+import { Link, NavLink, useNavigate } from "react-router";
+import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import * as Dialog from "@radix-ui/react-dialog";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { useMonth } from "./MonthContext";
+import { useIsPhone } from "./useIsPhone";
+import { extensions } from "./extensions";
+import {
+  MORE_NAV,
+  MORE_UTILITY_NAV,
+  PHONE_MORE_NAV,
+  PHONE_NAV,
+  PRIMARY_NAV,
+  SIGN_OUT,
+  signOut,
+  type NavItem,
+} from "./nav";
+import s from "./AppShell.module.css";
+
+const extraItems = extensions.flatMap((e) => e.navItems ?? []);
+
+function MonthPicker({ short }: { short?: boolean }) {
+  const { prev, next, label, year, month } = useMonth();
+  const text = short
+    ? new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: "short", year: "numeric" })
+    : label;
+  return (
+    <div className={s.month}>
+      <button className={s.iconBtn} onClick={prev} aria-label="Previous month"><ChevronLeft size={18} /></button>
+      <span aria-live="polite">{text}</span>
+      <button className={s.iconBtn} onClick={next} aria-label="Next month"><ChevronRight size={18} /></button>
+    </div>
+  );
+}
+
+function DesktopShell({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  return (
+    <>
+      <header className={s.top}>
+        <Link to="/" className={s.wordmark}>Budget</Link>
+        <nav className={s.tabs} aria-label="Primary">
+          {[...PRIMARY_NAV, ...extraItems].map((n) => (
+            <NavLink key={n.key} to={n.path} end={n.path === "/"} className={s.tab}>{n.label}</NavLink>
+          ))}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger className={s.moreBtn}>More <ChevronDown size={14} style={{ verticalAlign: "middle" }} /></DropdownMenu.Trigger>
+            <DropdownMenu.Portal>
+              <DropdownMenu.Content className={s.menu} align="start" sideOffset={6}>
+                {MORE_NAV.map((n) => (
+                  <DropdownMenu.Item key={n.key} asChild><Link to={n.path} className={s.item}>{n.label}</Link></DropdownMenu.Item>
+                ))}
+                <DropdownMenu.Separator className={s.sep} />
+                {MORE_UTILITY_NAV.map((n) => (
+                  <DropdownMenu.Item key={n.key} asChild><Link to={n.path} className={s.item}>{n.label}</Link></DropdownMenu.Item>
+                ))}
+                <DropdownMenu.Item className={s.item} onSelect={() => void signOut()}>{SIGN_OUT.label}</DropdownMenu.Item>
+              </DropdownMenu.Content>
+            </DropdownMenu.Portal>
+          </DropdownMenu.Root>
+        </nav>
+        <MonthPicker />
+        <button className={s.pill} onClick={() => navigate("/activity?add=1")}>+ Add</button>
+      </header>
+      <main className={s.main}>{children}</main>
+    </>
+  );
+}
+
+function PhoneShell({ children }: { children: ReactNode }) {
+  const navigate = useNavigate();
+  const [sheet, setSheet] = useState(false);
+  const sheetItems: NavItem[] = [...PHONE_MORE_NAV, ...MORE_UTILITY_NAV];
+  return (
+    <>
+      <header className={s.phoneTop}>
+        <Link to="/" className={s.wordmark}>Budget</Link>
+        <MonthPicker short />
+      </header>
+      <main className={s.phoneMain}>{children}</main>
+      <button className={s.fab} aria-label="Add transaction" onClick={() => navigate("/activity?add=1")}><Plus size={22} /></button>
+      <nav className={s.bottom} aria-label="Primary">
+        {PHONE_NAV.map((n) =>
+          n.key === "more" ? (
+            <button key={n.key} className={s.bTab} onClick={() => setSheet(true)}><n.icon size={20} />{n.label}</button>
+          ) : (
+            <NavLink key={n.key} to={n.path} end={n.path === "/"} className={s.bTab}><n.icon size={20} />{n.label}</NavLink>
+          ),
+        )}
+      </nav>
+      <Dialog.Root open={sheet} onOpenChange={setSheet}>
+        <Dialog.Portal>
+          <Dialog.Overlay className={s.overlay} />
+          <Dialog.Content className={s.sheet} aria-describedby={undefined}>
+            <Dialog.Title style={{ position: "absolute", width: 1, height: 1, overflow: "hidden" }}>More</Dialog.Title>
+            {sheetItems.map((n) => (
+              <Link key={n.key} to={n.path} className={s.item} onClick={() => setSheet(false)}>{n.label}</Link>
+            ))}
+            <div className={s.sep} />
+            <button className={s.item} onClick={() => void signOut()}>{SIGN_OUT.label}</button>
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </>
+  );
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
+  const phone = useIsPhone();
+  return phone ? <PhoneShell>{children}</PhoneShell> : <DesktopShell>{children}</DesktopShell>;
+}

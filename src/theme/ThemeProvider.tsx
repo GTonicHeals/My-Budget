@@ -5,11 +5,11 @@ import { readThemeCookie, themeMode } from "./theme";
 function apply(mode: "light" | "dark") {
   const el = document.documentElement;
   el.dataset.theme = mode;
-  el.dataset.app = "money";
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const { data } = useSettings();
+  document.documentElement.dataset.app = "money";
   const choice = data?.theme ?? readThemeCookie();
   const mode = choice ? themeMode(choice) : null;
 
