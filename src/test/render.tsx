@@ -3,6 +3,7 @@ import { render } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router";
 import { MonthProvider } from "../shell/MonthContext";
+import { ToastProvider } from "../ui/Toast";
 import { ThemeProvider } from "../theme/ThemeProvider";
 
 export function renderWithProviders(ui: ReactElement, { route = "/money" }: { route?: string } = {}) {
@@ -11,7 +12,9 @@ export function renderWithProviders(ui: ReactElement, { route = "/money" }: { ro
     <QueryClientProvider client={client}>
       <MemoryRouter basename="/money" initialEntries={[route]}>
         <ThemeProvider>
-          <MonthProvider>{ui}</MonthProvider>
+          <MonthProvider>
+            <ToastProvider>{ui}</ToastProvider>
+          </MonthProvider>
         </ThemeProvider>
       </MemoryRouter>
     </QueryClientProvider>,
