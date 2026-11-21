@@ -1,0 +1,38 @@
+:root,
+:root[data-theme="light"] {
+  --surface: #ffffff;
+  --ink: #111111;
+  --ink-2: #6b6b6b;
+  --line: #efefec;
+  --fill: #f2f2f0;
+  --card: #f7f7f5;
+  --pos: #1f7a4d;
+  --warn: #c8742c;
+  --over: #c0392b;
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --radius-card: 14px;
+  --radius-pill: 999px;
+  --font-ui: "Jost", "Futura PT", system-ui, sans-serif;
+  --font-head: "Libre Caslon Display", Georgia, serif;
+}
+
+:root[data-theme="dark"] {
+  --surface: #0b0b0b;
+  --ink: #f4f4f2;
+  --ink-2: #9a9a96;
+  --line: #1e1e1e;
+  --fill: #1c1c1c;
+  --card: #141414;
+  --pos: #5fd39a;
+  --warn: #e0a060;
+  --over: #ef8a7a;
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+}
