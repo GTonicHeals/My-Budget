@@ -51,7 +51,13 @@ describe("no game terms", () => {
   });
 
   it("built bundle (if present) is free of game vocabulary", () => {
-    if (!existsSync(bundleDir)) return;
+    if (!existsSync(bundleDir)) {
+      // CI sets REQUIRE_BUNDLE=1 after building, so a missing bundle there is a failure, not a skip.
+      if (process.env.REQUIRE_BUNDLE === "1") {
+        throw new Error(`REQUIRE_BUNDLE=1 but no built bundle at ${bundleDir}; run npm run build first.`);
+      }
+      return;
+    }
     expect(hits(walk(bundleDir, [".js", ".css", ".html"]))).toEqual([]);
   });
 });

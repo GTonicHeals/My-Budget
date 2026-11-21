@@ -6,4 +6,5 @@
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .primary, .ghost { padding: 6px 14px; border-radius: var(--radius-pill); font: 500 14px var(--font-ui); cursor: pointer; }
 .primary { border: 0; background: var(--ink); color: var(--surface); }
+.primary:disabled { opacity: 0.5; cursor: default; }
 .ghost { border: 1px solid var(--line); background: transparent; color: var(--ink); }

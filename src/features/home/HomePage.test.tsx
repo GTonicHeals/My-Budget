@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { BudgetMonth, SettingsState } from "../../api/types";
 import {
   OTHER_OWNER,
@@ -100,6 +100,41 @@ describe("HomePage", () => {
     await userEvent.click(retry);
     expect(await screen.findByLabelText("Budget summary")).toBeInTheDocument();
     expect(monthCalls.length).toBe(2);
+  });
+
+  it("month 401 keeps the skeleton while the login redirect is in flight (no error card)", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    try {
+      const { container } = setup({ monthStatus: 401 });
+      await waitFor(() => expect(assign).toHaveBeenCalled());
+      expect(assign.mock.calls[0][0]).toMatch(/^\/Account\/Login\?ReturnUrl=/);
+      expect(screen.queryByText(/Couldn't load this month/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+      expect(screen.queryByText("Could not load spending.")).not.toBeInTheDocument();
+      expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("insight raise button is disabled while the cap save is in flight", async () => {
+    let release!: () => void;
+    const { posts } = setup();
+    server.use(
+      http.post("/api/budget/cap", async ({ request }) => {
+        posts.push(await request.json());
+        await new Promise<void>((r) => (release = r));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const raise = await screen.findByRole("button", { name: /Raise budget to/ });
+    await userEvent.click(raise);
+    await waitFor(() => expect(raise).toBeDisabled());
+    await userEvent.click(raise);
+    release();
+    expect((await screen.findAllByText(/Dining budget set to/)).length).toBeGreaterThan(0);
+    expect(posts.length).toBe(1);
   });
 
   it("renders the empty fixtures without NaN", async () => {

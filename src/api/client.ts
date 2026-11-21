@@ -12,6 +12,11 @@ export class ApiError extends Error {
   }
 }
 
+/** A 401 means the login redirect is already in flight: render as still loading, not as an error. */
+export function isAuthRedirect(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401;
+}
+
 export function redirectToLogin(): void {
   const returnUrl = window.location.pathname + window.location.search;
   window.location.assign("/Account/Login?ReturnUrl=" + encodeURIComponent(returnUrl));

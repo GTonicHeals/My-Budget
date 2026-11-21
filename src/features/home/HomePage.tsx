@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { BudgetMonth, BudgetOwner } from "../../api/types";
-import { ApiError } from "../../api/client";
+import { ApiError, isAuthRedirect } from "../../api/client";
 import { useBudgetMonth, useSetCap, useSettings, useUpcomingBills } from "../../api/queries";
 import { useMonth } from "../../shell/MonthContext";
 import { monthName } from "../../ui/dates";
@@ -78,11 +78,14 @@ function HomeContent({ owners, owner, onChangeOwner }: ContentProps) {
   const monthQ = useBudgetMonth(year, month, ownerId);
   const bills = useUpcomingBills(isSelf);
   const [sheetId, setSheetId] = useState<number | null>(null);
+  const raising = useRef(false);
 
   const setUp = () => navigate(href("/budgets"));
   const name = monthName(month);
 
   async function raise(data: BudgetMonth, categoryId: number, amountDollars: number) {
+    if (raising.current) return;
+    raising.current = true;
     const row = findRow(data, categoryId);
     try {
       await setCap.mutateAsync({
@@ -101,11 +104,13 @@ function HomeContent({ owners, owner, onChangeOwner }: ContentProps) {
         console.error("Failed to raise budget cap", err);
         toast.error("Something went wrong. Please try again.");
       }
+    } finally {
+      raising.current = false;
     }
   }
 
   let body;
-  if (monthQ.isPending) {
+  if (monthQ.isPending || isAuthRedirect(monthQ.error)) {
     body = (
       <div className={styles.stack} aria-busy="true">
         <Skeleton height={160} />
@@ -134,6 +139,7 @@ function HomeContent({ owners, owner, onChangeOwner }: ContentProps) {
         <InsightCard
           insight={pickInsight(data, timing)}
           readOnly={readOnly}
+          raising={setCap.isPending}
           onRaise={(id, amount) => void raise(data, id, amount)}
           onView={setSheetId}
           onSetUp={setUp}

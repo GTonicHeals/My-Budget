@@ -5,12 +5,14 @@ import styles from "./InsightCard.module.css";
 interface InsightCardProps {
   insight: Insight;
   readOnly: boolean;
+  /** A cap save is in flight: the raise button is disabled. */
+  raising?: boolean;
   onRaise(categoryId: number, amountDollars: number): void;
   onView(categoryId: number): void;
   onSetUp(): void;
 }
 
-export function InsightCard({ insight, readOnly, onRaise, onView, onSetUp }: InsightCardProps) {
+export function InsightCard({ insight, readOnly, raising = false, onRaise, onView, onSetUp }: InsightCardProps) {
   const calm = insight.kind === "start" || insight.kind === "ok";
   const Icon = insight.kind === "pace" ? Clock : calm ? Check : TriangleAlert;
   const { raise, viewCategoryId } = insight;
@@ -26,7 +28,12 @@ export function InsightCard({ insight, readOnly, onRaise, onView, onSetUp }: Ins
       {!readOnly && (raise || viewCategoryId !== undefined || insight.kind === "start") && (
         <div className={styles.actions}>
           {raise && (
-            <button type="button" className={styles.primary} onClick={() => onRaise(raise.categoryId, raise.amountDollars)}>
+            <button
+              type="button"
+              className={styles.primary}
+              disabled={raising}
+              onClick={() => onRaise(raise.categoryId, raise.amountDollars)}
+            >
               {raise.label}
             </button>
           )}
