@@ -1,0 +1,43 @@
+const MINUS = "\u2212";
+
+const withCents = new Intl.NumberFormat("en-CA", {
+  style: "currency",
+  currency: "CAD",
+  currencyDisplay: "narrowSymbol",
+});
+
+const wholeDollars = new Intl.NumberFormat("en-CA", {
+  style: "currency",
+  currency: "CAD",
+  currencyDisplay: "narrowSymbol",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+
+export interface MoneyFormatOptions {
+  /** Show cents (default true). When false, amounts round to whole dollars. */
+  cents?: boolean;
+  /** Prefix non-zero values with "+" or U+2212 minus. Zero never gets a sign. */
+  sign?: boolean;
+}
+
+/** Formats integer minor units (cents) as en-CA dollars, e.g. 124018 -> "$1,240.18". */
+export function formatMoney(minor: number, opts: MoneyFormatOptions = {}): string {
+  const { cents = true, sign = false } = opts;
+  const absDollars = Math.abs(minor) / 100;
+  const shown = cents ? absDollars : Math.round(absDollars);
+  if (shown === 0) return cents ? withCents.format(0) : wholeDollars.format(0);
+  const body = cents ? withCents.format(absDollars) : wholeDollars.format(shown);
+  if (minor < 0) return (sign ? MINUS : "-") + body;
+  return (sign ? "+" : "") + body;
+}
+
+/** Whole dollars, e.g. 275900 -> "$2,759". */
+export function formatMoneyShort(minor: number): string {
+  return formatMoney(minor, { cents: false });
+}
+
+/** Returns the singular word only when n is exactly 1; the caller prints the number. */
+export function plural(n: number, one: string, many: string): string {
+  return n === 1 ? one : many;
+}
