@@ -66,7 +66,7 @@ describe("useSetTheme", () => {
     );
   });
 
-  it("Poke choice posts then navigates to /app", async () => {
+  it("Non-budget choice posts then navigates to /app", async () => {
     let body: unknown;
     server.use(http.post("/api/settings/theme", async ({ request }) => {
       body = await request.json();

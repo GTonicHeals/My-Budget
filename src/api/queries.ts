@@ -16,7 +16,7 @@ export function useSetTheme() {
         document.documentElement.dataset.theme = themeMode(theme);
         await queryClient.invalidateQueries({ queryKey: ["settings"] });
       } else {
-        // Poke family lives in the /app SPA.
+        // Non-Budget themes live in the /app SPA.
         window.location.assign("/app");
       }
     },
