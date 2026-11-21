@@ -8,6 +8,8 @@ interface MonthValue {
   prev(): void;
   next(): void;
   label: string;
+  /** Append the current ?m= to an in-app path so navigation keeps the selected month. */
+  href(path: string): string;
 }
 
 const MonthContext = createContext<MonthValue | null>(null);
@@ -47,6 +49,7 @@ export function MonthProvider({ children }: { children: ReactNode }) {
       setMonth,
       prev: () => setMonth(year, month - 1),
       next: () => setMonth(year, month + 1),
+      href: (path: string) => `${path}${path.includes("?") ? "&" : "?"}m=${fmt(year, month)}`,
       label: new Date(year, month - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" }),
     }),
     [year, month, setMonth],

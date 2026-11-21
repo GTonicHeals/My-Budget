@@ -55,3 +55,25 @@ describe("AppShell phone", () => {
     expect(screen.getByRole("button", { name: "Add transaction" })).toBeInTheDocument();
   });
 });
+
+describe("AppShell month", () => {
+  it("keeps the month when navigating via tabs and Add", async () => {
+    renderWithProviders(<App />, { route: "/money?m=2026-03" });
+    expect(screen.getByText("March 2026")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Budgets" }));
+    expect(screen.getByText("March 2026")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Budgets" })).toHaveAttribute("href", "/money/budgets?m=2026-03");
+    await userEvent.click(screen.getByRole("button", { name: "+ Add" }));
+    expect(screen.getByText("March 2026")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Activity" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("prev/next buttons change the month", async () => {
+    renderWithProviders(<App />, { route: "/money?m=2026-03" });
+    await userEvent.click(screen.getByRole("button", { name: "Previous month" }));
+    expect(screen.getByText("February 2026")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Next month" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next month" }));
+    expect(screen.getByText("April 2026")).toBeInTheDocument();
+  });
+});
