@@ -1,0 +1,206 @@
+import type {
+  BudgetMonth,
+  BudgetMonthGroup,
+  BudgetMonthRow,
+  BudgetOwner,
+  CategorySpend,
+  SettingsState,
+  SpendingAnalysis,
+  UpcomingBill,
+} from "../api/types";
+
+type RowInput = Pick<BudgetMonthRow, "categoryId" | "name" | "group" | "templateMinor" | "spentMinor"> &
+  Partial<BudgetMonthRow>;
+
+function row(r: RowInput): BudgetMonthRow {
+  const carryOverMinor = r.carryOverMinor ?? 0;
+  const hasBudget = r.templateMinor > 0;
+  const budgetMinor = hasBudget ? Math.max(0, r.templateMinor + carryOverMinor) : 0;
+  const status: BudgetMonthRow["status"] = !hasBudget
+    ? r.spentMinor > 0
+      ? "Unbudgeted"
+      : "None"
+    : r.spentMinor > budgetMinor
+      ? "Over"
+      : r.spentMinor / budgetMinor >= 0.8
+        ? "Warn"
+        : "Good";
+  return {
+    colorHex: null,
+    carryOverEnabled: false,
+    carryOverMinor,
+    isFromDefault: false,
+    hasBudget,
+    budgetMinor,
+    leftMinor: budgetMinor - r.spentMinor,
+    status,
+    ...r,
+  };
+}
+
+function group(g: BudgetMonthGroup["group"], categories: BudgetMonthRow[]): BudgetMonthGroup {
+  return {
+    group: g,
+    categories,
+    budgetMinor: categories.reduce((s, c) => s + c.budgetMinor, 0),
+    spentMinor: categories.reduce((s, c) => s + c.spentMinor, 0),
+  };
+}
+
+/** November 2026: Good (Groceries), Warn (Transport, from default), Over (Dining, negative carry-over), Unbudgeted (Clothing). */
+export function monthFixture(): BudgetMonth {
+  const groups = [
+    group("Essentials", [
+      row({ categoryId: 1, name: "Rent", group: "Essentials", templateMinor: 150000, spentMinor: 150000 }),
+      row({ categoryId: 3, name: "Groceries", group: "Essentials", templateMinor: 60000, spentMinor: 41200 }),
+      row({
+        categoryId: 4,
+        name: "Transport",
+        group: "Essentials",
+        templateMinor: 20000,
+        spentMinor: 17500,
+        isFromDefault: true,
+      }),
+    ]),
+    group("Lifestyle", [
+      row({
+        categoryId: 5,
+        name: "Dining",
+        group: "Lifestyle",
+        templateMinor: 25000,
+        spentMinor: 29000,
+        carryOverEnabled: true,
+        carryOverMinor: -3000,
+      }),
+      row({ categoryId: 6, name: "Entertainment", group: "Lifestyle", templateMinor: 10000, spentMinor: 4500 }),
+      row({ categoryId: 7, name: "Clothing", group: "Lifestyle", templateMinor: 0, spentMinor: 6200 }),
+    ]),
+    group("Goals", [
+      row({ categoryId: 8, name: "Emergency fund", group: "Goals", templateMinor: 30000, spentMinor: 0 }),
+    ]),
+  ];
+  const all = groups.flatMap((g) => g.categories);
+  const budgetedMinor = groups.reduce((s, g) => s + g.budgetMinor, 0);
+  const spentMinor = groups.reduce((s, g) => s + g.spentMinor, 0);
+  const incomeMinor = 420000;
+  return {
+    year: 2026,
+    month: 11,
+    incomeMinor,
+    upcomingIncomeMinor: 0,
+    groups,
+    budgetedMinor,
+    spentMinor,
+    unbudgetedSpentMinor: all.filter((c) => !c.hasBudget).reduce((s, c) => s + c.spentMinor, 0),
+    leftToSpendMinor: budgetedMinor - spentMinor,
+    netMinor: incomeMinor - spentMinor,
+    isFullyBudgeted: false,
+    noneOver: false,
+  };
+}
+
+export function emptyMonthFixture(): BudgetMonth {
+  return {
+    year: 2026,
+    month: 11,
+    incomeMinor: 0,
+    upcomingIncomeMinor: 0,
+    groups: [],
+    budgetedMinor: 0,
+    spentMinor: 0,
+    unbudgetedSpentMinor: 0,
+    leftToSpendMinor: 0,
+    netMinor: 0,
+    isFullyBudgeted: false,
+    noneOver: false,
+  };
+}
+
+const MONTH_LABELS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// Nov 2026 values; they total 138400. Earlier months are derived deterministically from them.
+const NOV: Array<{ id: number; name: string; group: string; nov: number }> = [
+  { id: 3, name: "Groceries", group: "Essentials", nov: 41200 },
+  { id: 5, name: "Dining", group: "Lifestyle", nov: 29000 },
+  { id: 4, name: "Transport", group: "Essentials", nov: 17500 },
+  { id: 10, name: "Utilities", group: "Essentials", nov: 14000 },
+  { id: 7, name: "Clothing", group: "Lifestyle", nov: 15200 },
+  { id: 11, name: "Health", group: "Essentials", nov: 12000 },
+  { id: 6, name: "Entertainment", group: "Lifestyle", nov: 9500 },
+];
+
+/** Months back from Nov 2026, oldest first: for 6 months this is Jun..Nov. */
+function windowMonths(months: number) {
+  return Array.from({ length: months }, (_, i) => {
+    const back = months - 1 - i;
+    const idx = 10 - back; // Nov = index 10
+    const year = idx < 0 ? 2025 : 2026;
+    const month = ((idx % 12) + 12) % 12;
+    return { year, month: month + 1, label: MONTH_LABELS[month], back };
+  });
+}
+
+export function reportsFixture(months: number): SpendingAnalysis {
+  const win = windowMonths(months);
+  const categories: CategorySpend[] = NOV.map((c) => {
+    // Deterministic wobble of +/-10% by months-back; Nov (back = 0) is exact.
+    const monthlyMinor = win.map((m) =>
+      m.back === 0 ? c.nov : Math.round((c.nov * (100 + ((m.back * 7 + c.id * 3) % 21) - 10)) / 100 / 100) * 100,
+    );
+    return {
+      categoryId: c.id,
+      name: c.name,
+      colorHex: null,
+      group: c.group,
+      totalMinor: monthlyMinor.reduce((s, v) => s + v, 0),
+      sharePct: 0,
+      monthlyMinor,
+      lastMonthMinor: monthlyMinor[monthlyMinor.length - 2] ?? 0,
+      baselineMinor: 0,
+      changePct: null,
+    };
+  });
+  const grand = categories.reduce((s, c) => s + c.totalMinor, 0);
+  for (const c of categories) c.sharePct = Math.round((c.totalMinor / grand) * 100);
+  return {
+    months,
+    asOf: "2026-11-21",
+    trend: win.map((m, i) => ({
+      year: m.year,
+      month: m.month,
+      label: m.label,
+      incomeMinor: 420000,
+      expenseMinor: categories.reduce((s, c) => s + c.monthlyMinor[i], 0),
+    })),
+    categories,
+  };
+}
+
+export function emptyReportsFixture(): SpendingAnalysis {
+  return { months: 6, asOf: "2026-11-21", trend: [], categories: [] };
+}
+
+export function billsFixture(): UpcomingBill[] {
+  return [
+    { name: "Internet", category: "Utilities", date: "2026-11-25", amountMinor: 6000 },
+    { name: "Streaming", category: "Subscriptions", date: "2026-11-28", amountMinor: 1599 },
+    { name: "Rent", category: "Rent", date: "2026-12-01", amountMinor: 150000 },
+  ];
+}
+
+export const SELF_OWNER: BudgetOwner = { ownerId: "u1", label: "You", isSelf: true, canEdit: true };
+export const OTHER_OWNER: BudgetOwner = { ownerId: "u2", label: "Sam", isSelf: false, canEdit: false };
+
+export function settingsFixture({ owners = [SELF_OWNER] }: { owners?: BudgetOwner[] } = {}): SettingsState {
+  return {
+    displayName: "Alex",
+    email: "alex@example.test",
+    version: "test",
+    defaultBudgetOwnerId: null,
+    owners,
+    theme: "BudgetLight",
+    autoLockNextMonth: false,
+    defaultTransactionBudgetOwnerId: null,
+    jointBudgets: null,
+  };
+}
