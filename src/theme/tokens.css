@@ -14,6 +14,7 @@
   --series-3: #1baf7a;
   --series-4: #eda100;
   --series-5: #e87ba4;
+  --series-other: color-mix(in srgb, var(--ink-2) 45%, transparent);
   --radius-card: 14px;
   --radius-pill: 999px;
   --font-ui: "Jost", "Futura PT", system-ui, sans-serif;
@@ -35,4 +36,5 @@
   --series-3: #199e70;
   --series-4: #c98500;
   --series-5: #d55181;
+  --series-other: color-mix(in srgb, var(--ink-2) 45%, transparent);
 }

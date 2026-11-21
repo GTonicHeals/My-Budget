@@ -1,0 +1,7 @@
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.title { margin: 0; font: 500 16px var(--font-ui); color: var(--ink); }
+.chips { display: flex; gap: 6px; }
+.chip { padding: 4px 12px; border: 0; border-radius: var(--radius-pill); background: var(--fill); color: var(--ink); font: 500 13px var(--font-ui); cursor: pointer; }
+.active { background: var(--ink); color: var(--surface); }
+.note { margin: 0; font: 400 13px var(--font-ui); color: var(--ink-2); }
