@@ -10,7 +10,7 @@ interface ContextSwitcherProps {
 export function ContextSwitcher({ owners, activeOwnerId, onChange }: ContextSwitcherProps) {
   if (owners.length <= 1) return null;
   const active = owners.find((o) => o.ownerId === activeOwnerId) ?? owners.find((o) => o.isSelf);
-  const readOnly = active ? !active.isSelf && !active.canEdit : false;
+  const readOnly = active ? !active.isSelf : false;
 
   return (
     <div className={styles.wrap}>

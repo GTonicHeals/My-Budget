@@ -25,6 +25,7 @@ describe("Hero", () => {
     const { container } = render(<Hero month={m} timing={current} monthName="November" readOnly={false} onSetUpBudgets={noop} />);
     expect(screen.getByText("Over budget · November")).toBeInTheDocument();
     expect(screen.getByText("$45.00")).toBeInTheDocument();
+    expect(screen.getByText("$45.00").className).toMatch(/over/);
     expect(container.textContent).toContain("10 days still to go");
   });
 
@@ -56,5 +57,11 @@ describe("Hero", () => {
   it("renders the four summary stats", () => {
     render(<Hero month={monthFixture()} timing={current} monthName="November" readOnly={false} onSetUpBudgets={noop} />);
     for (const l of ["Income", "Budgeted", "Spent", "Net"]) expect(screen.getByText(l)).toBeInTheDocument();
+  });
+
+  it("says the month has not started when in the future", () => {
+    const future = monthTiming(2026, 12, new Date(2026, 10, 21));
+    const { container } = render(<Hero month={monthFixture()} timing={future} monthName="December" readOnly={false} onSetUpBudgets={noop} />);
+    expect(container.textContent).toContain("this month hasn't started");
   });
 });

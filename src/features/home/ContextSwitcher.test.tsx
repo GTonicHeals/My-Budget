@@ -25,4 +25,11 @@ describe("ContextSwitcher", () => {
     render(<ContextSwitcher owners={[SELF_OWNER, OTHER_OWNER]} activeOwnerId="u2" onChange={() => {}} />);
     expect(screen.getByText("Viewing a shared budget · read-only.")).toBeInTheDocument();
   });
+
+  it("shows the note but no view tag for an editable shared owner", () => {
+    const editable = { ownerId: "u3", label: "Alex", isSelf: false, canEdit: true };
+    render(<ContextSwitcher owners={[SELF_OWNER, editable]} activeOwnerId="u3" onChange={() => {}} />);
+    expect(screen.getByText("Viewing a shared budget · read-only.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Alex" })).not.toHaveTextContent("view");
+  });
 });
