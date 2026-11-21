@@ -122,29 +122,31 @@ export function StackedColumns({ labels, series, ariaLabel }: StackedColumnsProp
           </div>
         )}
       </div>
-      <table className={styles.srOnly}>
-        <caption>{ariaLabel}</caption>
-        <thead>
-          <tr>
-            <th scope="col">Category</th>
-            {labels.map((l, i) => (
-              <th key={`${l}-${i}`} scope="col">
-                {l}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {series.map((s) => (
-            <tr key={s.key}>
-              <th scope="row">{s.name}</th>
+      <div className={styles.srOnly}>
+        <table>
+          <caption>{ariaLabel}</caption>
+          <thead>
+            <tr>
+              <th scope="col">Category</th>
               {labels.map((l, i) => (
-                <td key={`${l}-${i}`}>{formatMoney(s.values[i] ?? 0)}</td>
+                <th key={`${l}-${i}`} scope="col">
+                  {l}
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {series.map((s) => (
+              <tr key={s.key}>
+                <th scope="row">{s.name}</th>
+                {labels.map((l, i) => (
+                  <td key={`${l}-${i}`}>{formatMoney(s.values[i] ?? 0)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

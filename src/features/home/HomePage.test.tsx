@@ -1,0 +1,112 @@
+import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { http, HttpResponse } from "msw";
+import { describe, expect, it } from "vitest";
+import type { BudgetMonth, SettingsState } from "../../api/types";
+import {
+  OTHER_OWNER,
+  SELF_OWNER,
+  billsFixture,
+  emptyMonthFixture,
+  emptyReportsFixture,
+  monthFixture,
+  reportsFixture,
+  settingsFixture,
+} from "../../test/fixtures";
+import { renderWithProviders } from "../../test/render";
+import { server } from "../../test/server";
+import { HomePage } from "./HomePage";
+
+interface Opts {
+  settings?: SettingsState;
+  month?: () => BudgetMonth;
+  empty?: boolean;
+  monthStatus?: number;
+}
+
+function setup(opts: Opts = {}) {
+  const monthCalls: Array<string | null> = [];
+  const posts: unknown[] = [];
+  let monthStatus = opts.monthStatus ?? 200;
+  server.use(
+    http.get("/api/settings", () => HttpResponse.json(opts.settings ?? settingsFixture())),
+    http.get("/api/budget/month", ({ request }) => {
+      monthCalls.push(new URL(request.url).searchParams.get("ownerId"));
+      if (monthStatus !== 200) return HttpResponse.json("boom", { status: monthStatus });
+      return HttpResponse.json(opts.empty ? emptyMonthFixture() : (opts.month ?? monthFixture)());
+    }),
+    http.get("/api/reports", ({ request }) =>
+      HttpResponse.json(
+        opts.empty ? emptyReportsFixture() : reportsFixture(Number(new URL(request.url).searchParams.get("months"))),
+      ),
+    ),
+    http.get("/api/budget/upcoming-bills", () => HttpResponse.json(opts.empty ? [] : billsFixture())),
+    http.get("/api/transactions", () => HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 100 })),
+    http.get("/api/antiforgery/token", () => HttpResponse.json({ token: "t" })),
+    http.post("/api/budget/cap", async ({ request }) => {
+      posts.push(await request.json());
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  const view = renderWithProviders(<HomePage />, { route: "/money?m=2026-11" });
+  return { ...view, monthCalls, posts, setMonthStatus: (s: number) => (monthStatus = s) };
+}
+
+describe("HomePage", () => {
+  it("renders hero, trend, insight, budgets and bills", async () => {
+    setup();
+    expect(await screen.findByLabelText("Budget summary")).toBeInTheDocument();
+    expect(screen.getByText("Spending by month")).toBeInTheDocument();
+    expect(screen.getByLabelText("Insight")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Essentials" })).toBeInTheDocument();
+    expect(await screen.findByText("Internet")).toBeInTheDocument();
+  });
+
+  it("raises a budget from the insight card", async () => {
+    const { posts } = setup();
+    const raise = await screen.findByRole("button", { name: /Raise budget to/ });
+    await userEvent.click(raise);
+    expect((await screen.findAllByText(/Dining budget set to \$320\.00/)).length).toBeGreaterThan(0);
+    expect(posts[0]).toMatchObject({ categoryId: 5, limit: 320, enableCarryOver: true, year: 2026, month: 11 });
+  });
+
+  it("switching to a non-self owner refetches with ownerId and goes read-only", async () => {
+    const { monthCalls } = setup({ settings: settingsFixture({ owners: [SELF_OWNER, OTHER_OWNER] }) });
+    expect(await screen.findByText("Internet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "$600.00" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /Sam/ }));
+    await waitFor(() => expect(monthCalls).toContain("u2"));
+    expect(await screen.findByText("Trends show your own spending.")).toBeInTheDocument();
+    expect(screen.queryByText("Upcoming bills")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "$600.00" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Raise budget to/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/read-only/)).toBeInTheDocument();
+  });
+
+  it("uses the default owner from settings", async () => {
+    const { monthCalls } = setup({
+      settings: { ...settingsFixture({ owners: [SELF_OWNER, OTHER_OWNER] }), defaultBudgetOwnerId: "u2" },
+    });
+    expect(await screen.findByLabelText("Budget summary")).toBeInTheDocument();
+    expect(monthCalls).toEqual(["u2"]);
+    expect(screen.queryByText("Upcoming bills")).not.toBeInTheDocument();
+  });
+
+  it("month error shows retry, and retry refetches", async () => {
+    const { monthCalls, setMonthStatus } = setup({ monthStatus: 500 });
+    const retry = await screen.findByRole("button", { name: "Retry" });
+    expect(screen.getByText(/Couldn't load this month/)).toBeInTheDocument();
+    setMonthStatus(200);
+    await userEvent.click(retry);
+    expect(await screen.findByLabelText("Budget summary")).toBeInTheDocument();
+    expect(monthCalls.length).toBe(2);
+  });
+
+  it("renders the empty fixtures without NaN", async () => {
+    const { container } = setup({ empty: true });
+    expect(await screen.findByText(/No budgets for November yet/)).toBeInTheDocument();
+    expect(await screen.findByText("No spending yet in this period.")).toBeInTheDocument();
+    expect(await screen.findByText("No bills in the next 45 days.")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/NaN|Infinity|\$-0/);
+  });
+});
