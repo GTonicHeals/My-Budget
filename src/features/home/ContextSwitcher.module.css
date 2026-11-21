@@ -1,0 +1,10 @@
+.wrap { display: flex; flex-direction: column; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border: 0;
+  border-radius: var(--radius-pill); background: var(--fill); color: var(--ink);
+  font: 500 14px var(--font-ui); cursor: pointer;
+}
+.active { background: var(--ink); color: var(--surface); }
+.tag { font: 500 11px var(--font-ui); text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
+.note { margin: 0; font: 400 13px var(--font-ui); color: var(--ink-2); }
