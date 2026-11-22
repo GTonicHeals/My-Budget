@@ -1,4 +1,4 @@
-import { useCallback, useId, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { useCategories, useSaveTransaction } from "../../api/queries";
 import type { BudgetOwner, CategoryKind, SettingsState, TransactionRow } from "../../api/types";
@@ -81,6 +81,14 @@ function TransactionForm({
     options.unshift({ id: editing.categoryId, label: editing.categoryName });
   }
   const categoryId = options.some((o) => o.id === chosenCategory) ? chosenCategory : (options[0]?.id ?? null);
+
+  // The ref outlives the form; a close with suggestions open must not leave it stuck true.
+  useEffect(
+    () => () => {
+      suggestionsOpen.current = false;
+    },
+    [suggestionsOpen],
+  );
 
   const onSuggestionsOpenChange = useCallback(
     (o: boolean) => {

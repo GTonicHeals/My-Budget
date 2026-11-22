@@ -255,4 +255,35 @@ describe("TransactionSheet", () => {
     await u.keyboard("{Escape}");
     await waitFor(() => expect(onClosed).toHaveBeenCalledTimes(1));
   });
+
+  test("closing with suggestions open, then reopening: the first Escape closes the sheet", async () => {
+    localStorage.setItem(NOTE_KEY, JSON.stringify({ coffee: { t: "Coffee", n: 2 } }));
+    const u = user();
+    function Reopen() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Reopen
+          </button>
+          <TransactionSheet
+            open={open}
+            editing={null}
+            ledger={SELF_OWNER}
+            settings={settingsFixture()}
+            onClose={() => setOpen(false)}
+          />
+        </>
+      );
+    }
+    renderWithProviders(<Reopen />);
+    await u.click(await screen.findByLabelText("Note (optional)"));
+    await screen.findByRole("listbox", { name: "Recent notes" });
+    await u.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await u.click(screen.getByRole("button", { name: "Reopen" }));
+    await screen.findByRole("dialog");
+    await u.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
 });
