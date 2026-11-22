@@ -24,4 +24,13 @@ describe("iPhone guards", () => {
     const size = Number(rule.match(/font-size:\s*(\d+)px/)?.[1] ?? 0);
     expect(size).toBeGreaterThanOrEqual(16);
   });
+
+  it("textareas in ui/Field.module.css are 16px or more", () => {
+    const rule = read("ui/Field.module.css").match(/\.textarea\s*\{([^}]*)\}/)?.[1];
+    expect(rule).toBeDefined();
+    expect(rule).toMatch(/composes:\s*control\s*;/);
+    const size = rule?.match(/font-size:\s*(\d+)px/)?.[1];
+    if (size !== undefined) expect(Number(size)).toBeGreaterThanOrEqual(16);
+    expect(rule).not.toMatch(/\bfont\s*:/);
+  });
 });

@@ -8,6 +8,7 @@
 .seg { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--fill); }
 .segBtn { flex: 1; height: 36px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: 500 14px var(--font-ui); cursor: pointer; }
 .segOn { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+.textarea { composes: control; height: auto; min-height: 88px; padding: 10px 12px; resize: vertical; }
 .hint { margin: 0; font: 400 12px var(--font-ui); color: var(--ink-2); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .primary { height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--ink); color: var(--surface); font: 500 15px var(--font-ui); cursor: pointer; }
