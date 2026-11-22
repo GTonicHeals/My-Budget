@@ -42,6 +42,11 @@ export const PHONE_MORE_NAV: NavItem[] = [PRIMARY_NAV[4], ...MORE_NAV];
 
 export const ALL_ROUTES: NavItem[] = [...PRIMARY_NAV, ...MORE_NAV, ...MORE_UTILITY_NAV];
 
+/** Recurring has no month scope, so the shell hides the month picker there. */
+export function showsMonthPicker(pathname: string): boolean {
+  return !(pathname === "/activity/recurring" || pathname.startsWith("/activity/recurring/"));
+}
+
 export const CLASSIC_HASH: Record<string, string> = {
   activity: "txns",
   budgets: "budgets",

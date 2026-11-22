@@ -1,4 +1,7 @@
 import { Link, Route, Routes } from "react-router";
+import { ActivityPage } from "./features/activity/ActivityPage";
+import { TransactionsTab } from "./features/activity/TransactionsTab";
+import { RecurringTab } from "./features/activity/recurring/RecurringTab";
 import { HomePage } from "./features/home/HomePage";
 import { AppShell } from "./shell/AppShell";
 import { Placeholder } from "./shell/Placeholder";
@@ -9,7 +12,11 @@ export default function App() {
     <AppShell>
       <Routes>
         <Route path="/" element={<HomePage />} />
-        {ALL_ROUTES.filter((n) => n.path !== "/").map((n) => (
+        <Route path="/activity" element={<ActivityPage />}>
+          <Route index element={<TransactionsTab />} />
+          <Route path="recurring" element={<RecurringTab />} />
+        </Route>
+        {ALL_ROUTES.filter((n) => n.path !== "/" && n.path !== "/activity").map((n) => (
           <Route key={n.key} path={n.path} element={<Placeholder title={n.label} navKey={n.key} />} />
         ))}
         <Route

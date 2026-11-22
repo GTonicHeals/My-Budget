@@ -13,6 +13,7 @@ import {
   PHONE_NAV,
   PRIMARY_NAV,
   SIGN_OUT,
+  showsMonthPicker,
   signOut,
   type NavItem,
 } from "./nav";
@@ -37,6 +38,7 @@ function MonthPicker({ short }: { short?: boolean }) {
 function DesktopShell({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
   const { href } = useMonth();
+  const showMonth = showsMonthPicker(useLocation().pathname);
   return (
     <>
       <header className={s.top}>
@@ -61,7 +63,7 @@ function DesktopShell({ children }: { children: ReactNode }) {
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
         </nav>
-        <MonthPicker />
+        {showMonth && <MonthPicker />}
         <button className={s.pill} onClick={() => navigate(href("/activity?add=1"))}>+ Add</button>
       </header>
       <main className={s.main}>{children}</main>
@@ -80,7 +82,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
     <>
       <header className={s.phoneTop}>
         <Link to={href("/")} className={s.wordmark}>Budget</Link>
-        <MonthPicker short />
+        {showsMonthPicker(pathname) && <MonthPicker short />}
       </header>
       <main className={s.phoneMain}>{children}</main>
       <button className={s.fab} aria-label="Add transaction" onClick={() => navigate(href("/activity?add=1"))}><Plus size={22} /></button>

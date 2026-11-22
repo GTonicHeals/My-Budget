@@ -34,9 +34,9 @@ describe("AppShell desktop", () => {
   });
 
   it("shows a placeholder with a classic link", () => {
-    renderWithProviders(<App />, { route: "/money/activity" });
+    renderWithProviders(<App />, { route: "/money/budgets" });
     expect(screen.getByText("Coming soon in the new app.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#txns");
+    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#budgets");
   });
 
   it("shows not found for unknown routes", () => {
@@ -80,6 +80,15 @@ describe("AppShell phone", () => {
 });
 
 describe("AppShell month", () => {
+  it("hides the month picker on Recurring only", () => {
+    const { unmount } = renderWithProviders(<App />, { route: "/money/activity/recurring" });
+    expect(screen.queryByRole("button", { name: "Previous month" })).not.toBeInTheDocument();
+    unmount();
+    renderWithProviders(<App />, { route: "/money/activity" });
+    expect(screen.getByRole("button", { name: "Previous month" })).toBeInTheDocument();
+  });
+
+
   it("keeps the month when navigating via tabs and Add", async () => {
     renderWithProviders(<App />, { route: "/money?m=2026-03" });
     expect(screen.getByText("March 2026")).toBeInTheDocument();

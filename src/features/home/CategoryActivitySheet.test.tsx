@@ -57,6 +57,17 @@ describe("CategoryActivitySheet", () => {
     );
   });
 
+  it("adds owner to the Activity link only when ownerId is set", async () => {
+    server.use(http.get("/api/transactions", () => HttpResponse.json(page([tx(1, "2026-11-03", "Tacos", 1250)]))));
+    const { unmount } = renderWithProviders(
+      <CategoryActivitySheet categoryId={5} categoryName="Dining" year={2026} month={11} ownerId="u2" onClose={vi.fn()} />,
+    );
+    expect(await screen.findByRole("link", { name: "Open in Activity" })).toHaveAttribute("href", expect.stringContaining("owner=u2"));
+    unmount();
+    setup();
+    expect(await screen.findByRole("link", { name: "Open in Activity" })).not.toHaveAttribute("href", expect.stringContaining("owner="));
+  });
+
   it("shows the empty copy", async () => {
     server.use(http.get("/api/transactions", () => HttpResponse.json(page([]))));
     setup();
