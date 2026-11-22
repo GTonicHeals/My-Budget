@@ -42,9 +42,9 @@ export const PHONE_MORE_NAV: NavItem[] = [PRIMARY_NAV[4], ...MORE_NAV];
 
 export const ALL_ROUTES: NavItem[] = [...PRIMARY_NAV, ...MORE_NAV, ...MORE_UTILITY_NAV];
 
-const NO_MONTH_PREFIXES = ["/activity/recurring", "/budgets/categories", "/analyze"];
+const NO_MONTH_PREFIXES = ["/activity/recurring", "/budgets/categories", "/analyze", "/goals", "/debts", "/accounts"];
 
-/** Recurring, the category board and Analyze (anchored to today) have no month scope, so the shell hides the month picker there. */
+/** Recurring, the category board, Analyze and the balance pages (Goals, Debts, Accounts) have no month scope, so the shell hides the month picker there. */
 export function showsMonthPicker(pathname: string): boolean {
   return !NO_MONTH_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }

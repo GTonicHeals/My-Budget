@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { useLocation } from "react-router";
 import App from "../App";
-import { categoriesFixture, emptyReportsFixture, JOINT_OWNER, SELF_OWNER, settingsFixture, txnPageFixture } from "../test/fixtures";
+import { categoriesFixture, emptyAccountsFixture, emptyDebtsFixture, emptyReportsFixture, emptySavingsFixture, JOINT_OWNER, SELF_OWNER, settingsFixture, txnPageFixture } from "../test/fixtures";
 import { renderWithProviders } from "../test/render";
 import { server } from "../test/server";
 
@@ -38,14 +38,24 @@ describe("AppShell desktop", () => {
   });
 
   it("shows a placeholder with a classic link", () => {
-    renderWithProviders(<App />, { route: "/money/goals" });
+    renderWithProviders(<App />, { route: "/money/vault" });
     expect(screen.getByText("Coming soon in the new app.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#savings");
+    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#vault");
   });
 
   it("hides the month picker on Analyze", () => {
     server.use(http.get("/api/reports", () => HttpResponse.json(emptyReportsFixture())));
     renderWithProviders(<App />, { route: "/money/analyze" });
+    expect(screen.queryByRole("button", { name: "Previous month" })).not.toBeInTheDocument();
+  });
+
+  it.each(["/money/goals", "/money/debts", "/money/accounts"])("hides the month picker on %s", (route) => {
+    server.use(
+      http.get("/api/savings", () => HttpResponse.json(emptySavingsFixture())),
+      http.get("/api/debts", () => HttpResponse.json(emptyDebtsFixture())),
+      http.get("/api/accounts", () => HttpResponse.json(emptyAccountsFixture())),
+    );
+    renderWithProviders(<App />, { route });
     expect(screen.queryByRole("button", { name: "Previous month" })).not.toBeInTheDocument();
   });
 
@@ -66,6 +76,10 @@ describe("AppShell phone", () => {
   });
 
   it.each(["/money/debts", "/money/goals", "/money/settings"])("marks More active on %s", (route) => {
+    server.use(
+      http.get("/api/savings", () => HttpResponse.json(emptySavingsFixture())),
+      http.get("/api/debts", () => HttpResponse.json(emptyDebtsFixture())),
+    );
     mockPhone(true);
     renderWithProviders(<App />, { route });
     expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-current", "page");
