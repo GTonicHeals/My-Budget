@@ -82,6 +82,7 @@ describe("TransactionsTab", () => {
     await userEvent.type(screen.getByLabelText("Search transactions"), "coffee");
     await waitFor(() => expect(last().get("search")).toBe("coffee"));
     expect(last().has("dateFrom")).toBe(false);
+    expect(last().has("dateTo")).toBe(false);
     expect(screen.getByRole("button", { name: /All time \(search\)/ })).toBeInTheDocument();
   });
 
@@ -231,5 +232,26 @@ describe("TransactionsTab", () => {
     fail = false;
     await userEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Weekly shop")).toBeInTheDocument();
+  });
+
+  test("401 keeps the skeleton while the login redirect is in flight (no error card)", async () => {
+    const assign = vi.fn();
+    vi.stubGlobal("location", { ...window.location, assign });
+    try {
+      server.use(
+        http.get("/api/transactions", ({ request }) => {
+          txnRequests.push(new URL(request.url).searchParams);
+          return new HttpResponse(null, { status: 401 });
+        }),
+      );
+      const { container } = setup("/money/activity?m=2026-11");
+      await waitFor(() => expect(assign).toHaveBeenCalled());
+      await waitFor(() => expect(txnRequests.length).toBeGreaterThan(0));
+      expect(screen.queryByText(/Couldn't load/)).not.toBeInTheDocument();
+      expect(screen.getByTestId("txn-skeleton")).toHaveAttribute("aria-busy", "true");
+      expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

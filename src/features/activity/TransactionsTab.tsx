@@ -162,7 +162,7 @@ function Ledger({ settings }: { settings: SettingsState }) {
       ) : (
         <TxnList
           page={data}
-          loading={txnQ.isPending || txnQ.isPlaceholderData}
+          loading={txnQ.isPending || txnQ.isPlaceholderData || isAuthRedirect(txnQ.error) || (status === 403 && ownerId !== null)}
           filters={filters}
           categories={categories}
           monthLabel={monthLabel}
