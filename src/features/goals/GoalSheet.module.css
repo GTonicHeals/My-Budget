@@ -1,0 +1,2 @@
+.form { display: flex; flex-direction: column; }
+.hint strong { color: var(--ink); font-weight: 600; }
