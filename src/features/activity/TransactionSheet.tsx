@@ -101,7 +101,11 @@ function TransactionForm({
   const budgetOptions = [...jointBudgets];
   if (targetOwner && !budgetOptions.some((j) => j.ownerId === targetOwner.ownerId)) budgetOptions.push(targetOwner);
   const showBudget = jointBudgets.length > 0 || target !== null;
-  const noOptionsText = `No ${kind.toLowerCase()} categories in this budget yet`;
+  const noOptionsText = categories.isError
+    ? "Couldn't load categories."
+    : categories.isPending
+      ? "Loading categories…"
+      : `No ${kind.toLowerCase()} categories in this budget yet`;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();

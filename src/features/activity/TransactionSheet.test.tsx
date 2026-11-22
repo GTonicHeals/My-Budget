@@ -98,6 +98,29 @@ async function categoriesLoaded() {
 }
 
 describe("TransactionSheet", () => {
+  test("while categories load the picker shows a disabled 'Loading categories…' (not 'No expense categories')", async () => {
+    server.use(
+      http.get("/api/categories", async () => {
+        await new Promise((r) => setTimeout(r, 150));
+        return HttpResponse.json(categoriesFixture());
+      }),
+    );
+    renderWithProviders(<Harness />);
+    const cat = await screen.findByLabelText("Category");
+    expect(optionTexts(cat)).toEqual(["Loading categories…"]);
+    expect(cat.querySelector("option")).toBeDisabled();
+    await categoriesLoaded();
+    expect(optionTexts(cat)).not.toContain("Loading categories…");
+  });
+
+  test("a failed categories request shows a disabled \"Couldn't load categories.\"", async () => {
+    server.use(http.get("/api/categories", () => HttpResponse.json({ message: "boom" }, { status: 500 })));
+    renderWithProviders(<Harness />);
+    const cat = await screen.findByLabelText("Category");
+    await waitFor(() => expect(optionTexts(cat)).toEqual(["Couldn't load categories."]));
+    expect(cat.querySelector("option")).toBeDisabled();
+  });
+
   test("add: expense options are 'Essentials · Groceries' etc. and Income switches to 'Salary'", async () => {
     const u = user();
     renderWithProviders(<Harness />);
