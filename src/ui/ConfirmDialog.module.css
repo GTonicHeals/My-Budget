@@ -1,0 +1,15 @@
+.overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 60; }
+.content {
+  position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(400px, calc(100vw - 32px)); padding: 20px; box-sizing: border-box;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 0 32px rgba(0, 0, 0, 0.25);
+}
+.title { margin: 0 0 8px; font: 500 17px var(--font-ui); }
+.message { margin: 0; font: 400 14px/1.5 var(--font-ui); color: var(--ink-2); }
+.detail { margin-top: 12px; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.cancel { height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: 500 15px var(--font-ui); cursor: pointer; }
+.confirm { height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--ink); color: var(--surface); font: 500 15px var(--font-ui); cursor: pointer; }
+.danger { background: var(--over); color: #fff; }
+.confirm:disabled { opacity: 0.5; cursor: default; }

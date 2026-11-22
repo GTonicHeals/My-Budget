@@ -18,4 +18,10 @@ describe("iPhone guards", () => {
     const size = Number(rule.match(/font-size:\s*(\d+)px/)?.[1] ?? 0);
     expect(size).toBeGreaterThanOrEqual(16);
   });
+
+  it("form controls in ui/Field.module.css are 16px or more", () => {
+    const rule = read("ui/Field.module.css").match(/\.control\s*\{([^}]*)\}/)?.[1] ?? "";
+    const size = Number(rule.match(/font-size:\s*(\d+)px/)?.[1] ?? 0);
+    expect(size).toBeGreaterThanOrEqual(16);
+  });
 });

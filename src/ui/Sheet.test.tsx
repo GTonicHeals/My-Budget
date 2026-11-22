@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Sheet } from "./Sheet";
 
 function Harness() {
@@ -33,5 +33,17 @@ describe("Sheet", () => {
     await screen.findByRole("dialog");
     await userEvent.keyboard("{Escape}");
     expect(opener).toHaveFocus();
+  });
+
+  it("lets onEscapeKeyDown veto closing", async () => {
+    const onClose = vi.fn();
+    render(
+      <Sheet open onClose={onClose} title="T" onEscapeKeyDown={(e) => e.preventDefault()}>
+        <p>body</p>
+      </Sheet>,
+    );
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
   });
 });

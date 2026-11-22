@@ -9,10 +9,11 @@ interface SheetProps {
   onClose(): void;
   title: string;
   children: ReactNode;
+  onEscapeKeyDown?(e: KeyboardEvent): void;
 }
 
 /** Right-hand side sheet on desktop, bottom sheet on phones. */
-export function Sheet({ open, onClose, title, children }: SheetProps) {
+export function Sheet({ open, onClose, title, children, onEscapeKeyDown }: SheetProps) {
   const phone = useIsPhone();
   // The sheet is opened by state, not a Radix Trigger, so Radix has nowhere to return focus.
   // Remember what was focused at the moment it opened (captured in render, before Radix's
@@ -31,6 +32,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
         <Dialog.Content
           className={`${styles.content} ${phone ? styles.bottom : styles.side}`}
           aria-describedby={undefined}
+          onEscapeKeyDown={onEscapeKeyDown}
           onCloseAutoFocus={(e) => {
             const el = opener.current;
             if (el?.isConnected) {
