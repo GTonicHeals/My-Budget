@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { describe, expect, it } from "vitest";
 import { billsFixture } from "../../test/fixtures";
 import { UpcomingBills } from "./UpcomingBills";
@@ -18,5 +19,14 @@ describe("UpcomingBills", () => {
   it("shows the empty message", () => {
     render(<UpcomingBills bills={[]} />);
     expect(screen.getByText("No bills in the next 45 days.")).toBeInTheDocument();
+  });
+
+  it("links to add a recurring bill from the empty state", () => {
+    render(
+      <MemoryRouter>
+        <UpcomingBills bills={[]} addHref="/money/activity/recurring?add=1" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("link", { name: "Add a recurring bill" })).toHaveAttribute("href", "/money/activity/recurring?add=1");
   });
 });

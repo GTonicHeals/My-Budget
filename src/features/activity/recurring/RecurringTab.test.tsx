@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { recurringFixture, settingsFixture } from "../../../test/fixtures";
+import { categoriesFixture, recurringFixture, settingsFixture } from "../../../test/fixtures";
 import { renderWithProviders } from "../../../test/render";
 import { server } from "../../../test/server";
 import { RecurringTab } from "./RecurringTab";
@@ -102,5 +102,24 @@ describe("RecurringTab", () => {
     setup();
     expect(await screen.findByText("Couldn't load recurring items.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  test("Add opens an empty sheet; Edit opens it with the item", async () => {
+    const u = userEvent.setup();
+    server.use(http.get("/api/categories", () => HttpResponse.json(categoriesFixture())));
+    setup();
+    await u.click(await screen.findByRole("button", { name: "Add recurring item" }));
+    expect(await screen.findByRole("dialog", { name: "Add recurring item" })).toBeInTheDocument();
+    await u.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await u.click(screen.getByRole("button", { name: "Edit Internet" }));
+    expect(await screen.findByRole("dialog", { name: "Edit recurring item" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Description (optional)")).toHaveValue("Fibre");
+  });
+
+  test("?add=1 opens the add sheet", async () => {
+    server.use(http.get("/api/categories", () => HttpResponse.json(categoriesFixture())));
+    renderWithProviders(<RecurringTab />, { route: "/money/activity/recurring?add=1" });
+    expect(await screen.findByRole("dialog", { name: "Add recurring item" })).toBeInTheDocument();
   });
 });

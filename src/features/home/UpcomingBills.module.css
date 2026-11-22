@@ -8,3 +8,4 @@
 .name { font: 500 14px var(--font-ui); color: var(--ink); }
 .meta { font: 400 13px var(--font-ui); color: var(--ink-2); }
 .amount { font: 500 14px var(--font-ui); color: var(--ink); font-variant-numeric: tabular-nums; }
+.link { color: var(--ink); text-decoration: underline; }

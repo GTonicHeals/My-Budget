@@ -1,12 +1,14 @@
 import { Plus, Repeat } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { ApiError, isAuthRedirect } from "../../../api/client";
-import { useDeleteRecurring, useRecurring, useToggleRecurring } from "../../../api/queries";
+import { useCategories, useDeleteRecurring, useRecurring, useToggleRecurring } from "../../../api/queries";
 import type { RecurringItem } from "../../../api/types";
 import { ConfirmDialog } from "../../../ui/ConfirmDialog";
 import { formatShortDate } from "../../../ui/dates";
 import { formatMoney } from "../../../ui/format";
 import { useToast } from "../../../ui/Toast";
+import { RecurringSheet } from "./RecurringSheet";
 import { RecurringList } from "./RecurringList";
 import { recurringKpis, relativeDue } from "./recurring";
 import styles from "./Recurring.module.css";
@@ -28,7 +30,23 @@ export function RecurringTab() {
   const toast = useToast();
   const toggle = useToggleRecurring();
   const del = useDeleteRecurring();
+  const categories = useCategories(null);
   const [toDelete, setToDelete] = useState<RecurringItem | null>(null);
+  const [sheet, setSheet] = useState<{ editing: RecurringItem | null } | null>(null);
+  const [params, setParams] = useSearchParams();
+  const addRequested = params.get("add") === "1";
+  useEffect(() => {
+    if (!addRequested) return;
+    setSheet({ editing: null });
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        next.delete("add");
+        return next;
+      },
+      { replace: true },
+    );
+  }, [addRequested, setParams]);
 
   function fail(err: unknown, what: string) {
     if (err instanceof ApiError) {
@@ -93,9 +111,7 @@ export function RecurringTab() {
         <button
           type="button"
           className={styles.add}
-          onClick={() => {
-            /* wired in Task 12 */
-          }}
+          onClick={() => setSheet({ editing: null })}
         >
           <Plus size={16} aria-hidden="true" />
           Add recurring item
@@ -117,14 +133,19 @@ export function RecurringTab() {
         ) : (
           <RecurringList
             items={items}
-            onEdit={() => {
-              /* wired in Task 12 */
-            }}
+            onEdit={(item) => setSheet({ editing: item })}
             onDelete={setToDelete}
             onToggle={(item, isActive) => void onToggle(item, isActive)}
           />
         )}
       </section>
+      <RecurringSheet
+        open={sheet !== null}
+        editing={sheet?.editing ?? null}
+        state={q.data}
+        categories={categories.data ?? []}
+        onClose={() => setSheet(null)}
+      />
       <ConfirmDialog
         open={toDelete !== null}
         title="Remove recurring item?"

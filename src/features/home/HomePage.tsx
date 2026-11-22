@@ -146,7 +146,7 @@ function HomeContent({ owners, owner, onChangeOwner }: ContentProps) {
         />
         <BudgetList month={data} ownerId={ownerId} readOnly={readOnly} onOpenCategory={setSheetId} />
         {isSelf &&
-          (bills.data ? <UpcomingBills bills={bills.data} /> : bills.isPending ? <Skeleton height={120} /> : null)}
+          (bills.data ? <UpcomingBills bills={bills.data} addHref={href("/activity/recurring?add=1")} /> : bills.isPending ? <Skeleton height={120} /> : null)}
         <CategoryActivitySheet
           categoryId={sheetId}
           categoryName={sheetRow?.name ?? ""}
