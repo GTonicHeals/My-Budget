@@ -1,0 +1,15 @@
+.card { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card, 12px); background: var(--surface); }
+.label { font: 500 12px var(--font-ui); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.big { font: 600 28px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink); }
+.of { font: 400 14px var(--font-ui); color: var(--ink-2); }
+.pct { margin-left: auto; font: 600 14px var(--font-ui); font-variant-numeric: tabular-nums; color: var(--ink); }
+.bar { display: block; height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; }
+.fill { display: block; height: 100%; background: var(--ink-2); }
+.good { background: var(--pos); }
+.warn { background: var(--warn); }
+.over { background: var(--over); }
+.foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font: 400 14px var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.chip { padding: 1px 10px; border-radius: 999px; background: var(--fill); font: 500 12px var(--font-ui); color: var(--ink); }
+.chipOver { color: var(--over); }
+.chipGood { color: var(--pos); }
