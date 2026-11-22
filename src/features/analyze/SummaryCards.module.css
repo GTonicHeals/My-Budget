@@ -52,5 +52,8 @@
 @media (max-width: 639px) {
   .kpis { grid-template-columns: repeat(2, 1fr); }
   .row { grid-template-columns: 1fr auto; row-gap: 6px; }
-  .rowBar { grid-column: 1 / -1; order: 3; }
+  .rowName { grid-column: 1; grid-row: 1; }
+  .rowAmt { grid-column: 2; grid-row: 1; }
+  .rowBar { grid-column: 1; grid-row: 2; }
+  .pill { grid-column: 2; grid-row: 2; }
 }
