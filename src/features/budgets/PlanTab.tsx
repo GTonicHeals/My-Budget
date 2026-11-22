@@ -1,0 +1,323 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { Check, Copy, Info, Loader2, Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, isAuthRedirect } from "../../api/client";
+import {
+  budgetReportKey,
+  useBudgetLock,
+  useBudgetReport,
+  useCopyPrevious,
+  useSetBudgetLock,
+  useSetCap,
+  useSetDefault,
+} from "../../api/queries";
+import type { BudgetOwner, BudgetReport, BudgetReportRow } from "../../api/types";
+import { useMonth } from "../../shell/MonthContext";
+import { monthName } from "../../ui/dates";
+import { formatMoney, plural } from "../../ui/format";
+import { useToast } from "../../ui/Toast";
+import { monthTiming } from "../home/timing";
+import { CapSummary } from "./CapSummary";
+import { CapTable } from "./CapTable";
+import { LockBanner } from "./LockBanner";
+import {
+  draftOf,
+  effectiveMinor,
+  isChanged,
+  isPinned,
+  limitMinorOf,
+  parseLimit,
+  planSummary,
+  prevMonthName,
+  type CapDraft,
+} from "./plan";
+import styles from "./PlanTab.module.css";
+
+const GENERIC_ERROR = "Something went wrong. Please try again.";
+const SAVED_MS = 2200;
+
+type SaveStatus = "idle" | "saving" | "saved" | "error";
+
+interface Props {
+  owner: BudgetOwner | undefined;
+  search: string;
+  onNewCategory(): void;
+}
+
+function sameDraft(a: CapDraft, b: CapDraft): boolean {
+  return a.limit === b.limit && a.carry === b.carry;
+}
+
+export function PlanTab({ owner, search, onNewCategory }: Props) {
+  const { year, month } = useMonth();
+  const toast = useToast();
+  const qc = useQueryClient();
+  const isSelf = !owner || owner.isSelf;
+  const ownerId = isSelf ? null : owner.ownerId;
+
+  const reportQ = useBudgetReport(year, month, ownerId);
+  const report = reportQ.data;
+  const canEdit = report?.canEdit ?? false;
+
+  const setCap = useSetCap();
+  const setDefault = useSetDefault();
+  const copyPrev = useCopyPrevious();
+  const lockQ = useBudgetLock(isSelf && canEdit);
+  const setLock = useSetBudgetLock();
+
+  // Only rows the user has touched; reset whenever the shown budget changes.
+  const scope = `${year}-${month}-${ownerId ?? "self"}`;
+  const [drafts, setDrafts] = useState<Record<number, CapDraft>>({});
+  const [draftScope, setDraftScope] = useState(scope);
+  if (draftScope !== scope) {
+    setDraftScope(scope);
+    setDrafts({});
+  }
+
+  const [status, setStatus] = useState<SaveStatus>("idle");
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(savedTimer.current), []);
+
+  const inFlight = useRef(new Set<number>());
+  const pinning = useRef(false);
+  const copying = useRef(false);
+  const locking = useRef(false);
+
+  function reportError(err: unknown, what: string) {
+    if (err instanceof ApiError) {
+      if (err.status !== 401) toast.error(err.userMessage);
+    } else {
+      console.error(`Failed to ${what}`, err);
+      toast.error(GENERIC_ERROR);
+    }
+  }
+
+  const rowById = (id: number) => report?.rows.find((r) => r.categoryId === id);
+  const draftFor = (r: BudgetReportRow) => drafts[r.categoryId] ?? draftOf(r);
+
+  /** Drop a row's draft, unless the user has typed something else since `sent`. */
+  function dropDraft(id: number, sent?: CapDraft) {
+    setDrafts((prev) => {
+      if (!(id in prev) || (sent && !sameDraft(prev[id], sent))) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  }
+
+  async function commit(id: number, override?: CapDraft) {
+    const r = rowById(id);
+    if (!r || inFlight.current.has(id)) return;
+    const d = override ?? draftFor(r);
+    const limit = parseLimit(d.limit);
+    if (limit === null || !isChanged(r, d)) {
+      dropDraft(id);
+      return;
+    }
+    inFlight.current.add(id);
+    clearTimeout(savedTimer.current);
+    setStatus("saving");
+    const key = budgetReportKey(year, month, ownerId);
+    try {
+      await setCap.mutateAsync({ categoryId: id, year, month, limitDollars: limit, enableCarryOver: d.carry, ownerId });
+      qc.setQueryData<BudgetReport>(key, (old) =>
+        old && {
+          ...old,
+          rows: old.rows.map((x) =>
+            x.categoryId === id
+              ? {
+                  ...x,
+                  templateLimitMinor: limitMinorOf(d) || null,
+                  carryOverEnabled: d.carry,
+                  isFromDefault: false,
+                  limitMinor: effectiveMinor(x, d),
+                }
+              : x,
+          ),
+        },
+      );
+      dropDraft(id, d);
+      setStatus("saved");
+      savedTimer.current = setTimeout(() => setStatus((s) => (s === "saved" ? "idle" : s)), SAVED_MS);
+    } catch (err) {
+      setStatus("error");
+      reportError(err, "save budget");
+    } finally {
+      inFlight.current.delete(id);
+    }
+  }
+
+  function onCarry(id: number, carry: boolean) {
+    const r = rowById(id);
+    if (!r) return;
+    const d = { ...draftFor(r), carry };
+    setDrafts((prev) => ({ ...prev, [id]: d }));
+    void commit(id, d);
+  }
+
+  async function pin(id: number) {
+    const r = rowById(id);
+    if (!r || pinning.current) return;
+    pinning.current = true;
+    const d = draftFor(r);
+    const amountMinor = limitMinorOf(d);
+    const clearing = isPinned(r, d);
+    try {
+      await setDefault.mutateAsync({
+        categoryId: id,
+        amountDollars: clearing ? 0 : amountMinor / 100,
+        enableCarryOver: d.carry,
+        ownerId,
+      });
+      toast.success(clearing ? "Cleared the default" : `Pinned ${formatMoney(amountMinor)} as the default`);
+      dropDraft(id, d);
+    } catch (err) {
+      reportError(err, "set default budget");
+    } finally {
+      pinning.current = false;
+    }
+  }
+
+  async function copyPrevious() {
+    if (copying.current) return;
+    copying.current = true;
+    const prev = prevMonthName(month);
+    try {
+      const { copied } = await copyPrev.mutateAsync({ year, month, ownerId });
+      toast.success(
+        copied > 0
+          ? `Copied ${copied} ${plural(copied, "budget", "budgets")} from ${prev}`
+          : `Nothing new to copy from ${prev} — those categories already have budgets this month`,
+      );
+    } catch (err) {
+      reportError(err, "copy budgets");
+    } finally {
+      copying.current = false;
+    }
+  }
+
+  async function toggleLock(lock: boolean) {
+    if (locking.current) return;
+    locking.current = true;
+    try {
+      const res = await setLock.mutateAsync(lock);
+      toast.success(`${lock ? "Locked in" : "Unlocked"} ${monthName(res.month)}`);
+    } catch (err) {
+      reportError(err, "change the month lock");
+    } finally {
+      locking.current = false;
+    }
+  }
+
+  if (!report) {
+    if (reportQ.isError && !isAuthRedirect(reportQ.error)) {
+      return (
+        <div className={styles.error} role="alert">
+          <p>Couldn't load budgets.</p>
+          <button type="button" className={`${styles.retry} pm-tap`} onClick={() => void reportQ.refetch()}>
+            Retry
+          </button>
+        </div>
+      );
+    }
+    return (
+      <div className={styles.stack} aria-busy="true">
+        <div className={styles.skeleton} style={{ height: 112 }} aria-hidden="true" />
+        <div className={styles.skeleton} style={{ height: 320 }} aria-hidden="true" />
+      </div>
+    );
+  }
+
+  const allRows = report.rows;
+  const needle = search.trim().toLowerCase();
+  const rows = allRows.filter((r) => r.categoryName.toLowerCase().includes(needle));
+  const lock = lockQ.data;
+  const showLock = isSelf && canEdit && lock && lock.year === year && lock.month === month;
+  const prev = prevMonthName(month);
+
+  return (
+    <div className={styles.stack}>
+      {!canEdit && (
+        <p className={styles.notice}>
+          <Info size={16} aria-hidden="true" className={styles.noticeIcon} />
+          <span>
+            You're viewing <strong>{owner?.label ?? "this budget"}</strong> as a viewer — budgets are read-only.
+          </span>
+        </p>
+      )}
+      {showLock && <LockBanner lock={lock} busy={setLock.isPending} onToggle={(l) => void toggleLock(l)} />}
+      <section className={styles.card} aria-labelledby="pm-plan-heading">
+        <div className={styles.head}>
+          <h2 id="pm-plan-heading" className={styles.title}>Monthly budget</h2>
+          {canEdit && allRows.length > 0 && (
+            <div className={styles.toolbar}>
+              <button
+                type="button"
+                className={`${styles.ghost} pm-tap`}
+                title={`Fill categories without a budget this month from ${prev}`}
+                disabled={copyPrev.isPending}
+                onClick={() => void copyPrevious()}
+              >
+                <Copy size={16} aria-hidden="true" />
+                Copy {prev}
+              </button>
+            </div>
+          )}
+        </div>
+        {allRows.length === 0 ? (
+          <div className={styles.empty}>
+            <p>No expense categories yet — add your first category to start budgeting.</p>
+            {isSelf && canEdit && (
+              <button type="button" className={`${styles.primary} pm-tap`} onClick={onNewCategory}>
+                <Plus size={16} aria-hidden="true" />
+                New category
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <CapSummary summary={planSummary(allRows, drafts)} timing={monthTiming(year, month, new Date())} month={month} />
+            {rows.length === 0 ? (
+              <p className={styles.empty}>No categories match "{search.trim()}".</p>
+            ) : (
+              <CapTable
+                rows={rows}
+                allRows={allRows}
+                drafts={drafts}
+                canEdit={canEdit}
+                pinBusy={setDefault.isPending}
+                onDraft={(id, d) => setDrafts((p) => ({ ...p, [id]: d }))}
+                onCommit={(id) => void commit(id)}
+                onCarry={onCarry}
+                onPin={(id) => void pin(id)}
+              />
+            )}
+          </>
+        )}
+        {canEdit && (
+          <div className={styles.foot}>
+            <p className={styles.note}>
+              Changes save automatically. Pin a budget to repeat it every month; turn on Carry to roll unspent money (or
+              overspending) into next month.
+            </p>
+            <p role="status" aria-live="polite" className={`${styles.status} ${status === "error" ? styles.statusError : ""}`}>
+              {status === "saving" && (
+                <>
+                  <Loader2 size={14} aria-hidden="true" className={styles.spin} />
+                  Saving…
+                </>
+              )}
+              {status === "saved" && (
+                <>
+                  <Check size={14} aria-hidden="true" />
+                  All changes saved
+                </>
+              )}
+              {status === "error" && "Couldn't save — change it again to retry"}
+            </p>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
