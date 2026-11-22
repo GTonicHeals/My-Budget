@@ -2,6 +2,7 @@ import { Link, Route, Routes } from "react-router";
 import { ActivityPage } from "./features/activity/ActivityPage";
 import { TransactionsTab } from "./features/activity/TransactionsTab";
 import { RecurringTab } from "./features/activity/recurring/RecurringTab";
+import { AnalyzePage } from "./features/analyze/AnalyzePage";
 import { BudgetsPage } from "./features/budgets/BudgetsPage";
 import { HomePage } from "./features/home/HomePage";
 import { AppShell } from "./shell/AppShell";
@@ -19,7 +20,8 @@ export default function App() {
         </Route>
         <Route path="/budgets" element={<BudgetsPage tab="plan" />} />
         <Route path="/budgets/categories" element={<BudgetsPage tab="categories" />} />
-        {ALL_ROUTES.filter((n) => !["/", "/activity", "/budgets"].includes(n.path)).map((n) => (
+        <Route path="/analyze" element={<AnalyzePage />} />
+        {ALL_ROUTES.filter((n) => !["/", "/activity", "/budgets", "/analyze"].includes(n.path)).map((n) => (
           <Route key={n.key} path={n.path} element={<Placeholder title={n.label} navKey={n.key} />} />
         ))}
         <Route

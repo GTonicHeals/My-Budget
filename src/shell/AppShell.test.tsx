@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { useLocation } from "react-router";
 import App from "../App";
-import { categoriesFixture, JOINT_OWNER, SELF_OWNER, settingsFixture, txnPageFixture } from "../test/fixtures";
+import { categoriesFixture, emptyReportsFixture, JOINT_OWNER, SELF_OWNER, settingsFixture, txnPageFixture } from "../test/fixtures";
 import { renderWithProviders } from "../test/render";
 import { server } from "../test/server";
 
@@ -38,9 +38,15 @@ describe("AppShell desktop", () => {
   });
 
   it("shows a placeholder with a classic link", () => {
-    renderWithProviders(<App />, { route: "/money/analyze" });
+    renderWithProviders(<App />, { route: "/money/goals" });
     expect(screen.getByText("Coming soon in the new app.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#reports");
+    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#savings");
+  });
+
+  it("hides the month picker on Analyze", () => {
+    server.use(http.get("/api/reports", () => HttpResponse.json(emptyReportsFixture())));
+    renderWithProviders(<App />, { route: "/money/analyze" });
+    expect(screen.queryByRole("button", { name: "Previous month" })).not.toBeInTheDocument();
   });
 
   it("shows not found for unknown routes", () => {
