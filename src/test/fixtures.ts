@@ -5,6 +5,7 @@ import type {
   BudgetOwner,
   Category,
   CategorySpend,
+  RecurringState,
   SettingsState,
   SpendingAnalysis,
   TransactionPage,
@@ -224,6 +225,9 @@ export function categoriesFixture(): Category[] {
     { id: 4, name: "Transport", kind: "Expense", group: "Essentials", colorHex: null, icon: null },
     { id: 5, name: "Dining", kind: "Expense", group: "Lifestyle", colorHex: null, icon: null },
     { id: 10, name: "Salary", kind: "Income", group: "Essentials", colorHex: null, icon: null },
+    { id: 11, name: "Internet", kind: "Expense", group: "Essentials", colorHex: null, icon: null },
+    { id: 12, name: "Streaming", kind: "Expense", group: "Lifestyle", colorHex: null, icon: null },
+    { id: 13, name: "Car payment", kind: "Expense", group: "Essentials", colorHex: null, icon: null },
   ];
 }
 
@@ -281,5 +285,76 @@ export function txnPageFixture(over: Partial<TransactionPage> = {}): Transaction
     pageSize: 25,
     canEdit: true,
     ...over,
+  };
+}
+
+export function recurringFixture(): RecurringState {
+  const base = {
+    startDate: "2026-01-01",
+    description: null,
+    savingsAccountId: null,
+    savingsAccountName: null,
+    savingsAllocationAmountMinor: null,
+    savingsAllocationPercentage: null,
+    debtId: null,
+    debtName: null,
+    debtAllocationAmountMinor: null,
+  };
+  return {
+    items: [
+      {
+        ...base,
+        id: 1,
+        categoryId: 10,
+        categoryName: "Salary",
+        kind: "Income",
+        amountMinor: 250000,
+        frequency: "BiWeekly",
+        nextDueDate: "2026-11-28",
+        isActive: true,
+        savingsAccountId: 7,
+        savingsAccountName: "Rainy day",
+        savingsAllocationPercentage: 10,
+      },
+      {
+        ...base,
+        id: 2,
+        categoryId: 11,
+        categoryName: "Internet",
+        kind: "Expense",
+        amountMinor: 8000,
+        frequency: "Monthly",
+        nextDueDate: "2026-11-22",
+        isActive: true,
+        description: "Fibre",
+      },
+      {
+        ...base,
+        id: 3,
+        categoryId: 12,
+        categoryName: "Streaming",
+        kind: "Expense",
+        amountMinor: 1699,
+        frequency: "Monthly",
+        nextDueDate: "2026-12-05",
+        isActive: false,
+      },
+      {
+        ...base,
+        id: 4,
+        categoryId: 13,
+        categoryName: "Car payment",
+        kind: "Expense",
+        amountMinor: 30000,
+        frequency: "Monthly",
+        nextDueDate: "2026-11-19",
+        isActive: true,
+        debtId: 9,
+        debtName: "Car loan",
+        debtAllocationAmountMinor: 5000,
+      },
+    ],
+    savingsOptions: [{ id: 7, name: "Rainy day" }],
+    debtOptions: [{ id: 9, name: "Car loan", balanceMinor: 820000 }],
   };
 }

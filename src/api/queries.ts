@@ -4,6 +4,8 @@ import type {
   BudgetMonth,
   Category,
   CategoryKind,
+  RecurringState,
+  SaveRecurringInput,
   SettingsState,
   SpendingAnalysis,
   ThemeChoice,
@@ -174,5 +176,46 @@ export function useDeleteTransaction() {
         method: "DELETE",
       }),
     onSuccess: () => invalidateLedger(qc),
+  });
+}
+
+async function invalidateRecurring(qc: QueryClient): Promise<void> {
+  await Promise.all([
+    qc.invalidateQueries({ queryKey: ["recurring"] }),
+    qc.invalidateQueries({ queryKey: ["upcomingBills"] }),
+    invalidateLedger(qc),
+  ]);
+}
+
+export function useRecurring() {
+  return useQuery({ queryKey: ["recurring"], queryFn: () => api<RecurringState>("/recurring") });
+}
+
+export function useSaveRecurring() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: number | null; input: SaveRecurringInput }) =>
+      id
+        ? api<void>(`/recurring/${id}`, { method: "PUT", body: input })
+        : api<void>("/recurring", { method: "POST", body: input }),
+    onSuccess: () => invalidateRecurring(qc),
+  });
+}
+
+export function useToggleRecurring() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, isActive }: { id: number; isActive: boolean }) =>
+      api<void>(`/recurring/${id}/toggle`, { method: "POST", body: { isActive } }),
+    // onSettled so a failed toggle snaps the switch back to the server state.
+    onSettled: () => invalidateRecurring(qc),
+  });
+}
+
+export function useDeleteRecurring() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api<void>(`/recurring/${id}`, { method: "DELETE" }),
+    onSuccess: () => invalidateRecurring(qc),
   });
 }

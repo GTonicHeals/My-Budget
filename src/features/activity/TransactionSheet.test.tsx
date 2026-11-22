@@ -107,6 +107,9 @@ describe("TransactionSheet", () => {
       "Essentials · Groceries",
       "Essentials · Transport",
       "Lifestyle · Dining",
+      "Essentials · Internet",
+      "Lifestyle · Streaming",
+      "Essentials · Car payment",
     ]);
     expect(screen.getByLabelText("Amount")).toHaveFocus();
     await u.click(screen.getByRole("button", { name: "Income" }));

@@ -4,12 +4,16 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, test } from "vitest";
 import { server } from "../test/server";
-import { categoriesFixture, txnPageFixture } from "../test/fixtures";
+import { categoriesFixture, recurringFixture, txnPageFixture } from "../test/fixtures";
 import {
   transactionsPath,
   useCategories,
+  useDeleteRecurring,
   useDeleteTransaction,
+  useRecurring,
+  useSaveRecurring,
   useSaveTransaction,
+  useToggleRecurring,
   useTransactions,
   type TxnQuery,
 } from "./queries";
@@ -135,6 +139,90 @@ describe("activity queries", () => {
     expect(gets).toBe(1);
     const save = renderHook(() => useSaveTransaction(), { wrapper });
     await save.result.current.mutateAsync({ id: null, input });
+    await waitFor(() => expect(gets).toBe(2));
+  });
+
+  test("useRecurring reads /api/recurring", async () => {
+    server.use(http.get("/api/recurring", () => HttpResponse.json(recurringFixture())));
+    const { result } = renderHook(() => useRecurring(), { wrapper: setup() });
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    expect(result.current.data?.items).toHaveLength(4);
+  });
+
+  test("useSaveRecurring POSTs new and PUTs existing", async () => {
+    csrf();
+    const seen: string[] = [];
+    server.use(
+      http.post("/api/recurring", () => {
+        seen.push("POST");
+        return HttpResponse.json({});
+      }),
+      http.put("/api/recurring/2", () => {
+        seen.push("PUT");
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { result } = renderHook(() => useSaveRecurring(), { wrapper: setup() });
+    const rec = {
+      categoryId: 11,
+      amount: 80,
+      frequency: "Monthly" as const,
+      startDate: "2026-11-22",
+      description: null,
+      savingsAccountId: null,
+      savingsAllocationAmount: null,
+      savingsAllocationPercentage: null,
+      debtId: null,
+      debtAllocationAmount: null,
+    };
+    await result.current.mutateAsync({ id: null, input: rec });
+    await result.current.mutateAsync({ id: 2, input: rec });
+    expect(seen).toEqual(["POST", "PUT"]);
+  });
+
+  test("useDeleteRecurring DELETEs and refetches /api/recurring", async () => {
+    csrf();
+    let gets = 0;
+    let deleted = "";
+    server.use(
+      http.get("/api/recurring", () => {
+        gets++;
+        return HttpResponse.json(recurringFixture());
+      }),
+      http.delete("/api/recurring/:id", ({ params }) => {
+        deleted = String(params.id);
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const wrapper = setup();
+    const list = renderHook(() => useRecurring(), { wrapper });
+    await waitFor(() => expect(list.result.current.isSuccess).toBe(true));
+    const del = renderHook(() => useDeleteRecurring(), { wrapper });
+    await del.result.current.mutateAsync(3);
+    expect(deleted).toBe("3");
+    await waitFor(() => expect(gets).toBe(2));
+  });
+
+  test("useToggleRecurring posts { isActive: false } to /api/recurring/2/toggle and refetches /api/recurring even on 400", async () => {
+    csrf();
+    let gets = 0;
+    let body: unknown = null;
+    server.use(
+      http.get("/api/recurring", () => {
+        gets++;
+        return HttpResponse.json(recurringFixture());
+      }),
+      http.post("/api/recurring/2/toggle", async ({ request }) => {
+        body = await request.json();
+        return HttpResponse.json({ error: "nope" }, { status: 400 });
+      }),
+    );
+    const wrapper = setup();
+    const list = renderHook(() => useRecurring(), { wrapper });
+    await waitFor(() => expect(list.result.current.isSuccess).toBe(true));
+    const toggle = renderHook(() => useToggleRecurring(), { wrapper });
+    await expect(toggle.result.current.mutateAsync({ id: 2, isActive: false })).rejects.toBeDefined();
+    expect(body).toEqual({ isActive: false });
     await waitFor(() => expect(gets).toBe(2));
   });
 });
