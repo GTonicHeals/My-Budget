@@ -68,10 +68,17 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
   // Only rows the user has touched; reset whenever the shown budget changes.
   const scope = `${year}-${month}-${ownerId ?? "self"}`;
   const [drafts, setDrafts] = useState<Record<number, CapDraft>>({});
+  // Mirrors `drafts` synchronously so a save finishing later sees the newest edits.
+  const draftsRef = useRef(drafts);
   const [draftScope, setDraftScope] = useState(scope);
   if (draftScope !== scope) {
     setDraftScope(scope);
     setDrafts({});
+    draftsRef.current = {};
+  }
+  function updateDrafts(fn: (prev: Record<number, CapDraft>) => Record<number, CapDraft>) {
+    draftsRef.current = fn(draftsRef.current);
+    setDrafts(draftsRef.current);
   }
 
   const [status, setStatus] = useState<SaveStatus>("idle");
@@ -79,6 +86,8 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
   useEffect(() => () => clearTimeout(savedTimer.current), []);
 
   const inFlight = useRef(new Set<number>());
+  /** Rows edited while their save was in flight: saved again once it finishes. */
+  const requeued = useRef(new Set<number>());
   const pinning = useRef(false);
   const copying = useRef(false);
   const locking = useRef(false);
@@ -92,12 +101,14 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
     }
   }
 
-  const rowById = (id: number) => report?.rows.find((r) => r.categoryId === id);
-  const draftFor = (r: BudgetReportRow) => drafts[r.categoryId] ?? draftOf(r);
+  const reportKey = budgetReportKey(year, month, ownerId);
+  const rowById = (id: number) =>
+    qc.getQueryData<BudgetReport>(reportKey)?.rows.find((r) => r.categoryId === id);
+  const draftFor = (r: BudgetReportRow) => draftsRef.current[r.categoryId] ?? draftOf(r);
 
   /** Drop a row's draft, unless the user has typed something else since `sent`. */
   function dropDraft(id: number, sent?: CapDraft) {
-    setDrafts((prev) => {
+    updateDrafts((prev) => {
       if (!(id in prev) || (sent && !sameDraft(prev[id], sent))) return prev;
       const next = { ...prev };
       delete next[id];
@@ -107,7 +118,11 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
 
   async function commit(id: number, override?: CapDraft) {
     const r = rowById(id);
-    if (!r || inFlight.current.has(id)) return;
+    if (!r) return;
+    if (inFlight.current.has(id)) {
+      requeued.current.add(id);
+      return;
+    }
     const d = override ?? draftFor(r);
     const limit = parseLimit(d.limit);
     if (limit === null || !isChanged(r, d)) {
@@ -117,7 +132,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
     inFlight.current.add(id);
     clearTimeout(savedTimer.current);
     setStatus("saving");
-    const key = budgetReportKey(year, month, ownerId);
+    const key = reportKey;
     try {
       await setCap.mutateAsync({ categoryId: id, year, month, limitDollars: limit, enableCarryOver: d.carry, ownerId });
       qc.setQueryData<BudgetReport>(key, (old) =>
@@ -144,6 +159,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
       reportError(err, "save budget");
     } finally {
       inFlight.current.delete(id);
+      if (requeued.current.delete(id)) void commit(id);
     }
   }
 
@@ -151,7 +167,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
     const r = rowById(id);
     if (!r) return;
     const d = { ...draftFor(r), carry };
-    setDrafts((prev) => ({ ...prev, [id]: d }));
+    updateDrafts((prev) => ({ ...prev, [id]: d }));
     void commit(id, d);
   }
 
@@ -286,7 +302,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
                 drafts={drafts}
                 canEdit={canEdit}
                 pinBusy={setDefault.isPending}
-                onDraft={(id, d) => setDrafts((p) => ({ ...p, [id]: d }))}
+                onDraft={(id, d) => updateDrafts((p) => ({ ...p, [id]: d }))}
                 onCommit={(id) => void commit(id)}
                 onCarry={onCarry}
                 onPin={(id) => void pin(id)}

@@ -1,0 +1,13 @@
+.form { display: flex; flex-direction: column; }
+.dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; }
+.swatches { display: flex; flex-wrap: wrap; gap: 4px; }
+.swatchHit { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.swatch { width: 28px; height: 28px; border-radius: 50%; box-sizing: border-box; border: 2px solid transparent; }
+.swatchHit[aria-pressed="true"] .swatch { border-color: var(--ink); box-shadow: inset 0 0 0 2px var(--surface); }
+.swatchHit:focus-visible, .switchHit:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 6px; }
+.weekly { display: flex; align-items: center; gap: 8px; }
+.switchHit { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.track { position: relative; width: 36px; height: 20px; border-radius: 999px; background: var(--line); transition: background 0.15s; }
+.thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); transition: transform 0.15s; }
+.switchHit[aria-checked="true"] .track { background: var(--ink); }
+.switchHit[aria-checked="true"] .thumb { transform: translateX(16px); }

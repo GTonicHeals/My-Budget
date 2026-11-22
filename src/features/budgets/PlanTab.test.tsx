@@ -167,6 +167,71 @@ describe("PlanTab", () => {
     expect(caps).toHaveLength(1);
   });
 
+  describe("editing a row again while its save is in flight saves the newer value afterwards", () => {
+    function holdFirstCap() {
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      server.use(
+        http.post("/api/budget/cap", async ({ request }) => {
+          caps.push((await request.json()) as Body);
+          if (caps.length === 1) await held;
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      return () => release();
+    }
+
+    test("re-typed value", async () => {
+      const release = holdFirstCap();
+      setup();
+      await screen.findByRole("table");
+      await userEvent.clear(input("Groceries"));
+      await userEvent.type(input("Groceries"), "700");
+      await userEvent.tab();
+      await waitFor(() => expect(caps).toHaveLength(1));
+      await userEvent.clear(input("Groceries"));
+      await userEvent.type(input("Groceries"), "800");
+      await userEvent.tab();
+      release();
+      await waitFor(() => expect(caps).toHaveLength(2));
+      expect(caps[1]).toEqual({ categoryId: 3, year: 2026, month: 11, limit: 800, enableCarryOver: false, ownerId: null });
+      await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
+      expect(input("Groceries").value).toBe("800");
+    });
+
+    test("Carry toggled", async () => {
+      const release = holdFirstCap();
+      setup();
+      await screen.findByRole("table");
+      await userEvent.clear(input("Groceries"));
+      await userEvent.type(input("Groceries"), "700");
+      await userEvent.tab();
+      await waitFor(() => expect(caps).toHaveLength(1));
+      await userEvent.click(rowOf(3).getByRole("switch"));
+      release();
+      await waitFor(() => expect(caps).toHaveLength(2));
+      expect(caps[1]).toEqual({ categoryId: 3, year: 2026, month: 11, limit: 700, enableCarryOver: true, ownerId: null });
+      await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
+      expect(rowOf(3).getByRole("switch")).toHaveAttribute("aria-checked", "true");
+    });
+
+    test("re-typed back to the value being saved posts once", async () => {
+      const release = holdFirstCap();
+      setup();
+      await screen.findByRole("table");
+      await userEvent.clear(input("Groceries"));
+      await userEvent.type(input("Groceries"), "700");
+      await userEvent.tab();
+      await waitFor(() => expect(caps).toHaveLength(1));
+      await userEvent.click(input("Groceries"));
+      await userEvent.tab();
+      release();
+      await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(caps).toHaveLength(1);
+    });
+  });
+
   test("toggling Carry on Groceries posts enableCarryOver true", async () => {
     setup();
     await screen.findByRole("table");
