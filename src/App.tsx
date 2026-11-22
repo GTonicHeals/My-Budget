@@ -10,6 +10,7 @@ import { GoalsPage } from "./features/goals/GoalsPage";
 import { HomePage } from "./features/home/HomePage";
 import { FamilyPage } from "./features/family/FamilyPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
+import { WhatsNewPage } from "./features/whatsnew/WhatsNewPage";
 import { VaultPage } from "./features/vault/VaultPage";
 import { AppShell } from "./shell/AppShell";
 import { Placeholder } from "./shell/Placeholder";
@@ -33,7 +34,8 @@ export default function App() {
         <Route path="/vault" element={<VaultPage />} />
         <Route path="/family" element={<FamilyPage />} />
         <Route path="/settings" element={<SettingsPage />} />
-        {ALL_ROUTES.filter((n) => !["/", "/activity", "/budgets", "/analyze", "/goals", "/debts", "/accounts", "/vault", "/family", "/settings"].includes(n.path)).map((n) => (
+        <Route path="/whats-new" element={<WhatsNewPage />} />
+        {ALL_ROUTES.filter((n) => !["/", "/activity", "/budgets", "/analyze", "/goals", "/debts", "/accounts", "/vault", "/family", "/settings", "/whats-new"].includes(n.path)).map((n) => (
           <Route key={n.key} path={n.path} element={<Placeholder title={n.label} navKey={n.key} />} />
         ))}
         <Route

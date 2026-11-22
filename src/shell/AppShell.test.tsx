@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { useLocation } from "react-router";
 import App from "../App";
-import { categoriesFixture, emptyAccountsFixture, emptyDebtsFixture, emptyFamilyFixture, emptyReportsFixture, emptySavingsFixture, JOINT_OWNER, SELF_OWNER, settingsFixture, txnPageFixture } from "../test/fixtures";
+import { categoriesFixture, changelogFixture, emptyAccountsFixture, emptyDebtsFixture, emptyFamilyFixture, emptyReportsFixture, emptySavingsFixture, JOINT_OWNER, SELF_OWNER, settingsFixture, txnPageFixture } from "../test/fixtures";
 import { renderWithProviders } from "../test/render";
 import { server } from "../test/server";
 
@@ -38,9 +38,9 @@ describe("AppShell desktop", () => {
   });
 
   it("shows a placeholder with a classic link", () => {
-    renderWithProviders(<App />, { route: "/money/whats-new" });
+    renderWithProviders(<App />, { route: "/money/report-bug" });
     expect(screen.getByText("Coming soon in the new app.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#changelog");
+    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#bugreport");
   });
 
   it("hides the month picker on Analyze", () => {
@@ -49,13 +49,14 @@ describe("AppShell desktop", () => {
     expect(screen.queryByRole("button", { name: "Previous month" })).not.toBeInTheDocument();
   });
 
-  it.each(["/money/goals", "/money/debts", "/money/accounts", "/money/vault", "/money/family", "/money/settings"])("hides the month picker on %s", (route) => {
+  it.each(["/money/goals", "/money/debts", "/money/accounts", "/money/vault", "/money/family", "/money/settings", "/money/whats-new"])("hides the month picker on %s", (route) => {
     server.use(
       http.get("/api/savings", () => HttpResponse.json(emptySavingsFixture())),
       http.get("/api/debts", () => HttpResponse.json(emptyDebtsFixture())),
       http.get("/api/accounts", () => HttpResponse.json(emptyAccountsFixture())),
       http.get("/api/vault", () => HttpResponse.json([])),
       http.get("/api/family", () => HttpResponse.json(emptyFamilyFixture())),
+      http.get("/api/changelog", () => HttpResponse.json(changelogFixture())),
     );
     renderWithProviders(<App />, { route });
     expect(screen.queryByRole("button", { name: "Previous month" })).not.toBeInTheDocument();
