@@ -10,7 +10,6 @@
 .segOn { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
 .hint { margin: 0; font: 400 12px var(--font-ui); color: var(--ink-2); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-.primary { height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: #111; color: #fff; font: 500 15px var(--font-ui); cursor: pointer; }
-:global([data-theme="dark"]) .primary { background: #fff; color: #111; }
+.primary { height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--ink); color: var(--surface); font: 500 15px var(--font-ui); cursor: pointer; }
 .primary:disabled { opacity: 0.5; cursor: default; }
 .ghost { height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: 500 15px var(--font-ui); cursor: pointer; }
