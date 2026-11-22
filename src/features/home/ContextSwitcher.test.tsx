@@ -32,4 +32,9 @@ describe("ContextSwitcher", () => {
     expect(screen.getByText("Viewing a shared budget Â· read-only.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Alex" })).not.toHaveTextContent("view");
   });
+
+  it("hides the read-only note when readOnlyNote is false", () => {
+    render(<ContextSwitcher owners={[SELF_OWNER, OTHER_OWNER]} activeOwnerId="u2" readOnlyNote={false} onChange={() => {}} />);
+    expect(screen.queryByText("Viewing a shared budget · read-only.")).not.toBeInTheDocument();
+  });
 });

@@ -5,9 +5,11 @@ interface ContextSwitcherProps {
   owners: BudgetOwner[];
   activeOwnerId: string | null;
   onChange(ownerId: string | null): void;
+  /** Show the read-only note for shared budgets (Home); Budgets drives edit rights from its report. */
+  readOnlyNote?: boolean;
 }
 
-export function ContextSwitcher({ owners, activeOwnerId, onChange }: ContextSwitcherProps) {
+export function ContextSwitcher({ owners, activeOwnerId, onChange, readOnlyNote = true }: ContextSwitcherProps) {
   if (owners.length <= 1) return null;
   const active = owners.find((o) => o.ownerId === activeOwnerId) ?? owners.find((o) => o.isSelf);
   const readOnly = active ? !active.isSelf : false;
@@ -31,7 +33,7 @@ export function ContextSwitcher({ owners, activeOwnerId, onChange }: ContextSwit
           );
         })}
       </div>
-      {readOnly && <p className={styles.note}>Viewing a shared budget · read-only.</p>}
+      {readOnly && readOnlyNote && <p className={styles.note}>Viewing a shared budget · read-only.</p>}
     </div>
   );
 }
