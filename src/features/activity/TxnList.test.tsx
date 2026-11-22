@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
@@ -23,6 +24,8 @@ function setup(over: { page?: TransactionPage; filters?: Partial<TxnFilters>; lo
   render(<TxnList {...props} />);
   return props;
 }
+
+const cssText = readFileSync("src/features/activity/TxnList.module.css", "utf8");
 
 describe("TxnList", () => {
   it("renders rows with signed amounts", () => {
@@ -117,5 +120,10 @@ describe("TxnList", () => {
     setup({ page: txnPageFixture({ items: [], totalItems: 0 }), filters: { range: "all" } });
     expect(screen.getByText("No transactions yet.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show all time" })).toBeNull();
+  });
+
+  it("edit button is a real box with a visible focus ring", () => {
+    expect(cssText).toMatch(/button\.editBtn:focus-visible[^{]*\{[^}]*outline:[^}]*var\(--ink\)/);
+    expect(cssText).not.toMatch(/\.editBtn \{[^}]*display: contents/);
   });
 });
