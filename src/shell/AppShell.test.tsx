@@ -38,9 +38,9 @@ describe("AppShell desktop", () => {
   });
 
   it("shows a placeholder with a classic link", () => {
-    renderWithProviders(<App />, { route: "/money/settings" });
+    renderWithProviders(<App />, { route: "/money/whats-new" });
     expect(screen.getByText("Coming soon in the new app.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#settings");
+    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#changelog");
   });
 
   it("hides the month picker on Analyze", () => {
@@ -49,7 +49,7 @@ describe("AppShell desktop", () => {
     expect(screen.queryByRole("button", { name: "Previous month" })).not.toBeInTheDocument();
   });
 
-  it.each(["/money/goals", "/money/debts", "/money/accounts", "/money/vault", "/money/family"])("hides the month picker on %s", (route) => {
+  it.each(["/money/goals", "/money/debts", "/money/accounts", "/money/vault", "/money/family", "/money/settings"])("hides the month picker on %s", (route) => {
     server.use(
       http.get("/api/savings", () => HttpResponse.json(emptySavingsFixture())),
       http.get("/api/debts", () => HttpResponse.json(emptyDebtsFixture())),
@@ -81,6 +81,7 @@ describe("AppShell phone", () => {
     server.use(
       http.get("/api/savings", () => HttpResponse.json(emptySavingsFixture())),
       http.get("/api/debts", () => HttpResponse.json(emptyDebtsFixture())),
+      http.get("/api/settings", () => HttpResponse.json(settingsFixture())),
     );
     mockPhone(true);
     renderWithProviders(<App />, { route });
