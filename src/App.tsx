@@ -14,37 +14,44 @@ import { SettingsPage } from "./features/settings/SettingsPage";
 import { WhatsNewPage } from "./features/whatsnew/WhatsNewPage";
 import { VaultPage } from "./features/vault/VaultPage";
 import { AppShell } from "./shell/AppShell";
+import { LegacyHashRedirect } from "./shell/LegacyHashRedirect";
 
 export default function App() {
   return (
-    <AppShell>
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/activity" element={<ActivityPage />}>
-          <Route index element={<TransactionsTab />} />
-          <Route path="recurring" element={<RecurringTab />} />
-        </Route>
-        <Route path="/budgets" element={<BudgetsPage tab="plan" />} />
-        <Route path="/budgets/categories" element={<BudgetsPage tab="categories" />} />
-        <Route path="/analyze" element={<AnalyzePage />} />
-        <Route path="/goals" element={<GoalsPage />} />
-        <Route path="/debts" element={<DebtsPage />} />
-        <Route path="/accounts" element={<AccountsPage />} />
-        <Route path="/vault" element={<VaultPage />} />
-        <Route path="/family" element={<FamilyPage />} />
-        <Route path="/settings" element={<SettingsPage />} />
-        <Route path="/whats-new" element={<WhatsNewPage />} />
-        <Route path="/report-bug" element={<BugReportPage />} />
-        <Route
-          path="*"
-          element={
-            <section>
-              <h1>Page not found</h1>
-              <Link to="/">Home</Link>
-            </section>
-          }
-        />
-      </Routes>
-    </AppShell>
+    <>
+      <LegacyHashRedirect />
+      <AppShell>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/activity" element={<ActivityPage />}>
+            <Route index element={<TransactionsTab />} />
+            <Route path="recurring" element={<RecurringTab />} />
+          </Route>
+          <Route path="/budgets" element={<BudgetsPage tab="plan" />} />
+          <Route
+            path="/budgets/categories"
+            element={<BudgetsPage tab="categories" />}
+          />
+          <Route path="/analyze" element={<AnalyzePage />} />
+          <Route path="/goals" element={<GoalsPage />} />
+          <Route path="/debts" element={<DebtsPage />} />
+          <Route path="/accounts" element={<AccountsPage />} />
+          <Route path="/vault" element={<VaultPage />} />
+          <Route path="/family" element={<FamilyPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/whats-new" element={<WhatsNewPage />} />
+          <Route path="/report-bug" element={<BugReportPage />} />
+          <Route
+            path="*"
+            element={
+              <section>
+                <h1>Page not found</h1>
+                <Link to="/">Home</Link>
+              </section>
+            }
+          />
+        </Routes>
+      </AppShell>
+    </>
   );
 }
