@@ -1,0 +1,7 @@
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.error { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--card); }
+.error p { margin: 0; font: 400 15px var(--font-ui); color: var(--ink); }
+.retry { min-height: 44px; padding: 6px 14px; border: 0; border-radius: var(--radius-pill); background: var(--ink); color: var(--surface); font: 500 14px var(--font-ui); cursor: pointer; }
+.detail { display: flex; flex-direction: column; gap: 2px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; font: 400 14px var(--font-ui); color: var(--ink-2); }
+.detailName { font-weight: 500; font-size: 15px; color: var(--ink); overflow-wrap: anywhere; }
+.detailAmount { font-variant-numeric: tabular-nums; color: var(--ink); }

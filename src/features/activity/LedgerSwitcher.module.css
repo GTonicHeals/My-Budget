@@ -1,0 +1,5 @@
+.wrap { display: flex; margin-bottom: 12px; }
+.select { max-width: 280px; }
+@media (max-width: 639px) {
+  .select { max-width: none; width: 100%; }
+}
