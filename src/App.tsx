@@ -4,6 +4,7 @@ import { TransactionsTab } from "./features/activity/TransactionsTab";
 import { RecurringTab } from "./features/activity/recurring/RecurringTab";
 import { AnalyzePage } from "./features/analyze/AnalyzePage";
 import { BudgetsPage } from "./features/budgets/BudgetsPage";
+import { AccountsPage } from "./features/accounts/AccountsPage";
 import { DebtsPage } from "./features/debts/DebtsPage";
 import { GoalsPage } from "./features/goals/GoalsPage";
 import { HomePage } from "./features/home/HomePage";
@@ -25,7 +26,8 @@ export default function App() {
         <Route path="/analyze" element={<AnalyzePage />} />
         <Route path="/goals" element={<GoalsPage />} />
         <Route path="/debts" element={<DebtsPage />} />
-        {ALL_ROUTES.filter((n) => !["/", "/activity", "/budgets", "/analyze", "/goals", "/debts"].includes(n.path)).map((n) => (
+        <Route path="/accounts" element={<AccountsPage />} />
+        {ALL_ROUTES.filter((n) => !["/", "/activity", "/budgets", "/analyze", "/goals", "/debts", "/accounts"].includes(n.path)).map((n) => (
           <Route key={n.key} path={n.path} element={<Placeholder title={n.label} navKey={n.key} />} />
         ))}
         <Route
