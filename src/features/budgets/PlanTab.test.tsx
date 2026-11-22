@@ -266,9 +266,9 @@ describe("PlanTab", () => {
       await userEvent.click(screen.getByRole("button", { name: "test-next-month" }));
       await waitFor(() => expect(reportRequests.some((q) => q.get("month") === "12")).toBe(true));
       release();
-      await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
       await new Promise((r) => setTimeout(r, 50));
       expect(caps).toHaveLength(1);
+      expect(statusLine()).not.toHaveTextContent("All changes saved");
     });
 
     test("re-typed back to the value being saved posts once", async () => {
@@ -285,6 +285,74 @@ describe("PlanTab", () => {
       await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
       await new Promise((r) => setTimeout(r, 50));
       expect(caps).toHaveLength(1);
+    });
+  });
+
+  describe("save status line", () => {
+    function holdCaps() {
+      const releases: Record<number, () => void> = {};
+      server.use(
+        http.post("/api/budget/cap", async ({ request }) => {
+          const body = (await request.json()) as Body;
+          caps.push(body);
+          await new Promise<void>((r) => (releases[body.categoryId as number] = r));
+          return new HttpResponse(null, { status: 204 });
+        }),
+      );
+      return releases;
+    }
+
+    test("with two rows saving, the first finishing does not show 'All changes saved'", async () => {
+      const releases = holdCaps();
+      setup();
+      await screen.findByRole("table");
+      await userEvent.clear(input("Groceries"));
+      await userEvent.type(input("Groceries"), "700");
+      await userEvent.tab();
+      await userEvent.clear(input("Dining"));
+      await userEvent.type(input("Dining"), "300");
+      await userEvent.tab();
+      await waitFor(() => expect(caps).toHaveLength(2));
+      releases[3]();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(statusLine()).toHaveTextContent("Saving");
+      expect(statusLine()).not.toHaveTextContent("All changes saved");
+      releases[caps[1].categoryId as number]();
+      await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
+    });
+
+    test("status resets to idle when the month changes", async () => {
+      setup();
+      await screen.findByRole("table");
+      await userEvent.clear(input("Groceries"));
+      await userEvent.type(input("Groceries"), "700");
+      await userEvent.tab();
+      await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
+      await userEvent.click(screen.getByRole("button", { name: "test-next-month" }));
+      await waitFor(() => expect(statusLine()).not.toHaveTextContent("All changes saved"));
+    });
+
+    test("a save failing after a month switch does not show the error on the new month", async () => {
+      const releases = holdCaps();
+      server.use(
+        http.post("/api/budget/cap", async ({ request }) => {
+          const body = (await request.json()) as Body;
+          caps.push(body);
+          await new Promise<void>((r) => (releases[body.categoryId as number] = r));
+          return HttpResponse.json({ title: "Nope", detail: "Budget can't be negative." }, { status: 400 });
+        }),
+      );
+      setup();
+      await screen.findByRole("table");
+      await userEvent.clear(input("Groceries"));
+      await userEvent.type(input("Groceries"), "700");
+      await userEvent.tab();
+      await waitFor(() => expect(caps).toHaveLength(1));
+      await userEvent.click(screen.getByRole("button", { name: "test-next-month" }));
+      await waitFor(() => expect(reportRequests.some((q) => q.get("month") === "12")).toBe(true));
+      releases[3]();
+      await new Promise((r) => setTimeout(r, 50));
+      expect(statusLine()).not.toHaveTextContent("Couldn't save");
     });
   });
 

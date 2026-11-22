@@ -16,6 +16,7 @@ import {
   planSummary,
   progressPct,
   remainingCell,
+  totalRemainingCell,
   rowTags,
   weeklyLine,
   type CapDraft,
@@ -42,6 +43,7 @@ const PACE_AHEAD = "This week’s spending is running more than 10% ahead of how
 
 export function CapTable({ rows, allRows, drafts, canEdit, pinBusy, onDraft, onCommit, onCarry, onPin }: Props) {
   const total = planSummary(allRows, drafts);
+  const totalRem = totalRemainingCell(total.budgetMinor, total.remainingMinor);
   return (
     <div className={styles.wrap}>
       {allRows.length > 0 && (
@@ -174,11 +176,8 @@ export function CapTable({ rows, allRows, drafts, canEdit, pinBusy, onDraft, onC
           <span role="cell" className={styles.num}>{formatMoney(total.spentMinor)}</span>
           <span role="cell" className={styles.num}>{formatMoney(total.budgetMinor)}</span>
           <span role="cell" className={styles.carry} />
-          <span
-            role="cell"
-            className={`${styles.num} ${total.budgetMinor > 0 ? styles["t_" + (total.remainingMinor < 0 ? "over" : "good")] : ""}`}
-          >
-            {formatMoney(total.remainingMinor)}
+          <span role="cell" className={`${styles.num} ${totalRem.tone === "none" ? "" : styles["t_" + totalRem.tone]}`}>
+            {totalRem.text}
           </span>
           <span role="cell" className={styles.progress}>
             <span className={styles.bar}>

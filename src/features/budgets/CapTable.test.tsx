@@ -6,13 +6,13 @@ import { budgetReportFixture } from "../../test/fixtures";
 import { CapTable } from "./CapTable";
 import { draftOf } from "./plan";
 
-function setup(over: { rows?: BudgetReportRow[]; canEdit?: boolean; pinBusy?: boolean } = {}) {
-  const all = budgetReportFixture().rows;
+function setup(over: { rows?: BudgetReportRow[]; all?: BudgetReportRow[]; canEdit?: boolean; pinBusy?: boolean } = {}) {
+  const all = over.all ?? budgetReportFixture().rows;
   const drafts = Object.fromEntries(all.map((r) => [r.categoryId, draftOf(r)]));
   const spies = { onDraft: vi.fn(), onCommit: vi.fn(), onCarry: vi.fn(), onPin: vi.fn() };
   render(
     <CapTable
-      rows={over.rows ?? all}
+      rows={over.rows ?? over.all ?? all}
       allRows={all}
       drafts={drafts}
       canEdit={over.canEdit ?? true}
@@ -86,6 +86,22 @@ describe("CapTable", () => {
   it("disables pin buttons while a pin is busy", () => {
     setup({ pinBusy: true });
     expect(rowOf(3).getByRole("button", { name: /^Pin / })).toBeDisabled();
+  });
+
+  it("footer remaining uses the U+2212 minus when over budget", () => {
+    const all = budgetReportFixture().rows.map((r) => ({ ...r, spentMinor: (r.limitMinor ?? 0) + 100 }));
+    setup({ all });
+    const cell = within(screen.getByTestId("cap-total")).getAllByRole("cell").at(-2)!;
+    expect(cell.textContent).toMatch(/^−\$/);
+  });
+
+  it("footer remaining at exactly zero is toned zero, not good", () => {
+    const all = budgetReportFixture().rows.map((r) => ({ ...r, spentMinor: r.limitMinor ?? 0 }));
+    setup({ all });
+    const cell = within(screen.getByTestId("cap-total")).getAllByRole("cell").at(-2)!;
+    expect(cell.textContent).toBe("$0.00");
+    expect(cell.className).toMatch(/t_zero/);
+    expect(cell.className).not.toMatch(/t_good/);
   });
 
   it("footer totals use all rows even when filtered", () => {

@@ -1,6 +1,6 @@
 import { Archive, ChevronRight, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
-import { ApiError } from "../../api/client";
+import { ApiError, isAuthRedirect } from "../../api/client";
 import { useAllCategories, useArchiveCategory, useRestoreCategory, useSetCategoryGroup } from "../../api/queries";
 import type { BudgetGroup, CategoryAdmin } from "../../api/types";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -70,7 +70,7 @@ export function CategoriesTab({ search, newOpen, onNewClose }: Props) {
     }
   }
 
-  if (q.isPending) {
+  if (q.isPending || (q.isError && isAuthRedirect(q.error))) {
     return (
       <div className={styles.stack} aria-busy="true">
         <div className={styles.skeleton} />

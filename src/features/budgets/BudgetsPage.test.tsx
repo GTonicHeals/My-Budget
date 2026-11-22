@@ -101,6 +101,14 @@ describe("BudgetsPage", () => {
     expect(screen.getByLabelText("Groceries budget")).toBeDisabled();
   });
 
+  test("non-self owner on Categories keeps ?q= when redirecting to Plan", async () => {
+    setup("/money/budgets/categories?owner=u2&q=gro&m=2026-11", [SELF_OWNER, OTHER_OWNER]);
+    await screen.findByLabelText("Groceries budget");
+    expect(loc()).not.toContain("/categories");
+    expect(loc()).toContain("owner=u2");
+    expect(loc()).toContain("q=gro");
+  });
+
   test("plan empty state 'New category' opens the create sheet on the Categories tab", async () => {
     setup("/money/budgets?m=2026-11", [SELF_OWNER], { rows: [] });
     await userEvent.click(await screen.findByRole("button", { name: "New category" }));

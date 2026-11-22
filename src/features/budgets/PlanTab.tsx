@@ -76,19 +76,21 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
   const [draftScope, setDraftScope] = useState(scope);
+  const [status, setStatus] = useState<SaveStatus>("idle");
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   if (draftScope !== scope) {
     setDraftScope(scope);
     setDrafts({});
     draftsRef.current = {};
     requeued.current.clear();
+    setStatus("idle");
+    clearTimeout(savedTimer.current);
   }
   function updateDrafts(fn: (prev: Record<number, CapDraft>) => Record<number, CapDraft>) {
     draftsRef.current = fn(draftsRef.current);
     setDrafts(draftsRef.current);
   }
 
-  const [status, setStatus] = useState<SaveStatus>("idle");
-  const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(savedTimer.current), []);
 
   const inFlight = useRef(new Set<number>());
@@ -138,6 +140,8 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
     clearTimeout(savedTimer.current);
     setStatus("saving");
     const key = reportKey;
+    const startedIn = scope;
+    let ok = false;
     try {
       await setCap.mutateAsync({ categoryId: id, year, month, limitDollars: limit, enableCarryOver: d.carry, ownerId });
       qc.setQueryData<BudgetReport>(key, (old) =>
@@ -156,14 +160,18 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
           ),
         },
       );
-      dropDraft(id, d, scope);
-      setStatus("saved");
-      savedTimer.current = setTimeout(() => setStatus((s) => (s === "saved" ? "idle" : s)), SAVED_MS);
+      dropDraft(id, d, startedIn);
+      ok = true;
     } catch (err) {
-      setStatus("error");
+      if (startedIn === scopeRef.current) setStatus("error");
       reportError(err, "save budget");
     } finally {
       inFlight.current.delete(id);
+      if (ok && startedIn === scopeRef.current && inFlight.current.size === 0) {
+        setStatus("saved");
+        clearTimeout(savedTimer.current);
+        savedTimer.current = setTimeout(() => setStatus((s) => (s === "saved" ? "idle" : s)), SAVED_MS);
+      }
       // Re-save through the latest render's commit so it uses the month and owner shown now.
       if (requeued.current.delete(id)) void commitRef.current(id);
     }

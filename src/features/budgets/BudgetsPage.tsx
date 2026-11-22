@@ -37,7 +37,7 @@ export function BudgetsPage({ tab }: Props) {
   const q = params.get("q") ?? "";
 
   if (tab === "categories" && !isSelf) {
-    return <Navigate replace to={href(`/budgets${ownerParam ? `?${ownerParam}` : ""}`)} />;
+    return <Navigate replace to={href(`/budgets${qs([])}`)} />;
   }
 
   function qs(extra: string[]) {
@@ -49,7 +49,9 @@ export function BudgetsPage({ tab }: Props) {
     const target = owners.find((o) => o.ownerId === ownerId);
     const toShared = !!target && !target.isSelf;
     if (tab === "categories" && toShared) {
-      navigate(href(`/budgets?owner=${encodeURIComponent(target.ownerId)}`), { replace: true });
+      navigate(href(`/budgets?owner=${encodeURIComponent(target.ownerId)}${q ? `&q=${encodeURIComponent(q)}` : ""}`), {
+        replace: true,
+      });
       return;
     }
     setParams(

@@ -56,6 +56,13 @@ export const STATUS_LABEL: Record<CapStatus, { short: string; long: string }> = 
   none: { short: "No budget", long: "No budget set for this month" },
 };
 
+/** Footer remaining: same sign glyph and tone rules as a row's remainingCell. */
+export function totalRemainingCell(budgetMinor: number, remainingMinor: number): { tone: "good" | "zero" | "over" | "none"; text: string } {
+  const text = remainingMinor < 0 ? MINUS + formatMoney(-remainingMinor) : formatMoney(remainingMinor);
+  if (budgetMinor <= 0) return { tone: "none", text };
+  return { tone: remainingMinor < 0 ? "over" : remainingMinor === 0 ? "zero" : "good", text };
+}
+
 export function remainingCell(
   r: BudgetReportRow,
   d: CapDraft,

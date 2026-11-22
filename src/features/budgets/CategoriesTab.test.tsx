@@ -166,4 +166,12 @@ describe("CategoriesTab", () => {
     expect(await screen.findByText("Couldn't load categories.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
   });
+
+  test("a 401 keeps the skeleton (no error card)", async () => {
+    server.use(http.get("/api/categories/all", () => HttpResponse.json({ title: "x" }, { status: 401 })));
+    renderTab();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(screen.queryByText("Couldn't load categories.")).not.toBeInTheDocument();
+    expect(document.querySelector('[aria-busy="true"]')).toBeInTheDocument();
+  });
 });

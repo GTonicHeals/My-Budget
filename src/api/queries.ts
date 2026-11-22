@@ -141,6 +141,8 @@ export function useSetDefault() {
       Promise.all([
         qc.invalidateQueries({ queryKey: ["budgetReport"] }),
         qc.invalidateQueries({ queryKey: ["budgetMonth"] }),
+        qc.invalidateQueries({ queryKey: ["reports"] }),
+        qc.invalidateQueries({ queryKey: ["categoryActivity"] }),
       ]),
   });
 }
@@ -155,6 +157,7 @@ export function useCopyPrevious() {
         qc.invalidateQueries({ queryKey: ["budgetReport"] }),
         qc.invalidateQueries({ queryKey: ["budgetMonth"] }),
         qc.invalidateQueries({ queryKey: ["reports"] }),
+        qc.invalidateQueries({ queryKey: ["categoryActivity"] }),
       ]),
   });
 }
@@ -181,6 +184,7 @@ export async function invalidateCategories(qc: QueryClient): Promise<void> {
     qc.invalidateQueries({ queryKey: ["budgetReport"] }),
     qc.invalidateQueries({ queryKey: ["budgetMonth"] }),
     qc.invalidateQueries({ queryKey: ["transactions"] }),
+    qc.invalidateQueries({ queryKey: ["recurring"] }),
   ]);
 }
 
@@ -292,6 +296,7 @@ export async function invalidateLedger(qc: QueryClient): Promise<void> {
   await Promise.all([
     qc.invalidateQueries({ queryKey: ["transactions"] }),
     qc.invalidateQueries({ queryKey: ["budgetMonth"] }),
+    qc.invalidateQueries({ queryKey: ["budgetReport"] }),
     qc.invalidateQueries({ queryKey: ["reports"] }),
     qc.invalidateQueries({ queryKey: ["categoryActivity"] }),
   ]);

@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 import { http, HttpResponse } from "msw";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { server } from "../test/server";
 import { budgetReportFixture, categoriesAllFixture, lockFixture } from "../test/fixtures";
 import {
+  invalidateCategories,
+  invalidateLedger,
   useBudgetReport,
   useCopyPrevious,
   useCreateCategory,
@@ -175,5 +177,40 @@ describe("budget queries", () => {
     await create.result.current.mutateAsync(input);
     expect(body).toEqual(input);
     await waitFor(() => expect(gets).toBe(2));
+  });
+
+  describe("cache invalidation", () => {
+    const keysOf = (spy: { mock: { calls: unknown[][] } }) =>
+      spy.mock.calls.map((c) => (c[0] as { queryKey: string[] }).queryKey[0]);
+
+    test("useSetDefault also invalidates reports and categoryActivity", async () => {
+      csrf();
+      server.use(http.post("/api/budget/default", () => new HttpResponse(null, { status: 204 })));
+      const { client, wrapper } = setup();
+      const spy = vi.spyOn(client, "invalidateQueries");
+      const { result } = renderHook(() => useSetDefault(), { wrapper });
+      await result.current.mutateAsync({ categoryId: 4, amountDollars: 5, enableCarryOver: false, ownerId: null });
+      expect(keysOf(spy)).toEqual(expect.arrayContaining(["budgetReport", "budgetMonth", "reports", "categoryActivity"]));
+    });
+
+    test("useCopyPrevious also invalidates categoryActivity", async () => {
+      csrf();
+      server.use(http.post("/api/budget/copy-previous", () => HttpResponse.json({ copied: 1 })));
+      const { client, wrapper } = setup();
+      const spy = vi.spyOn(client, "invalidateQueries");
+      const { result } = renderHook(() => useCopyPrevious(), { wrapper });
+      await result.current.mutateAsync({ year: 2026, month: 11, ownerId: null });
+      expect(keysOf(spy)).toEqual(expect.arrayContaining(["budgetReport", "budgetMonth", "reports", "categoryActivity"]));
+    });
+
+    test("invalidateLedger includes budgetReport; invalidateCategories includes recurring", async () => {
+      const { client } = setup();
+      const spy = vi.spyOn(client, "invalidateQueries");
+      await invalidateLedger(client);
+      expect(keysOf(spy)).toContain("budgetReport");
+      spy.mockClear();
+      await invalidateCategories(client);
+      expect(keysOf(spy)).toContain("recurring");
+    });
   });
 });
