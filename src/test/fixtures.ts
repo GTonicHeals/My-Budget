@@ -3,9 +3,12 @@ import type {
   BudgetMonthGroup,
   BudgetMonthRow,
   BudgetOwner,
+  Category,
   CategorySpend,
   SettingsState,
   SpendingAnalysis,
+  TransactionPage,
+  TransactionRow,
   UpcomingBill,
 } from "../api/types";
 
@@ -191,7 +194,17 @@ export function billsFixture(): UpcomingBill[] {
 export const SELF_OWNER: BudgetOwner = { ownerId: "u1", label: "You", isSelf: true, canEdit: true };
 export const OTHER_OWNER: BudgetOwner = { ownerId: "u2", label: "Sam", isSelf: false, canEdit: false };
 
-export function settingsFixture({ owners = [SELF_OWNER] }: { owners?: BudgetOwner[] } = {}): SettingsState {
+export const JOINT_OWNER: BudgetOwner = { ownerId: "u3", label: "Jo", isSelf: false, canEdit: true };
+
+export function settingsFixture({
+  owners = [SELF_OWNER],
+  jointBudgets = null,
+  defaultTransactionBudgetOwnerId = null,
+}: {
+  owners?: BudgetOwner[];
+  jointBudgets?: BudgetOwner[] | null;
+  defaultTransactionBudgetOwnerId?: string | null;
+} = {}): SettingsState {
   return {
     displayName: "Alex",
     email: "alex@example.test",
@@ -200,7 +213,73 @@ export function settingsFixture({ owners = [SELF_OWNER] }: { owners?: BudgetOwne
     owners,
     theme: "BudgetLight",
     autoLockNextMonth: false,
-    defaultTransactionBudgetOwnerId: null,
-    jointBudgets: null,
+    defaultTransactionBudgetOwnerId,
+    jointBudgets,
+  };
+}
+
+export function categoriesFixture(): Category[] {
+  return [
+    { id: 3, name: "Groceries", kind: "Expense", group: "Essentials", colorHex: "#2a78d6", icon: null },
+    { id: 4, name: "Transport", kind: "Expense", group: "Essentials", colorHex: null, icon: null },
+    { id: 5, name: "Dining", kind: "Expense", group: "Lifestyle", colorHex: null, icon: null },
+    { id: 10, name: "Salary", kind: "Income", group: "Essentials", colorHex: null, icon: null },
+  ];
+}
+
+export function txnRow(partial: Partial<TransactionRow> = {}): TransactionRow {
+  return {
+    id: 100,
+    amountMinor: 1000,
+    categoryId: 3,
+    categoryName: "Groceries",
+    kind: "Expense",
+    date: "2026-11-10",
+    description: null,
+    merchant: null,
+    type: "Standard",
+    loggedBy: null,
+    ...partial,
+  };
+}
+
+export function txnPageFixture(over: Partial<TransactionPage> = {}): TransactionPage {
+  return {
+    items: [
+      txnRow({ id: 101, amountMinor: 4120, description: "Weekly shop", merchant: "FreshCo", date: "2026-11-18" }),
+      txnRow({
+        id: 102,
+        amountMinor: 250000,
+        categoryId: 10,
+        categoryName: "Salary",
+        kind: "Income",
+        description: "Paycheque",
+        date: "2026-11-15",
+      }),
+      txnRow({
+        id: 103,
+        amountMinor: 5000,
+        categoryId: 99,
+        categoryName: "Savings Transfer",
+        type: "Transfer",
+        description: "To Rainy day",
+        date: "2026-11-12",
+      }),
+      txnRow({
+        id: 104,
+        amountMinor: 1850,
+        categoryId: 5,
+        categoryName: "Dining",
+        description: null,
+        merchant: "Cafe Luna",
+        date: "2026-11-09",
+      }),
+      txnRow({ id: 105, amountMinor: 990, description: "Milk", loggedBy: "Sam", date: "2026-11-03" }),
+    ],
+    totalItems: 5,
+    page: 0,
+    pageSize: 25,
+    canEdit: true,
+    ...over,
   };
 }

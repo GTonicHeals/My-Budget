@@ -98,17 +98,29 @@ export interface SpendingAnalysis {
   [other: string]: unknown;
 }
 
+export type CategoryKind = "Expense" | "Income";
+export type TransactionType = "Standard" | "Transfer";
+
+export interface Category {
+  id: number;
+  name: string;
+  kind: CategoryKind;
+  group: BudgetGroup;
+  colorHex: string | null;
+  icon: string | null;
+}
+
 export interface TransactionRow {
   id: number;
   amountMinor: number;
   categoryId: number;
   categoryName: string;
-  kind: "Expense" | "Income";
+  kind: CategoryKind;
   /** yyyy-MM-dd */
   date: string;
   description: string | null;
   merchant: string | null;
-  type: string;
+  type: TransactionType;
   /** Who logged it, when viewing a shared ledger. */
   loggedBy: string | null;
 }
@@ -119,4 +131,68 @@ export interface TransactionPage {
   page: number;
   pageSize: number;
   canEdit: boolean;
+}
+
+export interface TransactionInput {
+  /** Dollars. */
+  amount: number;
+  categoryId: number;
+  /** yyyy-MM-dd */
+  date: string;
+  description: string | null;
+  merchant: string | null;
+  ownerId: string | null;
+}
+
+export type RecurrenceFrequency = "Weekly" | "BiWeekly" | "Monthly" | "Annually";
+
+export interface RecurringItem {
+  id: number;
+  categoryId: number;
+  categoryName: string;
+  kind: CategoryKind;
+  amountMinor: number;
+  frequency: RecurrenceFrequency;
+  startDate: string;
+  nextDueDate: string;
+  isActive: boolean;
+  description: string | null;
+  savingsAccountId: number | null;
+  savingsAccountName: string | null;
+  savingsAllocationAmountMinor: number | null;
+  savingsAllocationPercentage: number | null;
+  debtId: number | null;
+  debtName: string | null;
+  debtAllocationAmountMinor: number | null;
+}
+
+export interface RecurringSavingsOption {
+  id: number;
+  name: string;
+}
+
+export interface RecurringDebtOption {
+  id: number;
+  name: string;
+  balanceMinor: number;
+}
+
+export interface RecurringState {
+  items: RecurringItem[];
+  savingsOptions: RecurringSavingsOption[];
+  debtOptions: RecurringDebtOption[];
+}
+
+export interface SaveRecurringInput {
+  categoryId: number;
+  /** Dollars. */
+  amount: number;
+  frequency: RecurrenceFrequency;
+  startDate: string;
+  description: string | null;
+  savingsAccountId: number | null;
+  savingsAllocationAmount: number | null;
+  savingsAllocationPercentage: number | null;
+  debtId: number | null;
+  debtAllocationAmount: number | null;
 }

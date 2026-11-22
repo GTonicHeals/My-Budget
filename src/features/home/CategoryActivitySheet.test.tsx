@@ -22,7 +22,7 @@ const tx = (id: number, date: string, description: string, amountMinor: number) 
   categoryId: 5,
   categoryName: "Dining",
   kind: "Expense" as const,
-  type: "Card",
+  type: "Standard" as const,
   merchant: null,
   loggedBy: null,
 });

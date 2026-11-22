@@ -1,13 +1,17 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import type {
   BudgetMonth,
+  Category,
+  CategoryKind,
   SettingsState,
   SpendingAnalysis,
   ThemeChoice,
+  TransactionInput,
   TransactionPage,
   UpcomingBill,
 } from "./types";
+import { monthBounds } from "../ui/dates";
 import { isBudgetFamily, themeMode } from "../theme/theme";
 
 export function useSettings() {
@@ -55,10 +59,6 @@ export function useReports(months: 3 | 6 | 12) {
   });
 }
 
-function pad2(n: number) {
-  return String(n).padStart(2, "0");
-}
-
 export function useCategoryActivity(
   categoryId: number | null,
   year: number,
@@ -69,9 +69,9 @@ export function useCategoryActivity(
     queryKey: ["categoryActivity", categoryId, year, month, ownerId ?? "self"],
     enabled: categoryId !== null,
     queryFn: () => {
-      const last = new Date(year, month, 0).getDate();
+      const { from, to } = monthBounds(year, month);
       const qs =
-        `categoryId=${categoryId}&dateFrom=${year}-${pad2(month)}-01&dateTo=${year}-${pad2(month)}-${pad2(last)}` +
+        `categoryId=${categoryId}&dateFrom=${from}&dateTo=${to}` +
         `&pageSize=100${ownerId ? `&ownerId=${encodeURIComponent(ownerId)}` : ""}`;
       return api<TransactionPage>(`/transactions?${qs}`);
     },
@@ -99,5 +99,80 @@ export function useSetCap() {
         queryClient.invalidateQueries({ queryKey: ["categoryActivity"] }),
       ]);
     },
+  });
+}
+
+export type SortColumn = "Date" | "Description" | "Amount";
+export type SortDir = "asc" | "desc";
+
+export interface TxnQuery {
+  page: number;
+  pageSize: number;
+  sort: SortColumn;
+  dir: SortDir;
+  search: string;
+  categoryId: number | null;
+  kind: CategoryKind | null;
+  dateFrom: string;
+  dateTo: string;
+  ownerId: string | null;
+}
+
+export function transactionsPath(q: TxnQuery): string {
+  let p = `/transactions?page=${q.page}&pageSize=${q.pageSize}&sort=${q.sort}&dir=${q.dir}`;
+  if (q.search) p += `&search=${encodeURIComponent(q.search)}`;
+  if (q.categoryId !== null) p += `&categoryId=${q.categoryId}`;
+  if (q.kind) p += `&kind=${q.kind}`;
+  if (q.dateFrom) p += `&dateFrom=${q.dateFrom}`;
+  if (q.dateTo) p += `&dateTo=${q.dateTo}`;
+  if (q.ownerId) p += `&ownerId=${encodeURIComponent(q.ownerId)}`;
+  return p;
+}
+
+export function useCategories(ownerId: string | null) {
+  return useQuery({
+    queryKey: ["categories", ownerId ?? "self"],
+    queryFn: () => api<Category[]>(`/categories${ownerId ? `?ownerId=${encodeURIComponent(ownerId)}` : ""}`),
+    staleTime: 60_000,
+  });
+}
+
+export function useTransactions(q: TxnQuery) {
+  const path = transactionsPath(q);
+  return useQuery({
+    queryKey: ["transactions", path],
+    queryFn: () => api<TransactionPage>(path),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export async function invalidateLedger(qc: QueryClient): Promise<void> {
+  await Promise.all([
+    qc.invalidateQueries({ queryKey: ["transactions"] }),
+    qc.invalidateQueries({ queryKey: ["budgetMonth"] }),
+    qc.invalidateQueries({ queryKey: ["reports"] }),
+    qc.invalidateQueries({ queryKey: ["categoryActivity"] }),
+  ]);
+}
+
+export function useSaveTransaction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: number | null; input: TransactionInput }) =>
+      id
+        ? api<void>(`/transactions/${id}`, { method: "PUT", body: input })
+        : api<void>("/transactions", { method: "POST", body: input }),
+    onSuccess: () => invalidateLedger(qc),
+  });
+}
+
+export function useDeleteTransaction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ownerId }: { id: number; ownerId: string | null }) =>
+      api<void>(`/transactions/${id}${ownerId ? `?ownerId=${encodeURIComponent(ownerId)}` : ""}`, {
+        method: "DELETE",
+      }),
+    onSuccess: () => invalidateLedger(qc),
   });
 }
