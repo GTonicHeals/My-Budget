@@ -17,7 +17,7 @@ export function Sparkline({ values, labels, color }: SparklineProps) {
   const barW = Math.max(W / Math.max(values.length, 1) - 2, 1);
   const step = W / Math.max(values.length, 1);
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true" className={styles.svg}>
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true" className={styles.svg}>
       {values.map((v, i) => {
         const h = Math.max((v / max) * BAR_MAX, v ? 3 : 1);
         return (

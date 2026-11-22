@@ -107,7 +107,8 @@ describe("AnalyzePage", () => {
     renderPage();
     expect(await screen.findByText("No spending yet this month.")).toBeInTheDocument();
     expect(screen.getByText(/Nothing stands out/)).toBeInTheDocument();
-    expect(screen.getAllByText("No spending in this window yet.").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Add a merchant or note to your transactions to see who you pay most.")).toBeInTheDocument();
+    expect(screen.getAllByText("No spending in this window yet.").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("No active recurring expenses.")).toBeInTheDocument();
     expect(screen.getByText("No repeat-purchase habits detected.")).toBeInTheDocument();
     expect(document.body.innerHTML).not.toMatch(/NaN|Infinity/);

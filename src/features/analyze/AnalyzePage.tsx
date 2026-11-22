@@ -1,7 +1,6 @@
 import { useSearchParams } from "react-router";
 import { isAuthRedirect } from "../../api/client";
 import { useReports } from "../../api/queries";
-import { useMonth } from "../../shell/MonthContext";
 import { parseMonths, parseView, windowLabel } from "./analysis";
 import { Breakdown } from "./Breakdown";
 import { HabitsCard, MerchantsCard, SubscriptionsCard, WeekdayCard } from "./ListCards";
@@ -11,8 +10,6 @@ import styles from "./AnalyzePage.module.css";
 const RANGES = [3, 6, 12] as const;
 
 export function AnalyzePage() {
-  // Anchored to today: the month picker is hidden here, but in-app links still carry ?m=.
-  useMonth();
   const [params, setParams] = useSearchParams();
   const months = parseMonths(params.get("months"));
   const view = parseView(params.get("view"));
@@ -83,7 +80,7 @@ export function AnalyzePage() {
         <div className={`${styles.body} ${q.isPlaceholderData ? styles.stale : ""}`} aria-busy={q.isPlaceholderData || undefined}>
           <KpiRow data={data} />
           <div className={styles.two}>
-            <PaceCard pace={data.pace} trend={data.trend} />
+            <PaceCard pace={data.pace} trend={data.trend} categories={data.categories} />
             <InsightsCard insights={data.insights} trend={data.trend} />
           </div>
           <Breakdown data={data} view={view} onView={setView} />

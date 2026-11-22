@@ -23,7 +23,7 @@
 .total { grid-area: total; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .per { font-weight: 400; color: var(--ink-2); margin-left: 2px; }
 .weekdays { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 140px; }
-.day { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.day { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
 .dayValue { font: 400 11px var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .barTrack { flex: 1; width: 100%; max-width: 28px; display: flex; align-items: flex-end; }
 .bar { display: block; width: 100%; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--series-1) 55%, transparent); }
@@ -31,3 +31,7 @@
 .dayLabel { font: 500 12px var(--font-ui); color: var(--ink); }
 .note { margin: 0; font: 400 14px var(--font-ui); color: var(--ink-2); }
 .note strong { color: var(--ink); }
+.srOnly {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

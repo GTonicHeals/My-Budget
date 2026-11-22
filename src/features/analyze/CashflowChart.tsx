@@ -3,7 +3,7 @@ import type { ReportTrendPoint } from "../../api/types";
 import { useIsPhone } from "../../shell/useIsPhone";
 import { formatMoney, formatMoneyCompact } from "../../ui/format";
 import { niceMax } from "../../ui/StackedColumns";
-import { netLabel } from "./analysis";
+import { minusMoney, netLabel } from "./analysis";
 import styles from "./CashflowChart.module.css";
 
 const W = 640;
@@ -127,7 +127,7 @@ export function CashflowChart({ trend }: { trend: ReportTrendPoint[] }) {
                 <th scope="row">{p.label}</th>
                 <td>{formatMoney(p.incomeMinor)}</td>
                 <td>{formatMoney(p.expenseMinor)}</td>
-                <td>{formatMoney(p.incomeMinor - p.expenseMinor)}</td>
+                <td>{minusMoney(p.incomeMinor - p.expenseMinor)}</td>
               </tr>
             ))}
           </tbody>

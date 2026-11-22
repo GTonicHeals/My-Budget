@@ -5,6 +5,7 @@ import { weekdayModel } from "./analysis";
 import styles from "./ListCards.module.css";
 
 const EMPTY_SPEND = "No spending in this window yet.";
+const EMPTY_MERCHANTS = "Add a merchant or note to your transactions to see who you pay most.";
 const MAX_SUBSCRIPTIONS = 6;
 
 function Head({ title, hint, count }: { title: string; hint: string; count?: number }) {
@@ -24,7 +25,7 @@ export function MerchantsCard({ merchants }: { merchants: MerchantSpend[] }) {
     <section className={styles.card}>
       <Head title="Top merchants" hint="Who gets the most" />
       {merchants.length === 0 ? (
-        <p className={styles.muted}>{EMPTY_SPEND}</p>
+        <p className={styles.muted}>{EMPTY_MERCHANTS}</p>
       ) : (
         <ol className={styles.rows}>
           {merchants.map((m, i) => (
@@ -54,11 +55,10 @@ export function WeekdayCard({ avg }: { avg: number[] }) {
         <>
           <ol className={styles.weekdays} aria-label="Average spend by weekday">
             {model.bars.map((b) => (
-              <li
-                key={b.full}
-                className={styles.day}
-                aria-label={`${b.full} ${formatMoney(b.valueMinor)}${b.top ? " (highest)" : ""}`}
-              >
+              <li key={b.full} className={styles.day}>
+                <span className={styles.srOnly}>
+                  {`${b.full} ${formatMoney(b.valueMinor)}${b.top ? " (highest)" : ""}`}
+                </span>
                 <span className={styles.dayValue} aria-hidden="true">
                   {formatMoneyCompact(b.valueMinor)}
                 </span>
@@ -101,8 +101,8 @@ export function SubscriptionsCard({
         <p className={styles.muted}>No active recurring expenses.</p>
       ) : (
         <ul className={styles.rows}>
-          {subscriptions.slice(0, MAX_SUBSCRIPTIONS).map((s) => (
-            <li key={s.name} className={styles.item}>
+          {subscriptions.slice(0, MAX_SUBSCRIPTIONS).map((s, i) => (
+            <li key={`${s.name}-${i}`} className={styles.item}>
               <span className={styles.badge} aria-hidden="true">
                 <Repeat size={16} />
               </span>
@@ -132,8 +132,8 @@ export function HabitsCard({ habits, monthlyMinor }: { habits: ReportHabit[]; mo
         <p className={styles.muted}>No repeat-purchase habits detected.</p>
       ) : (
         <ul className={styles.rows}>
-          {habits.map((h) => (
-            <li key={h.description} className={styles.item}>
+          {habits.map((h, i) => (
+            <li key={`${h.description}-${i}`} className={styles.item}>
               <span className={styles.badge} aria-hidden="true">
                 <Coffee size={16} />
               </span>

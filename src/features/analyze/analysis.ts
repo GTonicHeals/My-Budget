@@ -7,10 +7,15 @@ import type {
 } from "../../api/types";
 import { monthName } from "../../ui/dates";
 import { formatMoney, formatMoneyCompact, plural } from "../../ui/format";
-import { seriesColor } from "../../ui/series";
+import { OTHER_COLOR, seriesColor } from "../../ui/series";
 import { stackCategories } from "../home/stack";
 
 const MINUS = "−";
+/** Money with a U+2212 minus when negative (never a leading "+"). */
+export function minusMoney(minor: number): string {
+  return minor < 0 ? `${MINUS}${formatMoney(Math.abs(minor))}` : formatMoney(minor);
+}
+
 const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function parseMonths(raw: string | null): 3 | 6 | 12 {
@@ -62,10 +67,10 @@ export function kpiTiles(d: SpendingAnalysis): KpiTile[] {
           : `over ${s.avgMonths} full ${plural(s.avgMonths, "month", "months")}`,
       tone: null,
     },
-    { label: "Savings rate", value: `${rate}%`, meta: rateMeta, tone: rate >= 0 ? "up" : "down" },
+    { label: "Savings rate", value: rate < 0 ? `${MINUS}${Math.abs(rate)}%` : `${rate}%`, meta: rateMeta, tone: rate >= 0 ? "up" : "down" },
     {
       label: "Net kept",
-      value: formatMoney(s.netMinor),
+      value: minusMoney(s.netMinor),
       meta: s.netMinor >= 0 ? `income ${MINUS} spending` : "overspent",
       tone: s.netMinor >= 0 ? "up" : "down",
     },
@@ -147,13 +152,13 @@ export interface PaceRow {
   status: PaceStatus;
 }
 
-export function paceRows(p: MonthPace): PaceRow[] {
+export function paceRows(p: MonthPace, colors: Map<number, string>): PaceRow[] {
   return p.categories.slice(0, 6).map((c) => {
     const max = Math.max(c.budgetMinor, c.projectedMinor, 1);
     return {
       categoryId: c.categoryId,
       name: c.name,
-      color: c.colorHex && /^#[0-9a-fA-F]{6}$/.test(c.colorHex) ? c.colorHex : "var(--ink-2)",
+      color: colors.get(c.categoryId) ?? OTHER_COLOR,
       spentPct: (Math.min(c.spentMinor, max) / max) * 100,
       projectedPct: (Math.min(c.projectedMinor, max) / max) * 100,
       capPct: (c.budgetMinor / max) * 100,
@@ -166,6 +171,8 @@ export function paceRows(p: MonthPace): PaceRow[] {
 
 export interface Chip {
   text: string;
+  /** Words instead of glyphs, for accessible names. */
+  plainText: string;
   tone: "up" | "down" | "flat" | "none";
   title: string | null;
 }
@@ -174,12 +181,14 @@ export function changeChip(c: CategorySpend, baselineReady: boolean): Chip {
   const n = c.changePct;
   if (n === null) {
     return baselineReady
-      ? { text: "new", tone: "none", title: null }
-      : { text: "—", tone: "none", title: "Needs 3 months of history" };
+      ? { text: "new", plainText: "new", tone: "none", title: null }
+      : { text: "—", plainText: "no change data", tone: "none", title: "Needs 3 months of history" };
   }
   const text = n > 0 ? `▲ ${n}% vs avg` : n < 0 ? `▼ ${Math.abs(n)}% vs avg` : "0% vs avg";
+  const plainText = n > 0 ? `up ${n}% vs avg` : n < 0 ? `down ${Math.abs(n)}% vs avg` : "0% vs avg";
   return {
     text,
+    plainText,
     tone: n > 10 ? "up" : n < -10 ? "down" : "flat",
     title: `Last month ${formatMoney(c.lastMonthMinor)} vs your average ${formatMoney(c.baselineMinor)}`,
   };

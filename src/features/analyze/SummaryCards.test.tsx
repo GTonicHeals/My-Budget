@@ -27,7 +27,7 @@ describe("SummaryCards", () => {
 
   it("pace card numbers, notes and legend", () => {
     const d = reportsFixture(6);
-    renderWithProviders(<PaceCard pace={d.pace} trend={d.trend} />, { route: ROUTE });
+    renderWithProviders(<PaceCard pace={d.pace} trend={d.trend} categories={d.categories} />, { route: ROUTE });
     expect(screen.getByRole("heading", { level: 2, name: "This month" })).toBeInTheDocument();
     expect(screen.getByText("Day 21 of 30 · 9 days left")).toBeInTheDocument();
     expect(screen.getByText("Projected month-end")).toBeInTheDocument();
@@ -41,7 +41,7 @@ describe("SummaryCards", () => {
 
   it("pace rows link to Activity for the window", () => {
     const d = reportsFixture(6);
-    renderWithProviders(<PaceCard pace={d.pace} trend={d.trend} />, { route: ROUTE });
+    renderWithProviders(<PaceCard pace={d.pace} trend={d.trend} categories={d.categories} />, { route: ROUTE });
     expect(screen.getByRole("link", { name: /Dining/ })).toHaveAttribute(
       "href",
       "/money/activity?categoryId=5&from=2026-06-01&m=2026-11",
@@ -51,17 +51,17 @@ describe("SummaryCards", () => {
 
   it("young pace shows no usual note or legend", () => {
     const d = youngReportsFixture();
-    renderWithProviders(<PaceCard pace={d.pace} trend={d.trend} />, { route: ROUTE });
+    renderWithProviders(<PaceCard pace={d.pace} trend={d.trend} categories={d.categories} />, { route: ROUTE });
     expect(screen.queryByText(/usual/i)).not.toBeInTheDocument();
   });
 
   it("empty pace and no-budget pace copy", () => {
     const e = emptyReportsFixture();
-    const { unmount } = renderWithProviders(<PaceCard pace={e.pace} trend={e.trend} />, { route: ROUTE });
+    const { unmount } = renderWithProviders(<PaceCard pace={e.pace} trend={e.trend} categories={e.categories} />, { route: ROUTE });
     expect(screen.getByText("No spending yet this month.")).toBeInTheDocument();
     unmount();
     const d = reportsFixture(6);
-    renderWithProviders(<PaceCard pace={{ ...d.pace, categories: [] }} trend={d.trend} />, { route: ROUTE });
+    renderWithProviders(<PaceCard pace={{ ...d.pace, categories: [] }} trend={d.trend} categories={d.categories} />, { route: ROUTE });
     expect(screen.getByText("Set budgets to see each category’s pace here.")).toBeInTheDocument();
   });
 

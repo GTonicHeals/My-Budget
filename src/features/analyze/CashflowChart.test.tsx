@@ -39,6 +39,7 @@ describe("CashflowChart", () => {
       <CashflowChart trend={[{ year: 2026, month: 10, label: "Oct", incomeMinor: 0, expenseMinor: 30000 }]} />,
     );
     expect(screen.getByText("−$300")).toBeInTheDocument();
+    expect(screen.getByText("−$300.00")).toBeInTheDocument();
     const income = container.querySelector('[data-bar="income"]')!;
     const m = /^M[\d.]+,([\d.]+)H[\d.]+V([\d.]+)H[\d.]+Z$/.exec(income.getAttribute("d") ?? "");
     expect(m).not.toBeNull();

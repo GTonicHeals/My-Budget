@@ -27,7 +27,7 @@ describe("Breakdown", () => {
 
   it("category row content and chip", () => {
     renderWithProviders(<Breakdown data={reportsFixture(6)} view="category" onView={() => {}} />, { route: ROUTE });
-    const row = screen.getByRole("link", { name: "Dining, $1,691.00, ▲ 20% vs avg" });
+    const row = screen.getByRole("link", { name: "Dining, $1,691.00, up 20% vs avg" });
     expect(within(row).getByText("Lifestyle · 21%")).toBeInTheDocument();
     expect(within(row).getByText("▲ 20% vs avg")).toHaveAttribute(
       "title",

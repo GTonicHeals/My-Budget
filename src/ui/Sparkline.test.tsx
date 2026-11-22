@@ -12,6 +12,7 @@ describe("Sparkline", () => {
     expect(container.querySelectorAll("rect").length).toBe(6);
     expect(container.querySelector("title")?.textContent).toBe("Jun $379.00");
     expect(container.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector("svg")).toHaveAttribute("preserveAspectRatio", "none");
   });
 
   it("with all zeros draws 1-unit bars and no NaN", () => {

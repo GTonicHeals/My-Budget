@@ -53,8 +53,8 @@ describe("kpiTiles", () => {
       ...d,
       summary: { ...d.summary, incomeMinor: 100000, spentMinor: 130000, netMinor: -30000, savingsRatePct: -30 },
     });
-    expect(over[2]).toMatchObject({ value: "-30%", meta: "spending > income", tone: "down" });
-    expect(over[3]).toMatchObject({ meta: "overspent", tone: "down" });
+    expect(over[2]).toMatchObject({ value: "−30%", meta: "spending > income", tone: "down" });
+    expect(over[3]).toMatchObject({ value: "−$300.00", meta: "overspent", tone: "down" });
     const none = kpiTiles({ ...d, summary: { ...d.summary, incomeMinor: 0, spentMinor: 0, netMinor: 0, savingsRatePct: 0 } });
     expect(none[2].meta).toBe("no income logged");
   });
@@ -91,16 +91,16 @@ describe("pace", () => {
   });
 
   test("pace rows", () => {
-    const rows = paceRows(d.pace);
+    const rows = paceRows(d.pace, seriesColorMap(d.categories));
     expect(rows).toHaveLength(4);
     expect(rows[0]).toMatchObject({
       name: "Groceries",
-      color: "#2a78d6",
+      color: seriesColorMap(d.categories).get(rows[0].categoryId),
       spentText: "$412.00",
       budgetText: "/ $600.00",
       capPct: 100,
     });
-    expect(rows[2].color).toBe("var(--ink-2)");
+    expect(paceRows(d.pace, new Map())[0].color).toBe("var(--series-other)");
     expect(rows[3].status).toBe("AtLimit");
   });
 });
@@ -110,14 +110,15 @@ describe("changeChip", () => {
     const by = (name: string) => d.categories.find((c) => c.name === name)!;
     expect(changeChip(by("Groceries"), true)).toEqual({
       text: "\u25b2 9% vs avg",
+      plainText: "up 9% vs avg",
       tone: "flat",
       title: "Last month $437.00 vs your average $400.00",
     });
     expect(changeChip(by("Dining"), true)).toMatchObject({ text: "\u25b2 20% vs avg", tone: "up" });
     expect(changeChip(by("Transport"), true)).toMatchObject({ text: "\u25bc 20% vs avg", tone: "down" });
-    expect(changeChip(by("Utilities"), true)).toEqual({ text: "new", tone: "none", title: null });
+    expect(changeChip(by("Utilities"), true)).toEqual({ text: "new", plainText: "new", tone: "none", title: null });
     const young = youngReportsFixture().categories[0];
-    expect(changeChip(young, false)).toEqual({ text: "\u2014", tone: "none", title: "Needs 3 months of history" });
+    expect(changeChip(young, false)).toEqual({ text: "\u2014", plainText: "no change data", tone: "none", title: "Needs 3 months of history" });
   });
 });
 

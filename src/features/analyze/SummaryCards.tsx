@@ -1,9 +1,10 @@
 import { ChevronRight, Info, TrendingDown, TrendingUp, TriangleAlert } from "lucide-react";
 import type { ComponentType } from "react";
 import { Link } from "react-router";
-import type { InsightSeverity, MonthPace, ReportTrendPoint, SpendingAnalysis, SpendingInsight } from "../../api/types";
+import type { CategorySpend, InsightSeverity, MonthPace, ReportTrendPoint, SpendingAnalysis, SpendingInsight } from "../../api/types";
 import { useMonth } from "../../shell/MonthContext";
 import { formatMoney } from "../../ui/format";
+import { seriesColorMap } from "../../ui/series";
 import { PACE_LABEL, PACE_TONE, categoryHref, kpiTiles, paceRows, paceView } from "./analysis";
 import styles from "./SummaryCards.module.css";
 
@@ -21,10 +22,18 @@ export function KpiRow({ data }: { data: SpendingAnalysis }) {
   );
 }
 
-export function PaceCard({ pace, trend }: { pace: MonthPace; trend: ReportTrendPoint[] }) {
+export function PaceCard({
+  pace,
+  trend,
+  categories,
+}: {
+  pace: MonthPace;
+  trend: ReportTrendPoint[];
+  categories: CategorySpend[];
+}) {
   const { href } = useMonth();
   const v = paceView(pace);
-  const rows = paceRows(pace);
+  const rows = paceRows(pace, seriesColorMap(categories));
   return (
     <section className={styles.card}>
       <div className={styles.head}>

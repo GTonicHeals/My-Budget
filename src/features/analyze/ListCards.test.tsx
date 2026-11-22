@@ -27,10 +27,10 @@ describe("ListCards", () => {
     expect(screen.getByText("Average spend per day")).toBeInTheDocument();
     const list = screen.getByRole("list", { name: "Average spend by weekday" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(7);
-    const sat = screen.getByRole("listitem", { name: "Saturday $74.00 (highest)" });
+    const sat = screen.getByText("Saturday $74.00 (highest)").closest("li")!;
     expect(within(sat).getByText("Sat")).toBeInTheDocument();
     expect(within(sat).getByText("$74")).toBeInTheDocument();
-    expect(screen.getByRole("listitem", { name: "Sunday $41.00" })).toBeInTheDocument();
+    expect(screen.getByText("Sunday $41.00")).toBeInTheDocument();
     expect(screen.getByText(/You spend the most on/).textContent).toBe(
       "You spend the most on Saturdays — about $74.00 a day.",
     );
@@ -76,7 +76,8 @@ describe("ListCards", () => {
       </>,
       { route: ROUTE },
     );
-    expect(screen.getAllByText("No spending in this window yet.")).toHaveLength(2);
+    expect(screen.getByText("No spending in this window yet.")).toBeInTheDocument();
+    expect(screen.getByText("Add a merchant or note to your transactions to see who you pay most.")).toBeInTheDocument();
     expect(screen.getByText("No active recurring expenses.")).toBeInTheDocument();
     expect(screen.getByText("No repeat-purchase habits detected.")).toBeInTheDocument();
     expect(screen.queryByText(/NaN|Infinity/)).toBeNull();

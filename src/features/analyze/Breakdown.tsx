@@ -53,7 +53,7 @@ function ByCategory({ data }: { data: SpendingAnalysis }) {
               <Link
                 className={`${styles.row} pm-tap`}
                 to={href(categoryHref(c.categoryId, trend))}
-                aria-label={`${c.name}, ${total}, ${chip.text}`}
+                aria-label={`${c.name}, ${total}, ${chip.plainText}`}
               >
                 <span className={styles.swatch} style={{ background: color }} aria-hidden="true" />
                 <span className={styles.name}>{c.name}</span>
