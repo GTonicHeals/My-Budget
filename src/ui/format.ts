@@ -63,3 +63,9 @@ export function parsePositiveDollars(raw: string): number | null {
 export function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
 }
+
+/** First letter of each word, up to two, upper-cased; a middle dot when there is none. */
+export function initialsOf(name: string): string {
+  const letters = name.match(/\b\w/g);
+  return letters ? letters.slice(0, 2).join("").toUpperCase() : "\u00b7";
+}

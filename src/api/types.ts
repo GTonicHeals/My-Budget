@@ -455,3 +455,111 @@ export interface ReconcileInput {
   actualBalance: number;
   date: string;
 }
+
+export interface VaultEntry {
+  id: number;
+  provider: string;
+  label: string;
+  accountNumber: string;
+  contractNumber: string | null;
+  notes: string | null;
+  updatedAt: string;
+  locked: boolean;
+}
+
+export interface VaultInput {
+  provider: string;
+  label: string;
+  accountNumber: string;
+  contractNumber: string | null;
+  notes: string | null;
+}
+
+export type ShareRole = "Viewer" | "Editor" | "Owner";
+export type ResourceType = "SavingsAccount" | "Budget" | "Debt";
+
+export interface FamilySharedSavings {
+  savingsAccountId: number;
+  name: string;
+  role: ShareRole;
+}
+
+export interface FamilySharedDebt {
+  debtId: number;
+  name: string;
+}
+
+export interface FamilyMember {
+  memberUserId: string;
+  memberDisplay: string;
+  budgetRole: ShareRole | null;
+  sharedSavings: FamilySharedSavings[];
+  sharedDebts: FamilySharedDebt[];
+  memberSince: string;
+}
+
+export interface FamilyPendingInvite {
+  invitationId: string;
+  inviteeEmail: string;
+  resourceType: ResourceType;
+  expiresAt: string;
+}
+
+export interface FamilyResource {
+  resourceId: number;
+  name: string;
+}
+
+export interface FamilyState {
+  members: FamilyMember[];
+  pending: FamilyPendingInvite[];
+  ownedSavings: FamilyResource[];
+  ownedDebts: FamilyResource[];
+}
+
+/** Invite and grant responses echo the server status name. */
+export interface StatusResponse {
+  status: string;
+}
+
+export type ChangeKind = "Added" | "Changed" | "Fixed" | "Removed";
+
+export interface ChangelogItem {
+  kind: ChangeKind;
+  headline: string;
+  detail: string | null;
+  finance: boolean;
+}
+
+export interface ChangelogRelease {
+  version: string;
+  date: string | null;
+  isUnreleased: boolean;
+  changes: ChangelogItem[];
+}
+
+export interface ChangelogResponse {
+  currentVersion: string;
+  releases: ChangelogRelease[];
+}
+
+export type BugSeverity = "Low" | "Medium" | "High";
+export type BugStatus = "Open" | "Triaged" | "InProgress" | "Fixed" | "WontFix";
+
+export interface BugReport {
+  id: number;
+  title: string;
+  description: string;
+  severity: BugSeverity;
+  status: BugStatus;
+  page: string | null;
+  appVersion: string | null;
+  createdAt: string;
+}
+
+export interface BugReportInput {
+  title: string;
+  description: string;
+  severity: BugSeverity;
+  page: string | null;
+}

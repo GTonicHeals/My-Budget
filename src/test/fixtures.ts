@@ -1,5 +1,9 @@
 import type {
   AccountsState,
+  BugReport,
+  ChangelogResponse,
+  FamilyState,
+  VaultEntry,
   BudgetMonth,
   BudgetMonthGroup,
   BudgetMonthRow,
@@ -691,4 +695,151 @@ export function emptyAccountsFixture(): AccountsState {
     owned: [],
     shared: [],
   };
+}
+
+export function vaultFixture(): VaultEntry[] {
+  return [
+    {
+      id: 1,
+      provider: "Hydro-Québec",
+      label: "Home account",
+      accountNumber: "123456789",
+      contractNumber: "C-4455",
+      notes: "Billing on the 15th",
+      updatedAt: "2026-11-03T12:00:00Z",
+      locked: false,
+    },
+    {
+      id: 2,
+      provider: "City Water",
+      label: "Cottage",
+      accountNumber: "98",
+      contractNumber: null,
+      notes: null,
+      updatedAt: "2026-10-01T12:00:00Z",
+      locked: false,
+    },
+    {
+      id: 3,
+      provider: "Old Bank",
+      label: "Closed card",
+      accountNumber: "",
+      contractNumber: null,
+      notes: null,
+      updatedAt: "2026-01-15T12:00:00Z",
+      locked: true,
+    },
+  ];
+}
+
+export function familyFixture(): FamilyState {
+  return {
+    members: [
+      {
+        memberUserId: "u2",
+        memberDisplay: "Sam Lee",
+        budgetRole: "Editor",
+        sharedSavings: [{ savingsAccountId: 1, name: "Emergency fund", role: "Editor" }],
+        sharedDebts: [{ debtId: 1, name: "Car loan" }],
+        memberSince: "2026-03-14T12:00:00Z",
+      },
+      {
+        memberUserId: "u4",
+        memberDisplay: "Jo",
+        budgetRole: null,
+        sharedSavings: [],
+        sharedDebts: [],
+        memberSince: "2026-10-02T12:00:00Z",
+      },
+    ],
+    pending: [
+      {
+        invitationId: "7d1c2f9e-0000-4000-8000-000000000001",
+        inviteeEmail: "pat@example.test",
+        resourceType: "Budget",
+        expiresAt: "2026-11-24T12:00:00Z",
+      },
+      {
+        invitationId: "7d1c2f9e-0000-4000-8000-000000000002",
+        inviteeEmail: "lee@example.test",
+        resourceType: "SavingsAccount",
+        expiresAt: "2026-11-20T00:00:00Z",
+      },
+    ],
+    ownedSavings: [
+      { resourceId: 1, name: "Emergency fund" },
+      { resourceId: 2, name: "Holiday" },
+    ],
+    ownedDebts: [
+      { resourceId: 1, name: "Car loan" },
+      { resourceId: 3, name: "Student loan" },
+    ],
+  };
+}
+
+export function emptyFamilyFixture(): FamilyState {
+  return { members: [], pending: [], ownedSavings: [], ownedDebts: [] };
+}
+
+export function changelogFixture(): ChangelogResponse {
+  return {
+    currentVersion: "4.2.0",
+    releases: [
+      {
+        version: "Unreleased",
+        date: null,
+        isUnreleased: true,
+        changes: [
+          {
+            kind: "Added",
+            headline: "The new Budget app now has Vault.",
+            detail: "Keep account numbers encrypted.",
+            finance: true,
+          },
+          { kind: "Added", headline: "Classic-only tweak.", detail: null, finance: false },
+        ],
+      },
+      {
+        version: "4.2.0",
+        date: "2026-11-03",
+        isUnreleased: false,
+        changes: [
+          { kind: "Fixed", headline: "Budgets save when you leave the field.", detail: null, finance: true },
+          { kind: "Removed", headline: "The old export button.", detail: null, finance: true },
+          { kind: "Changed", headline: "Classic layout change.", detail: null, finance: false },
+        ],
+      },
+      {
+        version: "4.1.0",
+        date: "2026-10-01",
+        isUnreleased: false,
+        changes: [{ kind: "Added", headline: "Classic-only feature.", detail: null, finance: false }],
+      },
+    ],
+  };
+}
+
+export function bugReportsFixture(): BugReport[] {
+  return [
+    {
+      id: 1,
+      title: "Savings total looks wrong",
+      description: "The total on Goals\nis off by $5.",
+      severity: "High",
+      status: "InProgress",
+      page: "/money/goals",
+      appVersion: "4.2.0",
+      createdAt: "2026-11-03T12:00:00Z",
+    },
+    {
+      id: 2,
+      title: "Chart labels overlap",
+      description: "On phone the labels overlap.",
+      severity: "Low",
+      status: "WontFix",
+      page: null,
+      appVersion: null,
+      createdAt: "2026-10-20T12:00:00Z",
+    },
+  ];
 }

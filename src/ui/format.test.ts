@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, formatMoneyCompact, formatMoneyShort, parseDollars, parsePositiveDollars, plural } from "./format";
+import { formatMoney, initialsOf, formatMoneyCompact, formatMoneyShort, parseDollars, parsePositiveDollars, plural } from "./format";
 
 describe("formatMoney", () => {
   it("formats cents as en-CA dollars with grouping", () => {
@@ -70,5 +70,14 @@ describe("parseDollars", () => {
     expect(parsePositiveDollars("0")).toBeNull();
     expect(parsePositiveDollars("-5")).toBeNull();
     expect(parsePositiveDollars("0.01")).toBe(0.01);
+  });
+});
+
+describe("initialsOf", () => {
+  it("takes the first letter of up to two words", () => {
+    expect(initialsOf("Sam Lee")).toBe("SL");
+    expect(initialsOf("jo")).toBe("J");
+    expect(initialsOf("Ana María López")).toBe("AM");
+    expect(initialsOf("  ")).toBe("·");
   });
 });
