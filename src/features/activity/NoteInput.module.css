@@ -1,0 +1,14 @@
+.wrap { position: relative; }
+.list {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 5;
+  margin: 0; padding: 4px; list-style: none; max-height: 240px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--surface);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+}
+.option {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  min-height: 40px; padding: 0 10px; border-radius: 8px; cursor: pointer;
+  font: 400 15px var(--font-ui); color: var(--ink);
+}
+.active { background: var(--fill); }
+.count { font: 500 12px var(--font-ui); color: var(--ink-2); }
