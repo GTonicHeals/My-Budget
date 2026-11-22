@@ -114,3 +114,24 @@ test("chips: one per active filter, Clear all only when >1, date chip clears fro
   await user.click(screen.getByRole("button", { name: "Clear all" }));
   expect(onClearAll).toHaveBeenCalled();
 });
+
+test("re-syncs the draft when filters.search changes from outside", () => {
+  const { rerender, onChange, onClearAll } = setup(base({ search: "coffee" }));
+  rerender(<Toolbar filters={base({ search: "" })} categories={categoriesFixture()} monthLabel="November 2026" onChange={onChange} onClearAll={onClearAll} />);
+  expect(screen.getByLabelText("Search transactions")).toHaveValue("");
+  rerender(<Toolbar filters={base({ search: "tea" })} categories={categoriesFixture()} monthLabel="November 2026" onChange={onChange} onClearAll={onClearAll} />);
+  expect(screen.getByLabelText("Search transactions")).toHaveValue("tea");
+});
+
+test("a trailing space survives the parent echoing the trimmed value", () => {
+  vi.useFakeTimers();
+  const { rerender, onChange, onClearAll } = setup();
+  const input = screen.getByLabelText("Search transactions");
+  fireEvent.change(input, { target: { value: "milk " } });
+  act(() => {
+    vi.advanceTimersByTime(300);
+  });
+  expect(onChange).toHaveBeenCalledWith({ search: "milk" });
+  rerender(<Toolbar filters={base({ search: "milk" })} categories={categoriesFixture()} monthLabel="November 2026" onChange={onChange} onClearAll={onClearAll} />);
+  expect(input).toHaveValue("milk ");
+});

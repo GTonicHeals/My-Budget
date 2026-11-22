@@ -34,7 +34,7 @@ export function Toolbar({ filters, categories, monthLabel, onChange, onClearAll 
   const [draft, setDraft] = useState(filters.search);
 
   // Re-sync when the search changes from outside (chip / Clear all).
-  useEffect(() => setDraft(filters.search), [filters.search]);
+  useEffect(() => setDraft((d) => (d.trim() === filters.search ? d : filters.search)), [filters.search]);
 
   useEffect(() => {
     if (draft.trim() === filters.search) return;
@@ -65,7 +65,7 @@ export function Toolbar({ filters, categories, monthLabel, onChange, onClearAll 
             onChange={(e) => setDraft(e.target.value)}
           />
           {draft && (
-            <button type="button" className={`pm-tap ${styles.searchClear}`} aria-label="Clear search" onClick={clearSearch}>
+            <button type="button" className={styles.searchClear} aria-label="Clear search" onClick={clearSearch}>
               <X size={16} aria-hidden="true" />
             </button>
           )}
