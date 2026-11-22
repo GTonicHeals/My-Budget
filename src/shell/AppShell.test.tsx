@@ -55,6 +55,18 @@ describe("AppShell phone", () => {
     expect(screen.getByRole("button", { name: "Add transaction" })).toBeInTheDocument();
   });
 
+  it.each(["/money/debts", "/money/goals", "/money/settings"])("marks More active on %s", (route) => {
+    mockPhone(true);
+    renderWithProviders(<App />, { route });
+    expect(screen.getByRole("button", { name: "More" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("does not mark More active on a bottom-bar route", () => {
+    mockPhone(true);
+    renderWithProviders(<App />, { route: "/money/activity" });
+    expect(screen.getByRole("button", { name: "More" })).not.toHaveAttribute("aria-current");
+  });
+
   it("returns focus to More when the More sheet closes", async () => {
     mockPhone(true);
     renderWithProviders(<App />);

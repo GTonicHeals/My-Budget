@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link, NavLink, useNavigate } from "react-router";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
@@ -74,6 +74,8 @@ function PhoneShell({ children }: { children: ReactNode }) {
   const { href } = useMonth();
   const [sheet, setSheet] = useState(false);
   const sheetItems: NavItem[] = [...PHONE_MORE_NAV, ...MORE_UTILITY_NAV];
+  const { pathname } = useLocation();
+  const moreActive = sheetItems.some((i) => pathname === i.path || pathname.startsWith(`${i.path}/`));
   return (
     <>
       <header className={s.phoneTop}>
@@ -87,7 +89,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
         {PHONE_NAV.map((n) =>
           n.key === "more" ? (
             <Dialog.Trigger key={n.key} asChild>
-              <button type="button" className={s.bTab}><n.icon size={20} />{n.label}</button>
+              <button type="button" className={s.bTab} aria-current={moreActive ? "page" : undefined}><n.icon size={20} />{n.label}</button>
             </Dialog.Trigger>
           ) : (
             <NavLink key={n.key} to={href(n.path)} end={n.path === "/"} className={s.bTab}><n.icon size={20} />{n.label}</NavLink>
