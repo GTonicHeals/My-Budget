@@ -38,9 +38,9 @@ describe("AppShell desktop", () => {
   });
 
   it("shows a placeholder with a classic link", () => {
-    renderWithProviders(<App />, { route: "/money/vault" });
+    renderWithProviders(<App />, { route: "/money/family" });
     expect(screen.getByText("Coming soon in the new app.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#vault");
+    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#family");
   });
 
   it("hides the month picker on Analyze", () => {
@@ -49,11 +49,12 @@ describe("AppShell desktop", () => {
     expect(screen.queryByRole("button", { name: "Previous month" })).not.toBeInTheDocument();
   });
 
-  it.each(["/money/goals", "/money/debts", "/money/accounts"])("hides the month picker on %s", (route) => {
+  it.each(["/money/goals", "/money/debts", "/money/accounts", "/money/vault"])("hides the month picker on %s", (route) => {
     server.use(
       http.get("/api/savings", () => HttpResponse.json(emptySavingsFixture())),
       http.get("/api/debts", () => HttpResponse.json(emptyDebtsFixture())),
       http.get("/api/accounts", () => HttpResponse.json(emptyAccountsFixture())),
+      http.get("/api/vault", () => HttpResponse.json([])),
     );
     renderWithProviders(<App />, { route });
     expect(screen.queryByRole("button", { name: "Previous month" })).not.toBeInTheDocument();
