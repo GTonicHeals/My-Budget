@@ -1,0 +1,30 @@
+.page { width: 100%; max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; padding: 16px 0 48px; }
+.heading { margin: 0; font-family: var(--font-head); font-weight: 400; font-size: 32px; color: var(--ink); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+.main, .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.panelHead { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.h2 { margin: 0; font: 600 16px var(--font-ui); color: var(--ink); }
+.hint { font: 400 13px var(--font-ui); color: var(--ink-2); }
+.card { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card, 12px); background: var(--surface); color: var(--ink); }
+.sub { margin: 0 0 6px; font: 400 13px var(--font-ui); color: var(--ink-2); }
+.head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.title { flex: 1; min-width: 0; font: 600 15px var(--font-ui); overflow-wrap: anywhere; }
+.date { font: 400 13px var(--font-ui); color: var(--ink-2); }
+.pill { padding: 2px 10px; border-radius: 999px; border: 1px solid currentColor; font: 500 12px var(--font-ui); }
+.sevLow { color: var(--ink-2); }
+.sevMedium { color: var(--warn); }
+.sevHigh { color: var(--over); }
+.status { color: var(--ink-2); }
+.desc { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 14px var(--font-ui); }
+.meta { margin: 0; font: 400 13px var(--font-ui); color: var(--ink-2); }
+.icon { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--ink-2); border-radius: 8px; cursor: pointer; }
+.icon:focus-visible, .retry:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.empty { margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card, 12px); background: var(--surface); color: var(--ink-2); }
+.skeleton { height: 140px; border-radius: var(--radius-card, 12px); background: var(--fill); }
+.error { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); }
+.error p { margin: 0; }
+.retry { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); font: 500 14px var(--font-ui); color: var(--ink); cursor: pointer; }
+
+@media (max-width: 639px) {
+  .cols { grid-template-columns: 1fr; }
+}

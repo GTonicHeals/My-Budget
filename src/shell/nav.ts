@@ -40,28 +40,12 @@ export const PHONE_NAV: NavItem[] = [
 
 export const PHONE_MORE_NAV: NavItem[] = [PRIMARY_NAV[4], ...MORE_NAV];
 
-export const ALL_ROUTES: NavItem[] = [...PRIMARY_NAV, ...MORE_NAV, ...MORE_UTILITY_NAV];
-
 const NO_MONTH_PREFIXES = ["/activity/recurring", "/budgets/categories", "/analyze", "/goals", "/debts", "/accounts", "/vault", "/family", "/settings", "/whats-new", "/report-bug"];
 
 /** Recurring, the category board, Analyze, the balance pages (Goals, Debts, Accounts) and the account pages (Vault, Family, Settings, What's new, Report a bug) have no month scope, so the shell hides the month picker there. */
 export function showsMonthPicker(pathname: string): boolean {
   return !NO_MONTH_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 }
-
-export const CLASSIC_HASH: Record<string, string> = {
-  activity: "txns",
-  budgets: "budgets",
-  analyze: "reports",
-  goals: "savings",
-  debts: "debts",
-  accounts: "accounts",
-  vault: "vault",
-  family: "family",
-  settings: "settings",
-  "whats-new": "changelog",
-  "report-bug": "bugreport",
-};
 
 /** One-shot POST to the Identity logout endpoint with the antiforgery token as a form field. */
 export async function signOut(): Promise<void> {

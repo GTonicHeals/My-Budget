@@ -37,10 +37,23 @@ describe("AppShell desktop", () => {
     expect(items).toEqual(["Debts", "Accounts", "Vault", "Family", "Settings", "What's new", "Report a bug", "Sign out"]);
   });
 
-  it("shows a placeholder with a classic link", () => {
-    renderWithProviders(<App />, { route: "/money/report-bug" });
-    expect(screen.getByText("Coming soon in the new app.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open in the classic app" })).toHaveAttribute("href", "/app#bugreport");
+  it.each([
+    ["/money/vault", "Vault"],
+    ["/money/family", "Family"],
+    ["/money/settings", "Settings"],
+    ["/money/whats-new", "What's new"],
+    ["/money/report-bug", "Report a bug"],
+  ])("%s is a real page", async (route, label) => {
+    server.use(
+      http.get("/api/vault", () => HttpResponse.json([])),
+      http.get("/api/family", () => HttpResponse.json(emptyFamilyFixture())),
+      http.get("/api/settings", () => HttpResponse.json(settingsFixture())),
+      http.get("/api/changelog", () => HttpResponse.json(changelogFixture())),
+      http.get("/api/bugreports", () => HttpResponse.json([])),
+    );
+    renderWithProviders(<App />, { route });
+    expect(await screen.findByRole("heading", { level: 1, name: label })).toBeInTheDocument();
+    expect(screen.queryByText("Coming soon in the new app.")).not.toBeInTheDocument();
   });
 
   it("hides the month picker on Analyze", () => {
@@ -49,7 +62,7 @@ describe("AppShell desktop", () => {
     expect(screen.queryByRole("button", { name: "Previous month" })).not.toBeInTheDocument();
   });
 
-  it.each(["/money/goals", "/money/debts", "/money/accounts", "/money/vault", "/money/family", "/money/settings", "/money/whats-new"])("hides the month picker on %s", (route) => {
+  it.each(["/money/goals", "/money/debts", "/money/accounts", "/money/vault", "/money/family", "/money/settings", "/money/whats-new", "/money/report-bug"])("hides the month picker on %s", (route) => {
     server.use(
       http.get("/api/savings", () => HttpResponse.json(emptySavingsFixture())),
       http.get("/api/debts", () => HttpResponse.json(emptyDebtsFixture())),
@@ -57,6 +70,7 @@ describe("AppShell desktop", () => {
       http.get("/api/vault", () => HttpResponse.json([])),
       http.get("/api/family", () => HttpResponse.json(emptyFamilyFixture())),
       http.get("/api/changelog", () => HttpResponse.json(changelogFixture())),
+      http.get("/api/bugreports", () => HttpResponse.json([])),
     );
     renderWithProviders(<App />, { route });
     expect(screen.queryByRole("button", { name: "Previous month" })).not.toBeInTheDocument();
