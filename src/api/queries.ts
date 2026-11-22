@@ -1,9 +1,14 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "./client";
 import type {
+  BudgetGroup,
   BudgetMonth,
+  BudgetReport,
   Category,
+  CategoryAdmin,
   CategoryKind,
+  CreateCategoryInput,
+  NextMonthLock,
   RecurringState,
   SaveRecurringInput,
   SettingsState,
@@ -12,6 +17,7 @@ import type {
   TransactionInput,
   TransactionPage,
   UpcomingBill,
+  UpdateCategoryInput,
 } from "./types";
 import { monthBounds } from "../ui/dates";
 import { isBudgetFamily, themeMode } from "../theme/theme";
@@ -97,10 +103,144 @@ export function useSetCap() {
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["budgetMonth"] }),
+        queryClient.invalidateQueries({ queryKey: ["budgetReport"] }),
         queryClient.invalidateQueries({ queryKey: ["reports"] }),
         queryClient.invalidateQueries({ queryKey: ["categoryActivity"] }),
       ]);
     },
+  });
+}
+
+export function budgetReportKey(year: number, month: number, ownerId: string | null) {
+  return ["budgetReport", year, month, ownerId ?? "self"] as const;
+}
+
+export function useBudgetReport(year: number, month: number, ownerId: string | null) {
+  return useQuery({
+    queryKey: budgetReportKey(year, month, ownerId),
+    queryFn: () =>
+      api<BudgetReport>(
+        `/budget/report?year=${year}&month=${month}${ownerId ? `&ownerId=${encodeURIComponent(ownerId)}` : ""}`,
+      ),
+  });
+}
+
+export function useSetDefault() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      amountDollars,
+      ...rest
+    }: {
+      categoryId: number;
+      amountDollars: number;
+      enableCarryOver: boolean;
+      ownerId: string | null;
+    }) => api<void>("/budget/default", { method: "POST", body: { ...rest, amount: amountDollars } }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["budgetReport"] }),
+        qc.invalidateQueries({ queryKey: ["budgetMonth"] }),
+      ]),
+  });
+}
+
+export function useCopyPrevious() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { year: number; month: number; ownerId: string | null }) =>
+      api<{ copied: number }>("/budget/copy-previous", { method: "POST", body: input }),
+    onSuccess: () =>
+      Promise.all([
+        qc.invalidateQueries({ queryKey: ["budgetReport"] }),
+        qc.invalidateQueries({ queryKey: ["budgetMonth"] }),
+        qc.invalidateQueries({ queryKey: ["reports"] }),
+      ]),
+  });
+}
+
+export function useBudgetLock(enabled: boolean) {
+  return useQuery({ queryKey: ["budgetLock"], queryFn: () => api<NextMonthLock>("/budget/lock"), enabled });
+}
+
+export function useSetBudgetLock() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (lock: boolean) => api<NextMonthLock>("/budget/lock", { method: "POST", body: { lock } }),
+    onSuccess: async (data) => {
+      qc.setQueryData(["budgetLock"], data);
+      await qc.invalidateQueries({ queryKey: ["settings"] });
+    },
+  });
+}
+
+export async function invalidateCategories(qc: QueryClient): Promise<void> {
+  await Promise.all([
+    qc.invalidateQueries({ queryKey: ["categoriesAll"] }),
+    qc.invalidateQueries({ queryKey: ["categories"] }),
+    qc.invalidateQueries({ queryKey: ["budgetReport"] }),
+    qc.invalidateQueries({ queryKey: ["budgetMonth"] }),
+    qc.invalidateQueries({ queryKey: ["transactions"] }),
+  ]);
+}
+
+export function useAllCategories() {
+  return useQuery({ queryKey: ["categoriesAll"], queryFn: () => api<CategoryAdmin[]>("/categories/all") });
+}
+
+export function useCreateCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: CreateCategoryInput) => api<unknown>("/categories", { method: "POST", body: input }),
+    onSuccess: () => invalidateCategories(qc),
+  });
+}
+
+export function useUpdateCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, input }: { id: number; input: UpdateCategoryInput }) =>
+      api<void>(`/categories/${id}`, { method: "PUT", body: input }),
+    onSuccess: () => invalidateCategories(qc),
+  });
+}
+
+export function useArchiveCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api<void>(`/categories/${id}/archive`, { method: "POST" }),
+    onSuccess: () => invalidateCategories(qc),
+  });
+}
+
+export function useRestoreCategory() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) => api<void>(`/categories/${id}/restore`, { method: "POST" }),
+    onSuccess: () => invalidateCategories(qc),
+  });
+}
+
+export function useSetCategoryGroup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, group }: { id: number; group: BudgetGroup }) =>
+      api<void>(`/categories/${id}/group`, { method: "POST", body: { group } }),
+    onMutate: async ({ id, group }) => {
+      await qc.cancelQueries({ queryKey: ["categoriesAll"] });
+      const prev = qc.getQueryData<CategoryAdmin[]>(["categoriesAll"]);
+      if (prev) {
+        qc.setQueryData<CategoryAdmin[]>(
+          ["categoriesAll"],
+          prev.map((c) => (c.id === id ? { ...c, group } : c)),
+        );
+      }
+      return { prev };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) qc.setQueryData(["categoriesAll"], ctx.prev);
+    },
+    onSettled: () => invalidateCategories(qc),
   });
 }
 

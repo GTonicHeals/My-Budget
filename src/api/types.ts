@@ -60,6 +60,41 @@ export interface BudgetMonth {
   noneOver: boolean;
 }
 
+export interface BudgetReportRow {
+  categoryId: number;
+  categoryName: string;
+  colorHex: string | null;
+  spentMinor: number;
+  templateLimitMinor: number | null;
+  limitMinor: number | null;
+  carryOverMinor: number;
+  carryOverEnabled: boolean;
+  defaultBudgetMinor: number;
+  isFromDefault: boolean;
+  showWeekly: boolean;
+  weekSpentMinor: number;
+  perWeekMinor: number | null;
+  weekAllowanceMinor: number | null;
+  aheadOfPace: boolean | null;
+  weekStartLeftMinor: number | null;
+  weekStartDaysLeft: number | null;
+}
+
+export interface BudgetReport {
+  year: number;
+  month: number;
+  canEdit: boolean;
+  rows: BudgetReportRow[];
+}
+
+export interface NextMonthLock {
+  year: number;
+  month: number;
+  monthLabel: string;
+  locked: boolean;
+  autoLockEnabled: boolean;
+}
+
 export interface UpcomingBill {
   name: string;
   category: string;
@@ -108,6 +143,25 @@ export interface Category {
   group: BudgetGroup;
   colorHex: string | null;
   icon: string | null;
+}
+
+export interface CategoryAdmin extends Category {
+  isArchived: boolean;
+  showWeekly: boolean;
+}
+
+export interface CreateCategoryInput {
+  name: string;
+  kind: CategoryKind;
+  group: BudgetGroup;
+  colorHex: string;
+  showWeekly: boolean;
+}
+
+export interface UpdateCategoryInput {
+  name: string;
+  colorHex: string;
+  showWeekly: boolean;
 }
 
 export interface TransactionRow {

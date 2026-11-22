@@ -3,8 +3,12 @@ import type {
   BudgetMonthGroup,
   BudgetMonthRow,
   BudgetOwner,
+  BudgetReport,
+  BudgetReportRow,
   Category,
+  CategoryAdmin,
   CategorySpend,
+  NextMonthLock,
   RecurringState,
   SettingsState,
   SpendingAnalysis,
@@ -228,6 +232,108 @@ export function categoriesFixture(): Category[] {
     { id: 11, name: "Internet", kind: "Expense", group: "Essentials", colorHex: null, icon: null },
     { id: 12, name: "Streaming", kind: "Expense", group: "Lifestyle", colorHex: null, icon: null },
     { id: 13, name: "Car payment", kind: "Expense", group: "Essentials", colorHex: null, icon: null },
+  ];
+}
+
+type ReportRowInput = Pick<BudgetReportRow, "categoryId" | "categoryName" | "spentMinor"> & Partial<BudgetReportRow>;
+
+function reportRow(r: ReportRowInput): BudgetReportRow {
+  return {
+    colorHex: null,
+    templateLimitMinor: null,
+    limitMinor: null,
+    carryOverMinor: 0,
+    carryOverEnabled: false,
+    defaultBudgetMinor: 0,
+    isFromDefault: false,
+    showWeekly: false,
+    weekSpentMinor: 0,
+    perWeekMinor: null,
+    weekAllowanceMinor: null,
+    aheadOfPace: null,
+    weekStartLeftMinor: null,
+    weekStartDaysLeft: null,
+    ...r,
+  };
+}
+
+/** November 2026 plan report: weekly line (Groceries), from-default (Transport), carry-over (Dining), uncapped (Clothing, Gifts). */
+export function budgetReportFixture(over: Partial<BudgetReport> = {}): BudgetReport {
+  return {
+    year: 2026,
+    month: 11,
+    canEdit: true,
+    rows: [
+      reportRow({
+        categoryId: 3,
+        categoryName: "Groceries",
+        colorHex: "#2a78d6",
+        spentMinor: 41200,
+        templateLimitMinor: 60000,
+        limitMinor: 60000,
+        showWeekly: true,
+        weekSpentMinor: 6000,
+        perWeekMinor: 13846,
+        weekAllowanceMinor: 15000,
+        weekStartLeftMinor: 21429,
+        weekStartDaysLeft: 10,
+        aheadOfPace: false,
+      }),
+      reportRow({
+        categoryId: 4,
+        categoryName: "Transport",
+        spentMinor: 9000,
+        templateLimitMinor: 10000,
+        limitMinor: 10000,
+        defaultBudgetMinor: 10000,
+        isFromDefault: true,
+      }),
+      reportRow({
+        categoryId: 5,
+        categoryName: "Dining",
+        colorHex: "#eb6834",
+        spentMinor: 30000,
+        templateLimitMinor: 25000,
+        limitMinor: 20000,
+        carryOverEnabled: true,
+        carryOverMinor: -5000,
+      }),
+      reportRow({ categoryId: 6, categoryName: "Clothing", spentMinor: 4500 }),
+      reportRow({ categoryId: 7, categoryName: "Gifts", spentMinor: 0 }),
+    ],
+    ...over,
+  };
+}
+
+export function lockFixture(over: Partial<NextMonthLock> = {}): NextMonthLock {
+  return { year: 2026, month: 12, monthLabel: "December 2026", locked: false, autoLockEnabled: false, ...over };
+}
+
+export function categoriesAllFixture(): CategoryAdmin[] {
+  const c = (
+    id: number,
+    name: string,
+    kind: CategoryAdmin["kind"],
+    group: CategoryAdmin["group"],
+    extra: Partial<CategoryAdmin> = {},
+  ): CategoryAdmin => ({
+    id,
+    name,
+    kind,
+    group,
+    colorHex: null,
+    icon: null,
+    isArchived: false,
+    showWeekly: false,
+    ...extra,
+  });
+  return [
+    c(3, "Groceries", "Expense", "Essentials", { colorHex: "#2a78d6", showWeekly: true }),
+    c(4, "Transport", "Expense", "Essentials"),
+    c(5, "Dining", "Expense", "Lifestyle", { colorHex: "#eb6834" }),
+    c(14, "Vacation", "Expense", "Goals", { colorHex: "#1baf7a" }),
+    c(10, "Salary", "Income", "Essentials"),
+    c(20, "Takeout", "Expense", "Lifestyle", { isArchived: true }),
   ];
 }
 
