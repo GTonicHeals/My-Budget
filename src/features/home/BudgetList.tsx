@@ -74,6 +74,7 @@ export function BudgetList({ month, ownerId, readOnly, onOpenCategory }: Props) 
         <input
           className={styles.input}
           type="number"
+          inputMode="decimal"
           min={0}
           step={1}
           autoFocus
@@ -93,7 +94,7 @@ export function BudgetList({ month, ownerId, readOnly, onOpenCategory }: Props) 
     }
     if (readOnly) return <span>{label}</span>;
     return (
-      <button type="button" className={styles.cap} onClick={() => startEdit(row)}>
+      <button type="button" className={`pm-tap ${styles.cap}`} onClick={() => startEdit(row)}>
         {label}
       </button>
     );
@@ -122,7 +123,7 @@ export function BudgetList({ month, ownerId, readOnly, onOpenCategory }: Props) 
                 <div key={row.categoryId} className={styles.row}>
                   <div className={styles.who}>
                     <span className={styles.dot} style={row.colorHex ? { background: row.colorHex } : undefined} />
-                    <button type="button" className={styles.name} onClick={() => onOpenCategory(row.categoryId)}>
+                    <button type="button" className={`pm-tap ${styles.name}`} onClick={() => onOpenCategory(row.categoryId)}>
                       {row.name}
                     </button>
                   </div>

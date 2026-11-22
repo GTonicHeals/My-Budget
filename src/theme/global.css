@@ -23,3 +23,17 @@ body {
     animation: none !important;
   }
 }
+
+/* Invisible 44x44 minimum tap area (Apple HIG) around small controls, without changing layout. */
+.pm-tap {
+  position: relative;
+}
+.pm-tap::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  transform: translate(-50%, -50%);
+}

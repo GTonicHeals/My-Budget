@@ -48,7 +48,7 @@ export function CategoryActivitySheet({ categoryId, categoryName, year, month, o
         </>
       )}
       {categoryId !== null && (
-        <Link className={styles.link} to={`/activity?categoryId=${categoryId}&m=${m}`} onClick={onClose}>
+        <Link className={`pm-tap ${styles.link}`} to={`/activity?categoryId=${categoryId}&m=${m}`} onClick={onClose}>
           Open in Activity
         </Link>
       )}

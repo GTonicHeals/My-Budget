@@ -35,6 +35,12 @@ describe("BudgetList", () => {
     expect(screen.getByText("no budget")).toBeInTheDocument();
   });
 
+  it("asks phones for the decimal keypad when editing a cap", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "$600.00" }));
+    expect(screen.getByRole("spinbutton")).toHaveAttribute("inputmode", "decimal");
+  });
+
   it("edits a cap with Enter and posts once", async () => {
     const posts = setup();
     await userEvent.click(screen.getByRole("button", { name: "$600.00" }));

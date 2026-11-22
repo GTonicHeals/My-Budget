@@ -25,7 +25,7 @@ export function TrendCard({ isSelf }: { isSelf: boolean }) {
             <button
               key={r.label}
               type="button"
-              className={`${styles.chip} ${r.months === months ? styles.active : ""}`}
+              className={`pm-tap ${styles.chip} ${r.months === months ? styles.active : ""}`}
               aria-pressed={r.months === months}
               onClick={() => setMonths(r.months)}
             >

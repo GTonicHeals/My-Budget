@@ -9,7 +9,7 @@
 .name { border: 0; padding: 0; background: none; color: var(--ink); font: 500 15px var(--font-ui); cursor: pointer; text-align: left; }
 .amounts { font: 400 14px var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 4px; }
 .cap { border: 0; padding: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; text-decoration: underline dotted; }
-.input { width: 90px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--fill); color: var(--ink); font: inherit; }
+.input { width: 96px; height: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--fill); color: var(--ink); font: inherit; font-size: 16px; }
 .bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
 .fill { height: 100%; background: var(--ink); }
 .warn { background: var(--warn); }

@@ -27,9 +27,9 @@ function MonthPicker({ short }: { short?: boolean }) {
     : label;
   return (
     <div className={s.month}>
-      <button className={s.iconBtn} onClick={prev} aria-label="Previous month"><ChevronLeft size={18} /></button>
+      <button className={`${s.iconBtn} pm-tap`} onClick={prev} aria-label="Previous month"><ChevronLeft size={18} /></button>
       <span aria-live="polite">{text}</span>
-      <button className={s.iconBtn} onClick={next} aria-label="Next month"><ChevronRight size={18} /></button>
+      <button className={`${s.iconBtn} pm-tap`} onClick={next} aria-label="Next month"><ChevronRight size={18} /></button>
     </div>
   );
 }
@@ -82,16 +82,18 @@ function PhoneShell({ children }: { children: ReactNode }) {
       </header>
       <main className={s.phoneMain}>{children}</main>
       <button className={s.fab} aria-label="Add transaction" onClick={() => navigate(href("/activity?add=1"))}><Plus size={22} /></button>
+      <Dialog.Root open={sheet} onOpenChange={setSheet}>
       <nav className={s.bottom} aria-label="Primary">
         {PHONE_NAV.map((n) =>
           n.key === "more" ? (
-            <button key={n.key} className={s.bTab} onClick={() => setSheet(true)}><n.icon size={20} />{n.label}</button>
+            <Dialog.Trigger key={n.key} asChild>
+              <button type="button" className={s.bTab}><n.icon size={20} />{n.label}</button>
+            </Dialog.Trigger>
           ) : (
             <NavLink key={n.key} to={href(n.path)} end={n.path === "/"} className={s.bTab}><n.icon size={20} />{n.label}</NavLink>
           ),
         )}
       </nav>
-      <Dialog.Root open={sheet} onOpenChange={setSheet}>
         <Dialog.Portal>
           <Dialog.Overlay className={s.overlay} />
           <Dialog.Content className={s.sheet} aria-describedby={undefined}>

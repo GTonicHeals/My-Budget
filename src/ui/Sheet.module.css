@@ -1,7 +1,7 @@
 .overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 50; }
 .content { position: fixed; z-index: 51; display: flex; flex-direction: column; background: var(--surface); color: var(--ink); box-shadow: 0 0 32px rgba(0, 0, 0, 0.2); }
 .side { top: 0; right: 0; bottom: 0; width: min(420px, 100vw); border-left: 1px solid var(--line); }
-.bottom { left: 0; right: 0; bottom: 0; max-height: 85vh; border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; }
+.bottom { left: 0; right: 0; bottom: 0; max-height: 85vh; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; }
 .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
 .title { margin: 0; font: 500 17px var(--font-ui); }
 .close { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%; background: transparent; color: var(--ink-2); cursor: pointer; }

@@ -54,6 +54,17 @@ describe("AppShell phone", () => {
     expect(labels).toEqual(["Home", "Activity", "Budgets", "Analyze", "More"]);
     expect(screen.getByRole("button", { name: "Add transaction" })).toBeInTheDocument();
   });
+
+  it("returns focus to More when the More sheet closes", async () => {
+    mockPhone(true);
+    renderWithProviders(<App />);
+    const more = screen.getByRole("button", { name: "More" });
+    await userEvent.click(more);
+    await screen.findByRole("dialog");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(more).toHaveFocus();
+  });
 });
 
 describe("AppShell month", () => {
