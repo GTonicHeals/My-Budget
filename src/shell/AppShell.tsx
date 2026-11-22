@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { Link, NavLink, useLocation, useNavigate, useSearchParams } from "react-router";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
@@ -19,6 +19,26 @@ import {
 } from "./nav";
 import s from "./AppShell.module.css";
 
+/** Opens the add sheet. On the Transactions tab it keeps the current owner, month and filters. */
+function useOpenAdd(): () => void {
+  const navigate = useNavigate();
+  const { href } = useMonth();
+  const { pathname } = useLocation();
+  const [, setParams] = useSearchParams();
+  return () => {
+    if (pathname === "/activity") {
+      setParams(
+        (p) => {
+          const next = new URLSearchParams(p);
+          next.set("add", "1");
+          return next;
+        },
+        { replace: true },
+      );
+    } else navigate(href("/activity?add=1"));
+  };
+}
+
 const extraItems = extensions.flatMap((e) => e.navItems ?? []);
 
 function MonthPicker({ short }: { short?: boolean }) {
@@ -36,7 +56,7 @@ function MonthPicker({ short }: { short?: boolean }) {
 }
 
 function DesktopShell({ children }: { children: ReactNode }) {
-  const navigate = useNavigate();
+  const openAdd = useOpenAdd();
   const { href } = useMonth();
   const showMonth = showsMonthPicker(useLocation().pathname);
   return (
@@ -64,7 +84,7 @@ function DesktopShell({ children }: { children: ReactNode }) {
           </DropdownMenu.Root>
         </nav>
         {showMonth && <MonthPicker />}
-        <button className={s.pill} onClick={() => navigate(href("/activity?add=1"))}>+ Add</button>
+        <button className={s.pill} onClick={openAdd}>+ Add</button>
       </header>
       <main className={s.main}>{children}</main>
     </>
@@ -72,7 +92,7 @@ function DesktopShell({ children }: { children: ReactNode }) {
 }
 
 function PhoneShell({ children }: { children: ReactNode }) {
-  const navigate = useNavigate();
+  const openAdd = useOpenAdd();
   const { href } = useMonth();
   const [sheet, setSheet] = useState(false);
   const sheetItems: NavItem[] = [...PHONE_MORE_NAV, ...MORE_UTILITY_NAV];
@@ -85,7 +105,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
         {showsMonthPicker(pathname) && <MonthPicker short />}
       </header>
       <main className={s.phoneMain}>{children}</main>
-      <button className={s.fab} aria-label="Add transaction" onClick={() => navigate(href("/activity?add=1"))}><Plus size={22} /></button>
+      <button className={s.fab} aria-label="Add transaction" onClick={openAdd}><Plus size={22} /></button>
       <Dialog.Root open={sheet} onOpenChange={setSheet}>
       <nav className={s.bottom} aria-label="Primary">
         {PHONE_NAV.map((n) =>

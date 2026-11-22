@@ -1,8 +1,12 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { http, HttpResponse } from "msw";
+import { useLocation } from "react-router";
 import App from "../App";
+import { categoriesFixture, JOINT_OWNER, SELF_OWNER, settingsFixture, txnPageFixture } from "../test/fixtures";
 import { renderWithProviders } from "../test/render";
+import { server } from "../test/server";
 
 function mockPhone(matches: boolean) {
   vi.spyOn(window, "matchMedia").mockImplementation(
@@ -107,5 +111,32 @@ describe("AppShell month", () => {
     await userEvent.click(screen.getByRole("button", { name: "Next month" }));
     await userEvent.click(screen.getByRole("button", { name: "Next month" }));
     expect(screen.getByText("April 2026")).toBeInTheDocument();
+  });
+
+  it("+ Add on the Transactions tab keeps the owner and filters and defaults the budget to the viewed joint ledger", async () => {
+    const owners = [SELF_OWNER, JOINT_OWNER];
+    server.use(
+      http.get("/api/settings", () => HttpResponse.json(settingsFixture({ owners, jointBudgets: [JOINT_OWNER] }))),
+      http.get("/api/categories", () => HttpResponse.json(categoriesFixture())),
+      http.get("/api/antiforgery/token", () => HttpResponse.json({ token: "t" })),
+      http.get("/api/transactions", () => HttpResponse.json(txnPageFixture())),
+    );
+    function Probe() {
+      return <output data-testid="loc">{useLocation().search}</output>;
+    }
+    renderWithProviders(
+      <>
+        <App />
+        <Probe />
+      </>,
+      { route: "/money/activity?owner=u3&m=2026-11&kind=Income" },
+    );
+    await screen.findByText("Weekly shop");
+    await userEvent.click(screen.getByRole("button", { name: "+ Add" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add transaction" });
+    expect(within(dialog).getByLabelText("Budget")).toHaveValue("u3");
+    const loc = screen.getByTestId("loc").textContent ?? "";
+    expect(loc).toContain("owner=u3");
+    expect(loc).toContain("kind=Income");
   });
 });
