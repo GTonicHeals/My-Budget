@@ -19,11 +19,22 @@ const byId = (id: number) => savingsFixture().accounts.find((a) => a.id === id)!
 describe("goalKpis", () => {
   test("goal KPIs", () => {
     expect(goalKpis(savingsFixture())).toEqual([
-      { label: "Total saved", value: "$6,020.00", meta: "5 goals", tone: null },
+      { label: "Total saved", value: "$6,020.00", meta: "3 goals", tone: null },
       { label: "Goal progress", value: "52%", meta: "of $11,500.00 target", tone: null },
       { label: "Still to go", value: "$5,800.00", meta: "to reach your goals", tone: null },
       { label: "Checking", value: "$2,450.00", meta: "available to allocate", tone: null },
     ]);
+  });
+
+  test("Checking tile uses a real minus sign when overdrawn", () => {
+    const s = savingsFixture();
+    s.checkingMinor = -12050;
+    expect(goalKpis(s)[3].value).toBe("−$120.50");
+  });
+
+  test("Total saved counts only owned goals", () => {
+    const s = savingsFixture();
+    expect(goalKpis(s)[0].meta).toBe(`${s.accounts.filter((a) => a.isOwned).length} goals`);
   });
 
   test("goal KPIs on an empty account", () => {

@@ -26,4 +26,8 @@ describe("MoneyField", () => {
     render(<Harness allowNegative />);
     expect(screen.getByLabelText(/Target/)).not.toHaveAttribute("min");
   });
+  it("allowNegative uses a text keyboard so a minus key exists", () => {
+    render(<Harness allowNegative />);
+    expect(screen.getByLabelText(/Target/)).toHaveAttribute("inputmode", "text");
+  });
 });

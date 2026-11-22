@@ -27,7 +27,7 @@ export function MoneyField({ id, label, value, onChange, optional, hint, allowNe
           id={id}
           className={`${field.control} ${styles.input}`}
           type="number"
-          inputMode="decimal"
+          inputMode={allowNegative ? "text" : "decimal"}
           step="0.01"
           min={allowNegative ? undefined : "0"}
           value={value}

@@ -208,6 +208,7 @@ describe("budget queries", () => {
       const spy = vi.spyOn(client, "invalidateQueries");
       await invalidateLedger(client);
       expect(keysOf(spy)).toContain("budgetReport");
+      expect(keysOf(spy)).toEqual(expect.arrayContaining(["accounts", "savings", "savingsHistory"]));
       spy.mockClear();
       await invalidateCategories(client);
       expect(keysOf(spy)).toContain("recurring");

@@ -73,6 +73,16 @@ describe("ReconcileSheet", () => {
     expect(onClosed).toHaveBeenCalled();
   });
 
+  test("a cleared date toasts and never posts", async () => {
+    const sent = setup();
+    const u = userEvent.setup();
+    renderWithProviders(<Harness target={checking} />);
+    await u.clear(screen.getByLabelText("Date"));
+    await u.click(screen.getByRole("button", { name: "Reconcile" }));
+    expect(await screen.findByText("Pick a date.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
   test("goal: rejects a negative balance without posting", async () => {
     const sent = setup();
     const u = userEvent.setup();

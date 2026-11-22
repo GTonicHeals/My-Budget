@@ -2,7 +2,7 @@
 .head { display: flex; flex-direction: column; gap: 4px; }
 .heading { margin: 0; font-family: var(--font-head); font-weight: 400; font-size: 32px; color: var(--ink); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; border-radius: var(--radius-pill, 999px); font: 500 14px var(--font-ui); cursor: pointer; border: 0; }
+.btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: var(--radius-pill, 999px); font: 500 14px var(--font-ui); cursor: pointer; border: 0; }
 .primary { background: var(--ink); color: var(--surface); }
 .btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .search { position: relative; margin-left: auto; width: 280px; max-width: 100%; }

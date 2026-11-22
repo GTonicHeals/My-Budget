@@ -36,6 +36,10 @@ export function GoalsPage() {
   const [transferOpen, setTransferOpen] = useState(false);
   const [reconcile, setReconcile] = useState<ReconcileTarget | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  // Keep the last confirm so the dialog copy doesn't flip while it closes.
+  const lastConfirm = useRef<Confirm | null>(null);
+  if (confirm) lastConfirm.current = confirm;
+  const shown = confirm ?? lastConfirm.current;
   const [busyId, setBusyId] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -201,10 +205,10 @@ export function GoalsPage() {
       <ReconcileSheet target={reconcile} onClose={() => setReconcile(null)} />
       <ConfirmDialog
         open={confirm !== null}
-        title={confirm?.kind === "delete" ? "Delete goal" : "Archive goal"}
-        message={confirm ? (confirm.kind === "archive" ? archiveGoalMessage(confirm.goal) : deleteGoalMessage(confirm.name)) : ""}
-        confirmLabel={confirm?.kind === "delete" ? "Delete" : "Archive"}
-        danger={confirm?.kind === "delete"}
+        title={shown?.kind === "delete" ? "Delete goal" : "Archive goal"}
+        message={shown ? (shown.kind === "archive" ? archiveGoalMessage(shown.goal) : deleteGoalMessage(shown.name)) : ""}
+        confirmLabel={shown?.kind === "delete" ? "Delete" : "Archive"}
+        danger={shown?.kind === "delete"}
         busy={confirming}
         onConfirm={() => void onConfirm()}
         onCancel={() => setConfirm(null)}

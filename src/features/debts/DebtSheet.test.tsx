@@ -114,6 +114,23 @@ describe("DebtSheet", () => {
     ]);
   });
 
+  test("a cleared date toasts and never posts", async () => {
+    const sent = setup();
+    const u = userEvent.setup();
+    renderWithProviders(<Harness mode={{ kind: "pay", debt }} />);
+    await u.type(screen.getByLabelText("Amount"), "5");
+    await u.clear(screen.getByLabelText("Date"));
+    await u.click(screen.getByRole("button", { name: "Record payment" }));
+    expect(await screen.findByText("Pick a date.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
+  test("add debt balance field is blank by default", () => {
+    setup();
+    renderWithProviders(<Harness mode={{ kind: "create" }} />);
+    expect(screen.getByLabelText(/Current balance/)).toHaveAttribute("placeholder", "");
+  });
+
   test("pay rejects bad amounts", async () => {
     const sent = setup();
     const u = userEvent.setup();

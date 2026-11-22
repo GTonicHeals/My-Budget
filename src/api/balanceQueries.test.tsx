@@ -152,6 +152,7 @@ describe("balance queries", () => {
       ["accounts"],
       ["transactions", "/transactions?x"],
       ["recurring"],
+      ["upcomingBills"],
       ["debts"],
     ];
     for (const k of keys) client.setQueryData(k, {});

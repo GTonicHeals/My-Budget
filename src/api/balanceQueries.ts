@@ -49,7 +49,8 @@ export function useAccounts() {
 
 export async function invalidateBalances(qc: QueryClient): Promise<void> {
   await Promise.all([
-    ...["savings", "savingsHistory", "debts", "debtHistory", "accounts", "recurring"].map((k) =>
+    // savings, savingsHistory and accounts are invalidated once, by invalidateLedger (avoids duplicate refetches).
+    ...["debts", "debtHistory", "recurring", "upcomingBills"].map((k) =>
       qc.invalidateQueries({ queryKey: [k] }),
     ),
     invalidateLedger(qc),

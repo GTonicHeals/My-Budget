@@ -16,7 +16,7 @@ export function goalKpis(s: SavingsState): Tile[] {
   const totBal = owned.reduce((n, a) => n + a.balanceMinor, 0);
   const targeted = owned.filter((a) => (a.targetMinor ?? 0) > 0);
   const totTarget = targeted.reduce((n, a) => n + (a.targetMinor ?? 0), 0);
-  const n = s.accounts.length;
+  const n = owned.length;
 
   const pct = totTarget > 0 ? Math.round(Math.min(totBal / totTarget, 1) * 100) : null;
   const remaining = targeted.reduce(
@@ -40,7 +40,7 @@ export function goalKpis(s: SavingsState): Tile[] {
       tone: pct !== null && pct >= 100 ? "up" : null,
     },
     togo,
-    { label: "Checking", value: formatMoney(s.checkingMinor), meta: "available to allocate", tone: null },
+    { label: "Checking", value: formatMoney(s.checkingMinor, { sign: s.checkingMinor < 0 }), meta: "available to allocate", tone: null },
   ];
 }
 

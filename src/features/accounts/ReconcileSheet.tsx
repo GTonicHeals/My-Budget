@@ -55,6 +55,10 @@ function ReconcileForm({ target, onClose }: { target: ReconcileTarget; onClose()
       toast.error("Enter the actual balance.");
       return;
     }
+    if (!date) {
+      toast.error("Pick a date.");
+      return;
+    }
     if (n < 0 && target.kind !== "checking") {
       toast.error("Balance can't be negative.");
       return;

@@ -119,6 +119,17 @@ describe("GoalSheet", () => {
     expect(sent[1].body).toEqual({ amount: 10, date: "2026-11-21", isWithdrawal: true, note: "Fees" });
   });
 
+  test("a cleared date toasts and never posts", async () => {
+    const sent = setup();
+    const u = userEvent.setup();
+    renderWithProviders(<Harness mode={{ kind: "deposit", goal }} />);
+    await u.type(screen.getByLabelText("Amount"), "5");
+    await u.clear(screen.getByLabelText("Date"));
+    await u.click(screen.getByRole("button", { name: "Deposit" }));
+    expect(await screen.findByText("Pick a date.")).toBeInTheDocument();
+    expect(sent).toEqual([]);
+  });
+
   test.each(["", "0", "-5", "abc"])("deposit rejects %j", async (raw) => {
     const sent = setup();
     const u = userEvent.setup();

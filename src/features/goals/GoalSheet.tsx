@@ -88,6 +88,10 @@ function GoalForm({ mode, onClose }: { mode: GoalSheetMode; onClose(): void }) {
         toast.error("Enter a positive amount.");
         return;
       }
+      if (!date) {
+        toast.error("Pick a date.");
+        return;
+      }
       money = {
         amount: n,
         date,

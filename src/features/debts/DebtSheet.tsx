@@ -98,6 +98,10 @@ function DebtForm({ mode, onClose }: { mode: DebtSheetMode; onClose(): void }) {
         toast.error("Enter a positive amount.");
         return;
       }
+      if (!date) {
+        toast.error("Pick a date.");
+        return;
+      }
       money = { amount: n, date, note: note.trim() || null };
     }
 
@@ -180,7 +184,7 @@ function DebtForm({ mode, onClose }: { mode: DebtSheetMode; onClose(): void }) {
             optional
             value={balance}
             onChange={setBalance}
-            placeholder="0"
+            placeholder=""
             hint={
               mode.kind === "create"
                 ? "Leave blank to start at the full original amount."

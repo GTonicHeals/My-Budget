@@ -300,6 +300,10 @@ export async function invalidateLedger(qc: QueryClient): Promise<void> {
     qc.invalidateQueries({ queryKey: ["budgetReport"] }),
     qc.invalidateQueries({ queryKey: ["reports"] }),
     qc.invalidateQueries({ queryKey: ["categoryActivity"] }),
+    // A transaction moves checking, which Goals and Accounts display.
+    qc.invalidateQueries({ queryKey: ["accounts"] }),
+    qc.invalidateQueries({ queryKey: ["savings"] }),
+    qc.invalidateQueries({ queryKey: ["savingsHistory"] }),
   ]);
 }
 

@@ -9,13 +9,13 @@
 .bar { height: 8px; border-radius: 999px; background: var(--fill); overflow: hidden; }
 .fill { height: 100%; border-radius: 999px; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.btn { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 8px; font: 500 14px var(--font-ui); cursor: pointer; border: 1px solid var(--line); }
+.btn { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 8px; font: 500 14px var(--font-ui); cursor: pointer; border: 1px solid var(--line); }
 .primary { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 .ghost { background: transparent; color: var(--ink); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .btn:focus-visible, .icon:focus-visible, .disclosure:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .icons { margin-left: auto; display: inline-flex; gap: 2px; }
-.icon { display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--ink-2); border-radius: 8px; cursor: pointer; }
+.icon { display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; background: transparent; color: var(--ink-2); border-radius: 8px; cursor: pointer; }
 .icon:hover { color: var(--ink); background: var(--fill); }
 .disclosure { align-self: flex-start; border: 0; background: transparent; color: var(--ink-2); font: 500 13px var(--font-ui); cursor: pointer; padding: 0 4px; }
 .panel { border-top: 1px solid var(--line); padding-top: 8px; }
