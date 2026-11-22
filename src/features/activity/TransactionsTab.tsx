@@ -8,7 +8,7 @@ import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { formatMediumDate } from "../../ui/dates";
 import { formatMoney } from "../../ui/format";
 import { useToast } from "../../ui/Toast";
-import { effectiveRange, nextSort, PAGE_SIZE, parseFilters, toTxnQuery, writeFilters, type TxnFilters } from "./filters";
+import { effectiveRange, followsMonth, nextSort, PAGE_SIZE, parseFilters, toTxnQuery, writeFilters, type TxnFilters } from "./filters";
 import { LedgerSwitcher } from "./LedgerSwitcher";
 import { resolveLedgerOwner } from "./ledger";
 import { ingestNotes } from "./notes";
@@ -79,6 +79,16 @@ function Ledger({ settings }: { settings: SettingsState }) {
   useEffect(() => {
     if (data && fresh) ingestNotes(data.items);
   }, [data, fresh]);
+
+  // Changing the month starts again from the first page (when the list follows the month).
+  const prevMonth = useRef(`${year}-${month}`);
+  useEffect(() => {
+    const key = `${year}-${month}`;
+    if (prevMonth.current === key) return;
+    prevMonth.current = key;
+    if (followsMonth(filters) && filters.page > 0) update({ page: 0 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year, month]);
 
   // The last row of the last page was removed: step back instead of showing an empty page with a pager.
   useEffect(() => {

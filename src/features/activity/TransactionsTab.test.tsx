@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useLocation } from "react-router";
+import { useMonth } from "../../shell/MonthContext";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { BudgetOwner } from "../../api/types";
 import {
@@ -217,6 +218,25 @@ describe("TransactionsTab", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: /^(Add|Save)/ }));
     await waitFor(() => expect(posts).toHaveLength(1));
     expect(posts[0]).toMatchObject({ ownerId: null });
+  });
+
+  test("changing the month resets the page to 0 while following the month", async () => {
+    function NextMonth() {
+      return <button onClick={useMonth().next}>next-month</button>;
+    }
+    renderWithProviders(
+      <>
+        <TransactionsTab />
+        <Probe />
+        <NextMonth />
+      </>,
+      { route: "/money/activity?page=2&m=2026-11" },
+    );
+    await screen.findByText("Weekly shop");
+    expect(loc()).toContain("page=2");
+    await userEvent.click(screen.getByRole("button", { name: "next-month" }));
+    await waitFor(() => expect(loc()).not.toContain("page="));
+    expect(loc()).toContain("m=2026-12");
   });
 
   test("500 shows Couldn't load transactions. and Retry refetches", async () => {
