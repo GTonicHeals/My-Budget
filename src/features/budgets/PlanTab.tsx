@@ -68,13 +68,19 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
   // Only rows the user has touched; reset whenever the shown budget changes.
   const scope = `${year}-${month}-${ownerId ?? "self"}`;
   const [drafts, setDrafts] = useState<Record<number, CapDraft>>({});
+  /** Rows edited while their save was in flight: saved again (in the scope shown then) once it finishes. */
+  const requeued = useRef(new Set<number>());
   // Mirrors `drafts` synchronously so a save finishing later sees the newest edits.
   const draftsRef = useRef(drafts);
+  // The scope shown now; async work started in another scope must not touch these drafts.
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
   const [draftScope, setDraftScope] = useState(scope);
   if (draftScope !== scope) {
     setDraftScope(scope);
     setDrafts({});
     draftsRef.current = {};
+    requeued.current.clear();
   }
   function updateDrafts(fn: (prev: Record<number, CapDraft>) => Record<number, CapDraft>) {
     draftsRef.current = fn(draftsRef.current);
@@ -86,8 +92,6 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
   useEffect(() => () => clearTimeout(savedTimer.current), []);
 
   const inFlight = useRef(new Set<number>());
-  /** Rows edited while their save was in flight: saved again once it finishes. */
-  const requeued = useRef(new Set<number>());
   const pinning = useRef(false);
   const copying = useRef(false);
   const locking = useRef(false);
@@ -106,8 +110,9 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
     qc.getQueryData<BudgetReport>(reportKey)?.rows.find((r) => r.categoryId === id);
   const draftFor = (r: BudgetReportRow) => draftsRef.current[r.categoryId] ?? draftOf(r);
 
-  /** Drop a row's draft, unless the user has typed something else since `sent`. */
-  function dropDraft(id: number, sent?: CapDraft) {
+  /** Drop a row's draft, unless the user has typed something else since `sent` or moved to another scope. */
+  function dropDraft(id: number, sent?: CapDraft, startedIn: string = scope) {
+    if (startedIn !== scopeRef.current) return;
     updateDrafts((prev) => {
       if (!(id in prev) || (sent && !sameDraft(prev[id], sent))) return prev;
       const next = { ...prev };
@@ -151,7 +156,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
           ),
         },
       );
-      dropDraft(id, d);
+      dropDraft(id, d, scope);
       setStatus("saved");
       savedTimer.current = setTimeout(() => setStatus((s) => (s === "saved" ? "idle" : s)), SAVED_MS);
     } catch (err) {
@@ -159,9 +164,13 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
       reportError(err, "save budget");
     } finally {
       inFlight.current.delete(id);
-      if (requeued.current.delete(id)) void commit(id);
+      // Re-save through the latest render's commit so it uses the month and owner shown now.
+      if (requeued.current.delete(id)) void commitRef.current(id);
     }
   }
+
+  const commitRef = useRef(commit);
+  commitRef.current = commit;
 
   function onCarry(id: number, carry: boolean) {
     const r = rowById(id);
@@ -186,7 +195,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
         ownerId,
       });
       toast.success(clearing ? "Cleared the default" : `Pinned ${formatMoney(amountMinor)} as the default`);
-      dropDraft(id, d);
+      dropDraft(id, d, scope);
     } catch (err) {
       reportError(err, "set default budget");
     } finally {

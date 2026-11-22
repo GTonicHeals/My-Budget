@@ -6,6 +6,7 @@ import type { BudgetOwner, BudgetReport } from "../../api/types";
 import { budgetReportFixture, JOINT_OWNER, lockFixture, OTHER_OWNER } from "../../test/fixtures";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
+import { useMonth } from "../../shell/MonthContext";
 import { PlanTab } from "./PlanTab";
 
 type Body = Record<string, unknown>;
@@ -18,13 +19,28 @@ let copies: Body[];
 let locks: Body[];
 let report: () => BudgetReport;
 
+function NextMonth() {
+  const { next } = useMonth();
+  return (
+    <button type="button" onClick={next}>
+      test-next-month
+    </button>
+  );
+}
+
 function setup({
   owner,
   search = "",
   route = "/money/budgets?m=2026-11",
 }: { owner?: BudgetOwner; search?: string; route?: string } = {}) {
   const onNewCategory = vi.fn();
-  const utils = renderWithProviders(<PlanTab owner={owner} search={search} onNewCategory={onNewCategory} />, { route });
+  const utils = renderWithProviders(
+    <>
+      <PlanTab owner={owner} search={search} onNewCategory={onNewCategory} />
+      <NextMonth />
+    </>,
+    { route },
+  );
   return { ...utils, onNewCategory };
 }
 
@@ -213,6 +229,46 @@ describe("PlanTab", () => {
       expect(caps[1]).toEqual({ categoryId: 3, year: 2026, month: 11, limit: 700, enableCarryOver: true, ownerId: null });
       await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
       expect(rowOf(3).getByRole("switch")).toHaveAttribute("aria-checked", "true");
+    });
+
+    test("switching month mid-save, then editing the same row, posts the new month", async () => {
+      const release = holdFirstCap();
+      setup();
+      await screen.findByRole("table");
+      await userEvent.clear(input("Groceries"));
+      await userEvent.type(input("Groceries"), "700");
+      await userEvent.tab();
+      await waitFor(() => expect(caps).toHaveLength(1));
+      await userEvent.click(screen.getByRole("button", { name: "test-next-month" }));
+      await waitFor(() => expect(reportRequests.some((q) => q.get("month") === "12")).toBe(true));
+      await waitFor(() => expect(input("Groceries").value).toBe("600"));
+      await userEvent.clear(input("Groceries"));
+      await userEvent.type(input("Groceries"), "900");
+      await userEvent.tab();
+      release();
+      await waitFor(() => expect(caps).toHaveLength(2));
+      expect(caps[1]).toEqual({ categoryId: 3, year: 2026, month: 12, limit: 900, enableCarryOver: false, ownerId: null });
+      await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
+      expect(input("Groceries").value).toBe("900");
+    });
+
+    test("an edit requeued in November is not posted after switching to December", async () => {
+      const release = holdFirstCap();
+      setup();
+      await screen.findByRole("table");
+      await userEvent.clear(input("Groceries"));
+      await userEvent.type(input("Groceries"), "700");
+      await userEvent.tab();
+      await waitFor(() => expect(caps).toHaveLength(1));
+      await userEvent.clear(input("Groceries"));
+      await userEvent.type(input("Groceries"), "800");
+      await userEvent.tab(); // requeued in November
+      await userEvent.click(screen.getByRole("button", { name: "test-next-month" }));
+      await waitFor(() => expect(reportRequests.some((q) => q.get("month") === "12")).toBe(true));
+      release();
+      await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(caps).toHaveLength(1);
     });
 
     test("re-typed back to the value being saved posts once", async () => {
