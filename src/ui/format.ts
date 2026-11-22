@@ -37,6 +37,14 @@ export function formatMoneyShort(minor: number): string {
   return formatMoney(minor, { cents: false });
 }
 
+/** Compact whole-dollar label for axes and bars, e.g. 740000 -> "$7.4k", -30000 -> "−$300". */
+export function formatMoneyCompact(minor: number): string {
+  const v = Math.round(Math.abs(minor) / 100);
+  const body =
+    v >= 1000 ? "$" + (v / 1000).toFixed(v >= 10000 ? 0 : 1).replace(/\.0$/, "") + "k" : "$" + v;
+  return minor < 0 && v !== 0 ? MINUS + body : body;
+}
+
 /** Returns the singular word only when n is exactly 1; the caller prints the number. */
 export function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : many;

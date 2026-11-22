@@ -64,6 +64,7 @@ export function useReports(months: 3 | 6 | 12) {
   return useQuery({
     queryKey: ["reports", months],
     queryFn: () => api<SpendingAnalysis>(`/reports?months=${months}`),
+    placeholderData: keepPreviousData,
   });
 }
 

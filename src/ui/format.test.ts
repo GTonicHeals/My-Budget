@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, formatMoneyShort, plural } from "./format";
+import { formatMoney, formatMoneyCompact, formatMoneyShort, plural } from "./format";
 
 describe("formatMoney", () => {
   it("formats cents as en-CA dollars with grouping", () => {
@@ -45,5 +45,16 @@ describe("plural", () => {
     expect(plural(1, "day", "days")).toBe("day");
     expect(plural(0, "day", "days")).toBe("days");
     expect(plural(10, "day", "days")).toBe("days");
+  });
+});
+
+describe("formatMoneyCompact", () => {
+  it("abbreviates thousands and keeps small values whole", () => {
+    expect(formatMoneyCompact(740000)).toBe("$7.4k");
+    expect(formatMoneyCompact(1230000)).toBe("$12k");
+    expect(formatMoneyCompact(100000)).toBe("$1k");
+    expect(formatMoneyCompact(7400)).toBe("$74");
+    expect(formatMoneyCompact(0)).toBe("$0");
+    expect(formatMoneyCompact(-30000)).toBe("−$300");
   });
 });

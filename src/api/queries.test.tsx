@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { http, HttpResponse } from "msw";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, test } from "vitest";
 import { server } from "../test/server";
 import { monthFixture, reportsFixture } from "../test/fixtures";
+import { useState } from "react";
 import { useBudgetMonth, useReports, useSetCap } from "./queries";
 
 function wrapper() {
@@ -54,6 +55,43 @@ describe("home queries", () => {
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(search).toBe("?months=3");
     expect(result.current.data?.categories[0].monthlyMinor).toHaveLength(3);
+  });
+
+  test("useReports keeps the previous range's data while the next range loads", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    server.use(
+      http.get("/api/reports", async ({ request }) => {
+        const m = Number(new URL(request.url).searchParams.get("months"));
+        if (m === 12) await gate;
+        return HttpResponse.json(reportsFixture(m));
+      }),
+    );
+    const { result } = renderHook(
+      () => {
+        const [months, setMonths] = useState<3 | 6 | 12>(6);
+        return { setMonths, q: useReports(months) };
+      },
+      { wrapper: wrapper() },
+    );
+    await waitFor(() => expect(result.current.q.data?.months).toBe(6));
+    act(() => result.current.setMonths(12));
+    await waitFor(() => expect(result.current.q.isFetching).toBe(true));
+    expect(result.current.q.data?.months).toBe(6);
+    expect(result.current.q.isPlaceholderData).toBe(true);
+    release();
+    await waitFor(() => expect(result.current.q.data?.months).toBe(12));
+  });
+
+  test("reportsFixture(6) summary matches the window", () => {
+    expect(reportsFixture(6).summary).toEqual({
+      incomeMinor: 2520000,
+      spentMinor: 824300,
+      netMinor: 1695700,
+      savingsRatePct: 67,
+      avgMonthlySpendMinor: 137180,
+      avgMonths: 5,
+    });
   });
 
   test("useSetCap posts limit in dollars then refetches the month", async () => {

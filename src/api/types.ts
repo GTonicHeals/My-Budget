@@ -124,13 +124,84 @@ export interface ReportTrendPoint {
   expenseMinor: number;
 }
 
+export interface SpendSummary {
+  incomeMinor: number;
+  spentMinor: number;
+  netMinor: number;
+  savingsRatePct: number;
+  avgMonthlySpendMinor: number | null;
+  avgMonths: number;
+}
+
+export type PaceStatus = "Over" | "AtLimit" | "AtRisk" | "OnTrack";
+
+export interface CategoryPace {
+  categoryId: number;
+  name: string;
+  colorHex: string | null;
+  spentMinor: number;
+  budgetMinor: number;
+  projectedMinor: number;
+  status: PaceStatus;
+}
+
+export interface MonthPace {
+  dayOfMonth: number;
+  daysInMonth: number;
+  spentMinor: number;
+  projectedMinor: number;
+  budgetedMinor: number;
+  usualMinor: number | null;
+  categories: CategoryPace[];
+}
+
+export interface MerchantSpend {
+  name: string;
+  totalMinor: number;
+  count: number;
+  avgMinor: number;
+  topCategory: string;
+}
+
+export type InsightSeverity = "Alert" | "Warning" | "Info" | "Good";
+
+export interface SpendingInsight {
+  kind: string;
+  severity: InsightSeverity;
+  title: string;
+  detail: string;
+  amountMinor: number;
+  categoryId: number | null;
+}
+
+export interface ReportSubscription {
+  name: string;
+  monthlyCostMinor: number;
+  frequencyLabel: string;
+}
+
+export interface ReportHabit {
+  description: string;
+  occurrences: number;
+  monthlyCostMinor: number;
+  annualCostMinor: number;
+}
+
 export interface SpendingAnalysis {
   months: number;
   asOf: string;
+  summary: SpendSummary;
   trend: ReportTrendPoint[];
+  pace: MonthPace;
   categories: CategorySpend[];
-  // Other server fields (summary, pace, merchants, insights, ...) are typed when the Analyze plan uses them.
-  [other: string]: unknown;
+  merchants: MerchantSpend[];
+  weekdayAvgMinor: number[];
+  insights: SpendingInsight[];
+  subscriptions: ReportSubscription[];
+  monthlyDripMinor: number;
+  habits: ReportHabit[];
+  monthlyHabitsMinor: number;
+  baselineReady: boolean;
 }
 
 export type CategoryKind = "Expense" | "Income";

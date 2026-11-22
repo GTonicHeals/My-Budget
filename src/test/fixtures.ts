@@ -148,6 +148,12 @@ function windowMonths(months: number) {
   });
 }
 
+const CHANGE: Record<number, { baselineMinor: number; changePct: number }> = {
+  3: { baselineMinor: 40000, changePct: 9 },
+  5: { baselineMinor: 22000, changePct: 20 },
+  4: { baselineMinor: 23875, changePct: -20 },
+};
+
 export function reportsFixture(months: number): SpendingAnalysis {
   const win = windowMonths(months);
   const categories: CategorySpend[] = NOV.map((c) => {
@@ -164,28 +170,116 @@ export function reportsFixture(months: number): SpendingAnalysis {
       sharePct: 0,
       monthlyMinor,
       lastMonthMinor: monthlyMinor[monthlyMinor.length - 2] ?? 0,
-      baselineMinor: 0,
-      changePct: null,
+      baselineMinor: CHANGE[c.id]?.baselineMinor ?? 0,
+      changePct: CHANGE[c.id]?.changePct ?? null,
     };
   });
   const grand = categories.reduce((s, c) => s + c.totalMinor, 0);
   for (const c of categories) c.sharePct = Math.round((c.totalMinor / grand) * 100);
+  const trend = win.map((m, i) => ({
+    year: m.year,
+    month: m.month,
+    label: m.label,
+    incomeMinor: 420000,
+    expenseMinor: categories.reduce((s, c) => s + c.monthlyMinor[i], 0),
+  }));
+  const incomeMinor = 420000 * months;
+  const spentMinor = trend.reduce((s, t) => s + t.expenseMinor, 0);
+  const netMinor = incomeMinor - spentMinor;
+  const prior = trend.slice(0, -1);
   return {
     months,
     asOf: "2026-11-21",
-    trend: win.map((m, i) => ({
-      year: m.year,
-      month: m.month,
-      label: m.label,
-      incomeMinor: 420000,
-      expenseMinor: categories.reduce((s, c) => s + c.monthlyMinor[i], 0),
-    })),
+    summary: {
+      incomeMinor,
+      spentMinor,
+      netMinor,
+      savingsRatePct: Math.round((netMinor / incomeMinor) * 100),
+      avgMonthlySpendMinor: prior.length
+        ? Math.round(prior.reduce((s, t) => s + t.expenseMinor, 0) / prior.length)
+        : null,
+      avgMonths: months - 1,
+    },
+    trend,
+    pace: {
+      dayOfMonth: 21,
+      daysInMonth: 30,
+      spentMinor: 138400,
+      projectedMinor: 171000,
+      budgetedMinor: 160000,
+      usualMinor: 137500,
+      categories: [
+        { categoryId: 3, name: "Groceries", colorHex: "#2a78d6", spentMinor: 41200, budgetMinor: 60000, projectedMinor: 58000, status: "OnTrack" },
+        { categoryId: 5, name: "Dining", colorHex: "#eb6834", spentMinor: 29000, budgetMinor: 25000, projectedMinor: 39000, status: "Over" },
+        { categoryId: 4, name: "Transport", colorHex: null, spentMinor: 17500, budgetMinor: 20000, projectedMinor: 24000, status: "AtRisk" },
+        { categoryId: 7, name: "Clothing", colorHex: null, spentMinor: 15200, budgetMinor: 15200, projectedMinor: 18000, status: "AtLimit" },
+      ],
+    },
     categories,
+    merchants: [
+      { name: "Fresh Market", totalMinor: 98000, count: 14, avgMinor: 7000, topCategory: "Groceries" },
+      { name: "Metro Transit", totalMinor: 42000, count: 12, avgMinor: 3500, topCategory: "Transport" },
+      { name: "Corner Bistro", totalMinor: 36500, count: 5, avgMinor: 7300, topCategory: "Dining" },
+    ],
+    weekdayAvgMinor: [3200, 2800, 3000, 3500, 5200, 7400, 4100],
+    insights: [
+      {
+        kind: "CategorySpike",
+        severity: "Alert",
+        title: "Dining is running hot",
+        detail: "You've spent $290.00 on Dining, 20% above your usual.",
+        amountMinor: 29000,
+        categoryId: 5,
+      },
+      {
+        kind: "SavingsRate",
+        severity: "Good",
+        title: "Strong savings rate",
+        detail: "You kept 67% of your income over the last 6 months.",
+        amountMinor: 0,
+        categoryId: null,
+      },
+    ],
+    subscriptions: [
+      { name: "Streaming", monthlyCostMinor: 1699, frequencyLabel: "Monthly" },
+      { name: "Phone plan", monthlyCostMinor: 5500, frequencyLabel: "Monthly" },
+      { name: "Car insurance", monthlyCostMinor: 12000, frequencyLabel: "Yearly" },
+    ],
+    monthlyDripMinor: 19199,
+    habits: [{ description: "Coffee", occurrences: 18, monthlyCostMinor: 3600, annualCostMinor: 43200 }],
+    monthlyHabitsMinor: 3600,
+    baselineReady: true,
   };
 }
 
 export function emptyReportsFixture(): SpendingAnalysis {
-  return { months: 6, asOf: "2026-11-21", trend: [], categories: [] };
+  return {
+    months: 6,
+    asOf: "2026-11-21",
+    summary: { incomeMinor: 0, spentMinor: 0, netMinor: 0, savingsRatePct: 0, avgMonthlySpendMinor: null, avgMonths: 0 },
+    trend: [],
+    pace: { dayOfMonth: 21, daysInMonth: 30, spentMinor: 0, projectedMinor: 0, budgetedMinor: 0, usualMinor: null, categories: [] },
+    categories: [],
+    merchants: [],
+    weekdayAvgMinor: [0, 0, 0, 0, 0, 0, 0],
+    insights: [],
+    subscriptions: [],
+    monthlyDripMinor: 0,
+    habits: [],
+    monthlyHabitsMinor: 0,
+    baselineReady: false,
+  };
+}
+
+export function youngReportsFixture(): SpendingAnalysis {
+  const r = reportsFixture(3);
+  return {
+    ...r,
+    summary: { ...r.summary, avgMonthlySpendMinor: null, avgMonths: 2 },
+    pace: { ...r.pace, usualMinor: null },
+    baselineReady: false,
+    categories: r.categories.map((c) => ({ ...c, baselineMinor: 0, changePct: null })),
+  };
 }
 
 export function billsFixture(): UpcomingBill[] {
