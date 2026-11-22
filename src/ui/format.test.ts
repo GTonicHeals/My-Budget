@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoney, formatMoneyCompact, formatMoneyShort, plural } from "./format";
+import { formatMoney, formatMoneyCompact, formatMoneyShort, parseDollars, parsePositiveDollars, plural } from "./format";
 
 describe("formatMoney", () => {
   it("formats cents as en-CA dollars with grouping", () => {
@@ -56,5 +56,19 @@ describe("formatMoneyCompact", () => {
     expect(formatMoneyCompact(7400)).toBe("$74");
     expect(formatMoneyCompact(0)).toBe("$0");
     expect(formatMoneyCompact(-30000)).toBe("−$300");
+  });
+});
+
+describe("parseDollars", () => {
+  it("parses trimmed decimals and rejects blank or non-numeric", () => {
+    expect(parseDollars(" 12.5 ")).toBe(12.5);
+    expect(parseDollars("")).toBeNull();
+    expect(parseDollars("abc")).toBeNull();
+    expect(parseDollars("-120.50")).toBe(-120.5);
+  });
+  it("parsePositiveDollars needs a value above zero", () => {
+    expect(parsePositiveDollars("0")).toBeNull();
+    expect(parsePositiveDollars("-5")).toBeNull();
+    expect(parsePositiveDollars("0.01")).toBe(0.01);
   });
 });

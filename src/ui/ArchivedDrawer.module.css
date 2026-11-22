@@ -1,0 +1,12 @@
+.drawer { display: flex; flex-direction: column; gap: 4px; }
+.toggle { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; padding: 0 8px; border: 0; background: transparent; color: var(--ink-2); font: 500 14px var(--font-ui); cursor: pointer; }
+.chev { transition: transform 0.15s; }
+.chevOpen { transform: rotate(90deg); transition: transform 0.15s; }
+.badge { padding: 1px 8px; border-radius: 999px; background: var(--fill); color: var(--ink-2); font: 500 12px var(--font-ui); }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.item { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 6px 8px; border-top: 1px solid var(--line); font: 400 14px var(--font-ui); color: var(--ink); }
+.name { min-width: 0; font-variant-numeric: tabular-nums; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: 500 13px var(--font-ui); cursor: pointer; }
+.btn:disabled { opacity: 0.5; cursor: default; }
+.danger { color: var(--over); }

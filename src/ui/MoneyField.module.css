@@ -1,0 +1,4 @@
+.wrap { position: relative; }
+.prefix { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--ink-2); font: 400 16px var(--font-ui); pointer-events: none; }
+.input { padding-left: 26px; font-variant-numeric: tabular-nums; }
+.optional { color: var(--ink-2); font-weight: 400; }

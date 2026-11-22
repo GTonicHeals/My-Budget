@@ -1,0 +1,10 @@
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.tile { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-card, 12px); background: var(--surface); min-width: 0; }
+.tileLabel { font: 400 12px var(--font-ui); color: var(--ink-2); }
+.tileValue { font: 500 26px var(--font-head); color: var(--ink); font-variant-numeric: tabular-nums; }
+.tileMeta { font: 400 12px var(--font-ui); color: var(--ink-2); }
+.tileMeta.up { color: var(--pos); }
+.tileMeta.down { color: var(--over); }
+@media (max-width: 639px) {
+  .kpis { grid-template-columns: repeat(2, 1fr); }
+}

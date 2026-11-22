@@ -45,6 +45,20 @@ export function formatMoneyCompact(minor: number): string {
   return minor < 0 && v !== 0 ? MINUS + body : body;
 }
 
+/** Parses a decimal-dollar form value. Trimmed; blank or non-finite gives null. */
+export function parseDollars(raw: string): number | null {
+  const t = raw.trim();
+  if (t === "") return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** parseDollars, but only values above zero. */
+export function parsePositiveDollars(raw: string): number | null {
+  const n = parseDollars(raw);
+  return n !== null && n > 0 ? n : null;
+}
+
 /** Returns the singular word only when n is exactly 1; the caller prints the number. */
 export function plural(n: number, one: string, many: string): string {
   return n === 1 ? one : many;
