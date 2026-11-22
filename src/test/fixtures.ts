@@ -1,4 +1,5 @@
 import type {
+  AccountsState,
   BudgetMonth,
   BudgetMonthGroup,
   BudgetMonthRow,
@@ -8,8 +9,14 @@ import type {
   Category,
   CategoryAdmin,
   CategorySpend,
+  Debt,
+  DebtPayment,
+  DebtState,
   NextMonthLock,
   RecurringState,
+  SavingsAccount,
+  SavingsContribution,
+  SavingsState,
   SettingsState,
   SpendingAnalysis,
   TransactionPage,
@@ -556,5 +563,132 @@ export function recurringFixture(): RecurringState {
     ],
     savingsOptions: [{ id: 7, name: "Rainy day" }],
     debtOptions: [{ id: 9, name: "Car loan", balanceMinor: 820000 }],
+  };
+}
+
+type GoalSeed = Pick<SavingsAccount, "id" | "name" | "balanceMinor"> & Partial<SavingsAccount>;
+
+function goal(g: GoalSeed): SavingsAccount {
+  return {
+    targetMinor: null,
+    progress: null,
+    remainingMinor: null,
+    isOwned: true,
+    isArchived: false,
+    currency: "CAD",
+    ...g,
+  };
+}
+
+function goals(): SavingsAccount[] {
+  return [
+    goal({ id: 1, name: "Emergency fund", balanceMinor: 420000, targetMinor: 1000000, progress: 0.42, remainingMinor: 580000 }),
+    goal({ id: 2, name: "Holiday", balanceMinor: 150000, targetMinor: 150000, progress: 1, remainingMinor: 0 }),
+    goal({ id: 3, name: "Rainy day", balanceMinor: 32000 }),
+    goal({ id: 4, name: "House deposit", balanceMinor: 900000, targetMinor: 5000000, progress: 0.18, remainingMinor: 4100000, isOwned: false }),
+    goal({ id: 5, name: "Sam's car", balanceMinor: 60000, isOwned: false }),
+  ];
+}
+
+export function savingsFixture(): SavingsState {
+  return {
+    accounts: goals(),
+    archived: [
+      goal({ id: 9, name: "Old laptop", balanceMinor: 0, isArchived: true }),
+      goal({ id: 10, name: "Concert", balanceMinor: 2500, isArchived: true }),
+    ],
+    checkingMinor: 245000,
+    destinations: [
+      { id: 1, name: "Emergency fund", isOwned: true, ownerDisplayName: null },
+      { id: 2, name: "Holiday", isOwned: true, ownerDisplayName: null },
+      { id: 3, name: "Rainy day", isOwned: true, ownerDisplayName: null },
+      { id: 4, name: "House deposit", isOwned: false, ownerDisplayName: "Sam" },
+    ],
+  };
+}
+
+export function emptySavingsFixture(): SavingsState {
+  return { accounts: [], archived: [], checkingMinor: 0, destinations: [] };
+}
+
+export function contributionsFixture(): SavingsContribution[] {
+  return [
+    { id: 101, amountMinor: 50000, date: "2026-11-03", source: "Manual", note: "Bonus" },
+    { id: 102, amountMinor: 20000, date: "2026-10-15", source: "Transfer", note: null },
+    { id: 103, amountMinor: -5000, date: "2026-10-01", source: "Reconciliation", note: null },
+    { id: 104, amountMinor: -10000, date: "2026-09-20", source: "Manual", note: null },
+  ];
+}
+
+type DebtSeed = Pick<Debt, "id" | "name" | "balanceMinor" | "originalMinor" | "paidOffMinor" | "progress" | "milestone"> &
+  Partial<Debt>;
+
+function debt(d: DebtSeed): Debt {
+  return {
+    isPaidOff: false,
+    estimatedPayoffDate: null,
+    isOwned: true,
+    isArchived: false,
+    currency: "CAD",
+    ...d,
+  };
+}
+
+export function debtsFixture(): DebtState {
+  return {
+    owned: [
+      debt({ id: 1, name: "Car loan", balanceMinor: 840000, originalMinor: 1200000, paidOffMinor: 360000, progress: 0.3, milestone: "Quarter", estimatedPayoffDate: "2028-03-01" }),
+      debt({ id: 2, name: "Credit card", balanceMinor: 0, originalMinor: 250000, paidOffMinor: 250000, progress: 1, milestone: "Complete", isPaidOff: true }),
+      debt({ id: 3, name: "Student loan", balanceMinor: 1800000, originalMinor: 1800000, paidOffMinor: 0, progress: 0, milestone: "None" }),
+    ],
+    shared: [
+      debt({ id: 4, name: "Family loan", balanceMinor: 300000, originalMinor: 600000, paidOffMinor: 300000, progress: 0.5, milestone: "Half", estimatedPayoffDate: "2027-06-01", isOwned: false }),
+    ],
+    archived: [
+      debt({ id: 8, name: "Old phone plan", balanceMinor: 0, originalMinor: 40000, paidOffMinor: 40000, progress: 1, milestone: "Complete", isPaidOff: true, isArchived: true }),
+    ],
+  };
+}
+
+export function emptyDebtsFixture(): DebtState {
+  return { owned: [], shared: [], archived: [] };
+}
+
+export function paymentsFixture(): DebtPayment[] {
+  return [
+    { id: 201, amountMinor: 30000, date: "2026-11-01", source: "Manual", note: "November" },
+    { id: 202, amountMinor: 30000, date: "2026-10-01", source: "Paycheck", note: null },
+    { id: 203, amountMinor: -12000, date: "2026-09-15", source: "Reconciliation", note: "Interest" },
+  ];
+}
+
+export function accountsFixture(): AccountsState {
+  const all = goals();
+  return {
+    checkingMinor: 245000,
+    lifetimeIncomeMinor: 1260000,
+    lifetimeExpenseMinor: 940000,
+    netToSavingsMinor: 75000,
+    savingsTotalMinor: 602000,
+    totalAssetsMinor: 847000,
+    debtTotalMinor: 2640000,
+    netWorthMinor: -1793000,
+    owned: all.slice(0, 3),
+    shared: all.slice(3),
+  };
+}
+
+export function emptyAccountsFixture(): AccountsState {
+  return {
+    checkingMinor: 0,
+    lifetimeIncomeMinor: 0,
+    lifetimeExpenseMinor: 0,
+    netToSavingsMinor: 0,
+    savingsTotalMinor: 0,
+    totalAssetsMinor: 0,
+    debtTotalMinor: 0,
+    netWorthMinor: 0,
+    owned: [],
+    shared: [],
   };
 }

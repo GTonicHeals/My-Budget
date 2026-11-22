@@ -321,3 +321,137 @@ export interface SaveRecurringInput {
   debtId: number | null;
   debtAllocationAmount: number | null;
 }
+
+// ---- Goals (savings), debts and accounts ----
+
+export interface SavingsAccount {
+  id: number;
+  name: string;
+  balanceMinor: number;
+  targetMinor: number | null;
+  progress: number | null;
+  remainingMinor: number | null;
+  isOwned: boolean;
+  isArchived: boolean;
+  currency: string;
+}
+
+export interface TransferDestination {
+  id: number;
+  name: string;
+  isOwned: boolean;
+  ownerDisplayName: string | null;
+}
+
+export type ContributionSource =
+  | "Manual"
+  | "Paycheck"
+  | "Transfer"
+  | "IncomeAllocation"
+  | "Spend"
+  | "Reconciliation";
+
+export interface SavingsContribution {
+  id: number;
+  amountMinor: number;
+  date: string;
+  source: ContributionSource;
+  note: string | null;
+}
+
+export interface SavingsState {
+  accounts: SavingsAccount[];
+  archived: SavingsAccount[];
+  checkingMinor: number;
+  destinations: TransferDestination[];
+}
+
+export interface GoalInput {
+  name: string;
+  /** Dollars. */
+  target: number | null;
+}
+
+export interface AdjustGoalInput {
+  /** Dollars. */
+  amount: number;
+  date: string;
+  isWithdrawal: boolean;
+  note: string | null;
+}
+
+export interface TransferInput {
+  sourceKind: "Checking" | "Savings";
+  fromAccountId: number;
+  toAccountId: number;
+  /** Dollars. */
+  amount: number;
+  memo: string | null;
+}
+
+export type DebtMilestone = "None" | "Quarter" | "Half" | "ThreeQuarter" | "Complete";
+
+export interface Debt {
+  id: number;
+  name: string;
+  balanceMinor: number;
+  originalMinor: number;
+  paidOffMinor: number;
+  progress: number | null;
+  isPaidOff: boolean;
+  milestone: DebtMilestone;
+  estimatedPayoffDate: string | null;
+  isOwned: boolean;
+  isArchived: boolean;
+  currency: string;
+}
+
+export type PaymentSource = "Manual" | "Paycheck" | "Reconciliation";
+
+export interface DebtPayment {
+  id: number;
+  amountMinor: number;
+  date: string;
+  source: PaymentSource;
+  note: string | null;
+}
+
+export interface DebtState {
+  owned: Debt[];
+  shared: Debt[];
+  archived: Debt[];
+}
+
+export interface DebtInput {
+  name: string;
+  /** Dollars. */
+  originalPrincipal: number;
+  /** Dollars; null keeps the default. */
+  currentBalance: number | null;
+}
+
+export interface PaymentInput {
+  /** Dollars. */
+  amount: number;
+  date: string;
+  note: string | null;
+}
+
+export interface AccountsState {
+  checkingMinor: number;
+  lifetimeIncomeMinor: number;
+  lifetimeExpenseMinor: number;
+  netToSavingsMinor: number;
+  savingsTotalMinor: number;
+  totalAssetsMinor: number;
+  debtTotalMinor: number;
+  netWorthMinor: number;
+  owned: SavingsAccount[];
+  shared: SavingsAccount[];
+}
+
+export interface ReconcileInput {
+  /** Dollars; checking may be negative. */
+  actualBalance: number;
+  date: string;
+}
