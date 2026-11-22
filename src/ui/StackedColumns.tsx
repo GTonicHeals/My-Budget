@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { StackSeries } from "../features/home/stack";
 import { formatMoney, formatMoneyShort } from "./format";
+import { seriesColor } from "./series";
 import styles from "./StackedColumns.module.css";
 
 interface StackedColumnsProps {
@@ -14,12 +15,9 @@ const H = 260;
 const M = { left: 52, right: 8, top: 22, bottom: 26 };
 const RADIUS = 4;
 
-function colorVar(index: number, key: string) {
-  return key === "other" ? "var(--series-other)" : `var(--series-${(index % 5) + 1})`;
-}
 
 /** Rounds the axis maximum up so 4 gridlines land on tidy whole-dollar values. */
-function niceMax(maxMinor: number) {
+export function niceMax(maxMinor: number) {
   const dollars = Math.max(maxMinor / 100, 4);
   const raw = dollars / 4;
   const pow = Math.pow(10, Math.floor(Math.log10(raw)));
@@ -54,7 +52,7 @@ export function StackedColumns({ labels, series, ariaLabel }: StackedColumnsProp
       <ul className={styles.legend}>
         {series.map((s, si) => (
           <li key={s.key} className={styles.legendItem}>
-            <span className={styles.swatch} style={{ background: colorVar(si, s.key) }} aria-hidden="true" />
+            <span className={styles.swatch} style={{ background: seriesColor(si, s.key) }} aria-hidden="true" />
             {s.name}
           </li>
         ))}
@@ -92,7 +90,7 @@ export function StackedColumns({ labels, series, ariaLabel }: StackedColumnsProp
                     <path
                       key={s.key}
                       d={segmentPath(x, y, colW, h, si === topIdx)}
-                      fill={colorVar(si, s.key)}
+                      fill={seriesColor(si, s.key)}
                       className={styles.seg}
                       data-segment=""
                       tabIndex={0}
