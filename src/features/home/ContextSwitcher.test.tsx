@@ -35,6 +35,6 @@ describe("ContextSwitcher", () => {
 
   it("hides the read-only note when readOnlyNote is false", () => {
     render(<ContextSwitcher owners={[SELF_OWNER, OTHER_OWNER]} activeOwnerId="u2" readOnlyNote={false} onChange={() => {}} />);
-    expect(screen.queryByText("Viewing a shared budget · read-only.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Viewing a shared budget Â· read-only.")).not.toBeInTheDocument();
   });
 });
