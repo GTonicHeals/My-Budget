@@ -11,5 +11,5 @@
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 .cancel { height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: 500 15px var(--font-ui); cursor: pointer; }
 .confirm { height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--ink); color: var(--surface); font: 500 15px var(--font-ui); cursor: pointer; }
-.danger { background: var(--over); color: #fff; }
+.danger { background: var(--over); color: var(--surface); }
 .confirm:disabled { opacity: 0.5; cursor: default; }
