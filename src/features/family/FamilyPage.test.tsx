@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
@@ -201,6 +201,17 @@ describe("FamilyPage", () => {
       invitationId: "7d1c2f9e-0000-4000-8000-000000000001",
       resourceType: "Budget",
     });
+  });
+
+  test("double click on cancel invitation posts once", async () => {
+    const { calls } = setup();
+    renderPage();
+    await screen.findAllByRole("article");
+    const btn = screen.getByRole("button", { name: "Cancel invitation to pat@example.test" });
+    fireEvent.click(btn);
+    fireEvent.click(btn);
+    expect(await screen.findByText("Invitation cancelled.")).toBeInTheDocument();
+    expect(posts(calls, "/api/family/invite-cancel")).toHaveLength(1);
   });
 
   test("empty family", async () => {

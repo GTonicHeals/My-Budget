@@ -31,6 +31,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 10, 21));
 });
 afterEach(() => {
+  delete document.documentElement.dataset.theme;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -64,7 +65,10 @@ describe("ThemePicker", () => {
 
   test("pressed tile does not post", async () => {
     const { posts } = setup("BudgetDark");
-    await userEvent.click(await tile("Budget · Dark"));
+    const dark = await tile("Budget · Dark");
+    await waitFor(() => expect(dark).toHaveAttribute("aria-pressed", "true"));
+    await userEvent.click(dark);
+    await new Promise((r) => setTimeout(r, 50));
     expect(posts).toEqual([]);
   });
 

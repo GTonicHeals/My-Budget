@@ -146,6 +146,18 @@ describe("BugReportPage", () => {
     expect(gets()).toBe(2);
   });
 
+  test("the form stays usable while the list failed to load", async () => {
+    const { calls } = setup({ listStatus: 500 });
+    const u = userEvent.setup();
+    renderPage();
+    expect(await screen.findByText("Couldn't load your reports.")).toBeInTheDocument();
+    await u.type(screen.getByRole("textbox", { name: "Title" }), "T");
+    await u.type(screen.getByRole("textbox", { name: "What happened?" }), "D");
+    await u.click(screen.getByRole("button", { name: "Submit report" }));
+    expect(await screen.findByText("Thanks — your report was filed")).toBeInTheDocument();
+    expect(posts(calls)).toHaveLength(1);
+  });
+
   test("server message verbatim; double submit posts once", async () => {
     const { calls } = setup({ postStatus: 400 });
     const u = userEvent.setup();

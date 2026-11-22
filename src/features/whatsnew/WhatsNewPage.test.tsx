@@ -12,7 +12,10 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(2026, 10, 21));
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  server.events.removeAllListeners();
+  vi.useRealTimers();
+});
 
 function setup(data: ChangelogResponse = changelogFixture()) {
   const paths: string[] = [];
@@ -58,6 +61,31 @@ test("filters", async () => {
   expect(screen.queryByText("The new Budget app now has Vault.")).not.toBeInTheDocument();
   await userEvent.click(within(group).getByRole("button", { name: "Changed" }));
   expect(screen.getByText("Nothing to show for this filter.")).toBeInTheDocument();
+});
+
+test("changing the filter collapses expanded items", async () => {
+  const d: ChangelogResponse = {
+    currentVersion: "1.0.0",
+    releases: [
+      {
+        version: "1.0.0",
+        date: "2026-11-03",
+        isUnreleased: false,
+        changes: [
+          { kind: "Added", headline: "First thing", detail: "First detail", finance: true },
+          { kind: "Fixed", headline: "Second thing", detail: "Second detail", finance: true },
+        ],
+      },
+    ],
+  };
+  setup(d);
+  renderPage();
+  await userEvent.click(await screen.findByRole("button", { name: /First thing/ }));
+  expect(screen.getByText("First detail")).toBeInTheDocument();
+  const group = screen.getByRole("group", { name: "Filter changes" });
+  await userEvent.click(within(group).getByRole("button", { name: "Fixed" }));
+  expect(screen.getByRole("button", { name: /Second thing/ })).toHaveAttribute("aria-expanded", "false");
+  expect(screen.queryByText("Second detail")).not.toBeInTheDocument();
 });
 
 test("no finance items", async () => {

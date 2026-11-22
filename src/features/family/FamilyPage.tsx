@@ -63,6 +63,8 @@ export function FamilyPage() {
   if (confirm) lastConfirm.current = confirm;
   const shown = confirm ?? lastConfirm.current;
   const [confirming, setConfirming] = useState(false);
+  const cancelBusy = useRef(false);
+  const [cancelling, setCancelling] = useState(false);
 
   const state = family.data;
   const failed = family.isError && !isAuthRedirect(family.error) && !state;
@@ -95,11 +97,17 @@ export function FamilyPage() {
   }
 
   async function onCancelInvite(invitationId: string, resourceType: Parameters<typeof cancelInvite.mutateAsync>[0]["resourceType"]) {
+    if (cancelBusy.current) return;
+    cancelBusy.current = true;
+    setCancelling(true);
     try {
       await cancelInvite.mutateAsync({ invitationId, resourceType });
       toast.success("Invitation cancelled.");
     } catch (err) {
       showMutationError(toast, err, "cancel the invitation");
+    } finally {
+      cancelBusy.current = false;
+      setCancelling(false);
     }
   }
 
@@ -168,6 +176,8 @@ export function FamilyPage() {
         console.error("Failed to remove partner access");
         toast.error(REMOVE_ALL_FAILED);
       }
+    } catch (err) {
+      showMutationError(toast, err, "remove access");
     } finally {
       memberBusy.current = false;
       setConfirming(false);
@@ -260,6 +270,7 @@ export function FamilyPage() {
                           type="button"
                           className={styles.icon}
                           aria-label={`Cancel invitation to ${p.inviteeEmail}`}
+                          disabled={cancelling}
                           onClick={() => void onCancelInvite(p.invitationId, p.resourceType)}
                         >
                           <X size={16} aria-hidden="true" />

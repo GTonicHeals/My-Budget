@@ -79,5 +79,6 @@ describe("initialsOf", () => {
     expect(initialsOf("jo")).toBe("J");
     expect(initialsOf("Ana María López")).toBe("AM");
     expect(initialsOf("  ")).toBe("·");
+    expect(initialsOf("Émile Côté")).toBe("ÉC");
   });
 });

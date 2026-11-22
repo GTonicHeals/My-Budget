@@ -51,7 +51,10 @@ export function WhatsNewPage() {
                   type="button"
                   className={`${field.segBtn} ${filter === f.value ? field.segOn : ""}`}
                   aria-pressed={filter === f.value}
-                  onClick={() => setFilter(f.value)}
+                  onClick={() => {
+                    setFilter(f.value);
+                    setOpen(new Set());
+                  }}
                 >
                   {f.label}
                 </button>

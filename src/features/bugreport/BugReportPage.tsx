@@ -81,117 +81,114 @@ export function BugReportPage() {
   return (
     <div className={styles.page}>
       <h1 className={styles.heading}>Report a bug</h1>
-      {failed ? (
-        <div className={styles.error} role="alert">
-          <p>Couldn't load your reports.</p>
-          <button type="button" className={styles.retry} onClick={() => void q.refetch()}>
-            Retry
-          </button>
-        </div>
-      ) : !reports ? (
-        <div className={styles.cols} aria-busy="true">
-          <div className={styles.main}>
-            <div className={styles.skeleton} aria-hidden="true" />
-            <div className={styles.skeleton} aria-hidden="true" />
-          </div>
-          <div className={styles.side}>
-            <div className={styles.skeleton} aria-hidden="true" />
-          </div>
-        </div>
-      ) : (
-        <div className={styles.cols}>
-          <div className={styles.main}>
-            <div className={styles.panelHead}>
-              <h2 className={styles.h2}>Your reports</h2>
-              <span className={styles.hint}>{reportCount(reports.length)}</span>
+      <div className={styles.cols} aria-busy={!reports && !failed ? "true" : undefined}>
+        <div className={styles.main}>
+          {failed ? (
+            <div className={styles.error} role="alert">
+              <p>Couldn't load your reports.</p>
+              <button type="button" className={styles.retry} onClick={() => void q.refetch()}>
+                Retry
+              </button>
             </div>
-            {reports.length === 0 ? (
-              <p className={styles.empty}>No reports yet. File one with the form when something looks off.</p>
-            ) : (
-              reports.map((r) => {
-                const meta = reportMeta(r);
-                return (
-                  <article key={r.id} className={styles.card} aria-label={r.title}>
-                    <div className={styles.head}>
-                      <span className={`${styles.pill} ${SEV_CLASS[r.severity]}`}>{r.severity}</span>
-                      <span className={`${styles.pill} ${styles.status}`}>{statusLabel(r.status)}</span>
-                      <strong className={styles.title}>{r.title}</strong>
-                      <span className={styles.date}>{reportDate(r)}</span>
-                      <button
-                        type="button"
-                        className={styles.icon}
-                        aria-label={`Delete report ${r.title}`}
-                        onClick={() => setConfirm(r)}
-                      >
-                        <Trash2 size={16} aria-hidden="true" />
-                      </button>
-                    </div>
-                    <p className={styles.desc}>{r.description}</p>
-                    {meta && <p className={styles.meta}>{meta}</p>}
-                  </article>
-                );
-              })
-            )}
-          </div>
-          <div className={styles.side}>
-            <section className={styles.card}>
-              <h2 className={styles.h2}>File a report</h2>
-              <p className={styles.sub}>{SUB}</p>
-              <form onSubmit={(e) => void onSubmit(e)} noValidate>
-                <div className={field.field}>
-                  <label className={field.label} htmlFor="bug-title">
-                    Title
-                  </label>
-                  <input
-                    id="bug-title"
-                    className={field.control}
-                    maxLength={TITLE_MAX}
-                    placeholder="e.g. Savings total looks wrong"
-                    autoComplete="off"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                  />
-                </div>
-                <div className={field.field}>
-                  <span className={field.label} id="bug-sev">
-                    Severity
-                  </span>
-                  <div className={field.seg} role="group" aria-labelledby="bug-sev">
-                    {SEVERITIES.map((s) => (
-                      <button
-                        key={s}
-                        type="button"
-                        className={`${field.segBtn} ${severity === s ? field.segOn : ""}`}
-                        aria-pressed={severity === s}
-                        onClick={() => setSeverity(s)}
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className={field.field}>
-                  <label className={field.label} htmlFor="bug-desc">
-                    What happened?
-                  </label>
-                  <textarea
-                    id="bug-desc"
-                    className={field.textarea}
-                    rows={5}
-                    maxLength={DESCRIPTION_MAX}
-                    placeholder="Steps to reproduce, what you expected, what you saw…"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                  />
-                </div>
-                <button type="submit" className={field.primary} disabled={saving}>
-                  Submit report
-                </button>
-              </form>
-            </section>
-          </div>
+          ) : !reports ? (
+            <>
+              <div className={styles.skeleton} aria-hidden="true" />
+              <div className={styles.skeleton} aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              <div className={styles.panelHead}>
+                <h2 className={styles.h2}>Your reports</h2>
+                <span className={styles.hint}>{reportCount(reports.length)}</span>
+              </div>
+              {reports.length === 0 ? (
+                <p className={styles.empty}>No reports yet. File one with the form when something looks off.</p>
+              ) : (
+                reports.map((r) => {
+                  const meta = reportMeta(r);
+                  return (
+                    <article key={r.id} className={styles.card} aria-label={r.title}>
+                      <div className={styles.head}>
+                        <span className={`${styles.pill} ${SEV_CLASS[r.severity]}`}>{r.severity}</span>
+                        <span className={`${styles.pill} ${styles.status}`}>{statusLabel(r.status)}</span>
+                        <strong className={styles.title}>{r.title}</strong>
+                        <span className={styles.date}>{reportDate(r)}</span>
+                        <button
+                          type="button"
+                          className={styles.icon}
+                          aria-label={`Delete report ${r.title}`}
+                          onClick={() => setConfirm(r)}
+                        >
+                          <Trash2 size={16} aria-hidden="true" />
+                        </button>
+                      </div>
+                      <p className={styles.desc}>{r.description}</p>
+                      {meta && <p className={styles.meta}>{meta}</p>}
+                    </article>
+                  );
+                })
+              )}
+            </>
+          )}
         </div>
-      )}
+        <div className={styles.side}>
+          <section className={styles.card}>
+            <h2 className={styles.h2}>File a report</h2>
+            <p className={styles.sub}>{SUB}</p>
+            <form onSubmit={(e) => void onSubmit(e)} noValidate>
+              <div className={field.field}>
+                <label className={field.label} htmlFor="bug-title">
+                  Title
+                </label>
+                <input
+                  id="bug-title"
+                  className={field.control}
+                  maxLength={TITLE_MAX}
+                  placeholder="e.g. Savings total looks wrong"
+                  autoComplete="off"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                />
+              </div>
+              <div className={field.field}>
+                <span className={field.label} id="bug-sev">
+                  Severity
+                </span>
+                <div className={field.seg} role="group" aria-labelledby="bug-sev">
+                  {SEVERITIES.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      className={`${field.segBtn} ${severity === s ? field.segOn : ""}`}
+                      aria-pressed={severity === s}
+                      onClick={() => setSeverity(s)}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className={field.field}>
+                <label className={field.label} htmlFor="bug-desc">
+                  What happened?
+                </label>
+                <textarea
+                  id="bug-desc"
+                  className={field.textarea}
+                  rows={5}
+                  maxLength={DESCRIPTION_MAX}
+                  placeholder="Steps to reproduce, what you expected, what you saw…"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
+              <button type="submit" className={field.primary} disabled={saving}>
+                Submit report
+              </button>
+            </form>
+          </section>
+        </div>
+      </div>
       <ConfirmDialog
         open={confirm !== null}
         title="Delete report"

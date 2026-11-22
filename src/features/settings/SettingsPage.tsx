@@ -92,7 +92,7 @@ export function SettingsPage() {
       await setTxn.mutateAsync(value || null);
       toast.success(value ? "New transactions will go to the joint budget" : "New transactions will go to your budget");
     } catch (err) {
-      showMutationError(toast, err, "save the default budget");
+      showMutationError(toast, err, "save where new transactions go");
     }
   }
 

@@ -66,6 +66,13 @@ export function plural(n: number, one: string, many: string): string {
 
 /** First letter of each word, up to two, upper-cased; a middle dot when there is none. */
 export function initialsOf(name: string): string {
-  const letters = name.match(/\b\w/g);
-  return letters ? letters.slice(0, 2).join("").toUpperCase() : "\u00b7";
+  const letters = name
+    .trim()
+    .split(/\s+/)
+    .map((w) => w.match(/[\p{L}\p{N}]/u)?.[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+  return letters || "\u00b7";
 }

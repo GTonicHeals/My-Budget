@@ -14,7 +14,7 @@ interface Rec {
   body: unknown;
 }
 
-function setup(state: SettingsState = settingsFixture(), opts: { failPost?: string; firstStatus?: number } = {}) {
+function setup(state: SettingsState = settingsFixture(), opts: { failPost?: string; firstStatus?: number; postDelayMs?: number } = {}) {
   const calls: Rec[] = [];
   let current = state;
   let gets = 0;
@@ -28,6 +28,7 @@ function setup(state: SettingsState = settingsFixture(), opts: { failPost?: stri
     http.post("/api/settings/:action", async ({ params, request }) => {
       const action = String(params.action);
       const body = (await request.clone().json()) as Record<string, unknown>;
+      if (opts.postDelayMs) await new Promise((r) => setTimeout(r, opts.postDelayMs));
       if (opts.failPost === action) return HttpResponse.json({ detail: "Couldn't change the lock." }, { status: 400 });
       if (action === "budget-autolock") {
         current = { ...current, autoLockNextMonth: body.enabled === true };
@@ -59,6 +60,7 @@ describe("SettingsPage", () => {
     vi.setSystemTime(new Date(2026, 10, 21));
   });
   afterEach(() => {
+    server.events.removeAllListeners();
     vi.useRealTimers();
   });
 
@@ -88,10 +90,11 @@ describe("SettingsPage", () => {
   });
 
   test("autolock failure reverts", async () => {
-    setup(settingsFixture(), { failPost: "budget-autolock" });
+    setup(settingsFixture(), { failPost: "budget-autolock", postDelayMs: 100 });
     renderPage();
     const sw = await screen.findByRole("switch", { name: "Auto-lock next month's budget" });
     await userEvent.click(sw);
+    expect(sw).toBeChecked();
     expect(await screen.findByText("Couldn't change the lock.")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("switch", { name: "Auto-lock next month's budget" })).not.toBeChecked());
   });
