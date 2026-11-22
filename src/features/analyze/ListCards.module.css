@@ -1,0 +1,33 @@
+.card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card, 12px); background: var(--surface); min-width: 0; }
+.head { display: flex; flex-direction: column; gap: 2px; }
+.titleRow { display: flex; align-items: center; gap: 8px; }
+.titleRow h2 { margin: 0; font: 500 18px var(--font-head); color: var(--ink); }
+.count { font: 500 12px var(--font-ui); color: var(--ink-2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+.hint { margin: 0; font: 400 13px var(--font-ui); color: var(--ink-2); }
+.muted { margin: 0; font: 400 13px var(--font-ui); color: var(--ink-2); }
+.rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.merchant, .item {
+  display: grid;
+  align-items: center;
+  column-gap: 12px;
+  padding: 8px 0;
+  font: 400 14px var(--font-ui);
+  color: var(--ink);
+}
+.merchant { grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-areas: "rank name total" "rank sub total"; }
+.item { grid-template-columns: 32px minmax(0, 1fr) auto; grid-template-areas: "badge name total" "badge sub total"; }
+.rank { grid-area: rank; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.badge { grid-area: badge; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--line); color: var(--ink-2); }
+.name { grid-area: name; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.sub { grid-area: sub; font: 400 12px var(--font-ui); color: var(--ink-2); }
+.total { grid-area: total; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.per { font-weight: 400; color: var(--ink-2); margin-left: 2px; }
+.weekdays { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 140px; }
+.day { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; }
+.dayValue { font: 400 11px var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.barTrack { flex: 1; width: 100%; max-width: 28px; display: flex; align-items: flex-end; }
+.bar { display: block; width: 100%; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--series-1) 55%, transparent); }
+.barTop { background: var(--series-1); }
+.dayLabel { font: 500 12px var(--font-ui); color: var(--ink); }
+.note { margin: 0; font: 400 14px var(--font-ui); color: var(--ink-2); }
+.note strong { color: var(--ink); }
