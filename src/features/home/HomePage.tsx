@@ -165,7 +165,7 @@ function HomeContent({ owners, owner, joint, onChangeOwner }: ContentProps) {
   return (
     <div className={styles.page}>
       <JointLabel joint={joint} />
-      <ContextSwitcher owners={owners} activeOwnerId={owner?.ownerId ?? null} onChange={onChangeOwner} hidden={!!joint} />
+      <ContextSwitcher owners={owners} activeOwnerId={owner?.ownerId ?? null} onChange={onChangeOwner} hidden={!!joint && owners.every((o) => o.isSelf)} />
       {body}
     </div>
   );

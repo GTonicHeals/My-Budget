@@ -19,6 +19,7 @@ import { HomePage } from "./HomePage";
 
 interface Opts {
   settings?: SettingsState;
+  route?: string;
   month?: () => BudgetMonth;
   empty?: boolean;
   monthStatus?: number;
@@ -48,7 +49,7 @@ function setup(opts: Opts = {}) {
       return new HttpResponse(null, { status: 204 });
     }),
   );
-  const view = renderWithProviders(<HomePage />, { route: "/money?m=2026-11" });
+  const view = renderWithProviders(<HomePage />, { route: opts.route ?? "/money?m=2026-11" });
   return { ...view, monthCalls, posts, setMonthStatus: (s: number) => (monthStatus = s) };
 }
 
@@ -56,7 +57,6 @@ describe("HomePage", () => {
   it("shows the joint label and no switcher when settings.joint is set", async () => {
     setup({
       settings: settingsFixture({
-        owners: [SELF_OWNER, OTHER_OWNER],
         joint: { status: "Active", ledgerIsMine: true, partnerName: "Alex" },
       }),
     });
@@ -71,6 +71,28 @@ describe("HomePage", () => {
     expect(screen.getByLabelText("Insight")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Essentials" })).toBeInTheDocument();
     expect(await screen.findByText("Internet")).toBeInTheDocument();
+  });
+
+  it("joint user with a third-party share still sees the switcher", async () => {
+    setup({
+      settings: settingsFixture({
+        owners: [SELF_OWNER, OTHER_OWNER],
+        joint: { status: "Active", ledgerIsMine: true, partnerName: "Alex" },
+      }),
+      route: "/money?m=2026-11&owner=u2",
+    });
+    expect(await screen.findByText("Joint budget · with Alex")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Budget" })).toBeInTheDocument();
+  });
+
+  it("joint user with no other owners: stale ?owner= falls back to the joint budget", async () => {
+    const { monthCalls } = setup({
+      settings: settingsFixture({ joint: { status: "Active", ledgerIsMine: true, partnerName: "Alex" } }),
+      route: "/money?m=2026-11&owner=u9",
+    });
+    expect(await screen.findByText("Internet")).toBeInTheDocument();
+    expect(monthCalls.every((c) => c === null)).toBe(true);
+    expect(screen.queryByRole("group", { name: "Budget" })).not.toBeInTheDocument();
   });
 
   it("raises a budget from the insight card", async () => {

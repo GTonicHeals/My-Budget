@@ -99,7 +99,7 @@ export function BudgetsPage({ tab }: Props) {
         <h1 className={styles.heading}>Budgets</h1>
         <p className={styles.sub}>{subtitle}</p>
       </div>
-      <ContextSwitcher owners={owners} activeOwnerId={owner?.ownerId ?? null} onChange={changeOwner} readOnlyNote={false} hidden={!!settings.data?.joint} />
+      <ContextSwitcher owners={owners} activeOwnerId={owner?.ownerId ?? null} onChange={changeOwner} readOnlyNote={false} hidden={!!settings.data?.joint && owners.every((o) => o.isSelf)} />
       {isSelf && (
         <nav className={styles.tabs} aria-label="Budgets sections">
           <NavLink to={href(`/budgets${qs([])}`)} end className={`pm-tap ${styles.tab}`}>
