@@ -36,7 +36,7 @@ export async function getCsrfToken(): Promise<string> {
   return csrfToken;
 }
 
-// 400 bodies are ProblemDetails (detail ?? title) or a bare JSON string: shown verbatim.
+// 400 and 409 bodies are ProblemDetails (detail ?? title) or a bare JSON string: shown verbatim.
 // Anything else is logged and replaced with a generic message.
 async function errorMessage(res: Response): Promise<string> {
   let payload: unknown;
@@ -45,7 +45,7 @@ async function errorMessage(res: Response): Promise<string> {
   } catch {
     /* non-JSON body */
   }
-  if (res.status === 400) {
+  if (res.status === 400 || res.status === 409) {
     if (typeof payload === "string" && payload) return payload;
     if (payload && typeof payload === "object") {
       const p = payload as { detail?: unknown; title?: unknown };

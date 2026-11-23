@@ -2,7 +2,10 @@ import type {
   AccountsState,
   BugReport,
   ChangelogResponse,
+  FamilyJoint,
   FamilyState,
+  NotificationFeed,
+  SettingsJoint,
   VaultEntry,
   BudgetMonth,
   BudgetMonthGroup,
@@ -310,7 +313,9 @@ export function settingsFixture({
   owners = [SELF_OWNER],
   jointBudgets = null,
   defaultTransactionBudgetOwnerId = null,
+  joint = null,
 }: {
+  joint?: SettingsJoint | null;
   owners?: BudgetOwner[];
   jointBudgets?: BudgetOwner[] | null;
   defaultTransactionBudgetOwnerId?: string | null;
@@ -325,6 +330,7 @@ export function settingsFixture({
     autoLockNextMonth: false,
     defaultTransactionBudgetOwnerId,
     jointBudgets,
+    joint,
   };
 }
 
@@ -732,7 +738,7 @@ export function vaultFixture(): VaultEntry[] {
   ];
 }
 
-export function familyFixture(): FamilyState {
+export function familyFixture(overrides: Partial<FamilyState> = {}): FamilyState {
   return {
     members: [
       {
@@ -774,11 +780,31 @@ export function familyFixture(): FamilyState {
       { resourceId: 1, name: "Car loan" },
       { resourceId: 3, name: "Student loan" },
     ],
+    joint: null,
+    jointCandidates: null,
+    ...overrides,
   };
 }
 
+export function jointFixture(overrides: Partial<FamilyJoint> = {}): FamilyJoint {
+  return {
+    id: 1,
+    status: "Active",
+    ledgerIsMine: false,
+    partnerName: "Sam",
+    proposedByMe: false,
+    personalRecurringCount: 0,
+    personalTransactionCountThisMonth: 0,
+    ...overrides,
+  };
+}
+
+export function notificationFeed(overrides: Partial<NotificationFeed> = {}): NotificationFeed {
+  return { unread: 0, items: [], ...overrides };
+}
+
 export function emptyFamilyFixture(): FamilyState {
-  return { members: [], pending: [], ownedSavings: [], ownedDebts: [] };
+  return { members: [], pending: [], ownedSavings: [], ownedDebts: [], joint: null, jointCandidates: null };
 }
 
 export function changelogFixture(): ChangelogResponse {

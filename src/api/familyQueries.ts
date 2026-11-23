@@ -17,6 +17,25 @@ function useFamilyMutation<V, R = void>(path: string, body: (v: V) => unknown) {
   });
 }
 
+/** Query keys that depend on whose budget the caller is looking at; they all change when a joint budget starts or ends. */
+const BUDGET_CONTEXT_KEYS = ["settings", "budgetMonth", "budgetReport", "transactions", "categories", "categoriesAll", "recurring"];
+
+/** Like useFamilyMutation, but also refreshes everything that depends on the active budget context. */
+function useJointContextMutation<V, R = void>(path: string, body: (v: V) => unknown) {
+  const qc = useQueryClient();
+  const refresh = async () => {
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["family"] }),
+      ...BUDGET_CONTEXT_KEYS.map((k) => qc.invalidateQueries({ queryKey: [k] })),
+    ]);
+  };
+  return useMutation({
+    mutationFn: (v: V) => api<R>(`/family/joint/${path}`, { method: "POST", body: body(v) }),
+    onSuccess: refresh,
+    onError: () => qc.invalidateQueries({ queryKey: ["family"] }),
+  });
+}
+
 const same = <V,>(v: V) => v;
 
 export const useInvite = () => useFamilyMutation<string, StatusResponse>("invite", (email) => ({ email }));
@@ -47,6 +66,18 @@ export const useRevokeDebt = () =>
 
 export const useCancelInvite = () =>
   useFamilyMutation<{ invitationId: string; resourceType: ResourceType }>("invite-cancel", same);
+
+export const useProposeJoint = () =>
+  useFamilyMutation<{ partnerUserId: string; useMyBudget: boolean }>("joint/propose", same);
+export const useDeclineJoint = () => useFamilyMutation<void>("joint/decline", () => undefined);
+export const useCancelJoint = () => useFamilyMutation<void>("joint/cancel", () => undefined);
+export const useAcceptJoint = () => useJointContextMutation<void>("accept", () => undefined);
+export const useLeaveJoint = () => useJointContextMutation<void>("leave", () => undefined);
+export const useImportRecurring = () =>
+  useJointContextMutation<void, { count: number }>("import-recurring", () => undefined);
+/** `since` is a "yyyy-MM-dd" date. */
+export const useImportTransactions = () =>
+  useJointContextMutation<{ since: string }, { count: number }>("import-transactions", same);
 
 /** Revokes budget, savings and debt access one call at a time. True only when every call succeeded. */
 export async function removeAllAccess(m: FamilyMember): Promise<boolean> {
