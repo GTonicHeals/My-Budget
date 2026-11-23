@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import type { BudgetMonth, BudgetOwner } from "../../api/types";
+import type { BudgetMonth, BudgetOwner, SettingsJoint } from "../../api/types";
 import { ApiError, isAuthRedirect } from "../../api/client";
 import { useBudgetMonth, useSetCap, useSettings, useUpcomingBills } from "../../api/queries";
 import { useMonth } from "../../shell/MonthContext";
@@ -10,6 +10,7 @@ import { useToast } from "../../ui/Toast";
 import { BudgetList } from "./BudgetList";
 import { CategoryActivitySheet } from "./CategoryActivitySheet";
 import { ContextSwitcher } from "./ContextSwitcher";
+import { JointLabel } from "./JointLabel";
 import { Hero } from "./Hero";
 import { InsightCard } from "./InsightCard";
 import { TrendCard } from "./TrendCard";
@@ -42,6 +43,7 @@ export function HomePage() {
 
   // A settings failure falls back to the user's own budget.
   const owners = settings.data?.owners ?? [];
+  const joint = settings.data?.joint ?? null;
   const self = owners.find((o) => o.isSelf);
   const requested = params.get("owner") ?? settings.data?.defaultBudgetOwnerId ?? self?.ownerId;
   const owner = owners.find((o) => o.ownerId === requested) ?? self;
@@ -58,16 +60,17 @@ export function HomePage() {
     );
   }
 
-  return <HomeContent owners={owners} owner={owner} onChangeOwner={changeOwner} />;
+  return <HomeContent owners={owners} owner={owner} joint={joint} onChangeOwner={changeOwner} />;
 }
 
 interface ContentProps {
   owners: BudgetOwner[];
   owner: BudgetOwner | undefined;
+  joint: SettingsJoint | null;
   onChangeOwner(ownerId: string | null): void;
 }
 
-function HomeContent({ owners, owner, onChangeOwner }: ContentProps) {
+function HomeContent({ owners, owner, joint, onChangeOwner }: ContentProps) {
   const { year, month, href } = useMonth();
   const navigate = useNavigate();
   const toast = useToast();
@@ -161,7 +164,8 @@ function HomeContent({ owners, owner, onChangeOwner }: ContentProps) {
 
   return (
     <div className={styles.page}>
-      <ContextSwitcher owners={owners} activeOwnerId={owner?.ownerId ?? null} onChange={onChangeOwner} />
+      <JointLabel joint={joint} />
+      <ContextSwitcher owners={owners} activeOwnerId={owner?.ownerId ?? null} onChange={onChangeOwner} hidden={!!joint} />
       {body}
     </div>
   );

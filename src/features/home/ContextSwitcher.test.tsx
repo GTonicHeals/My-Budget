@@ -5,6 +5,11 @@ import { OTHER_OWNER, SELF_OWNER } from "../../test/fixtures";
 import { ContextSwitcher } from "./ContextSwitcher";
 
 describe("ContextSwitcher", () => {
+  it("renders nothing when hidden", () => {
+    const { container } = render(<ContextSwitcher owners={[SELF_OWNER, OTHER_OWNER]} activeOwnerId={null} hidden onChange={() => {}} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
   it("renders nothing for a single owner", () => {
     const { container } = render(<ContextSwitcher owners={[SELF_OWNER]} activeOwnerId={null} onChange={() => {}} />);
     expect(container).toBeEmptyDOMElement();

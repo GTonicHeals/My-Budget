@@ -66,7 +66,7 @@ export function TxnList(props: TxnListProps) {
                 <span>{name}</span>
                 {both && <span className={styles.merchant}>· {row.merchant}</span>}
                 {row.loggedBy && (
-                  <span className={styles.chip}>logged by {row.loggedBy === "You" ? "you" : row.loggedBy}</span>
+                  <span className={styles.chip}>Added by {row.loggedBy === "You" ? "you" : row.loggedBy}</span>
                 )}
               </span>
               <span className={styles.cat}>

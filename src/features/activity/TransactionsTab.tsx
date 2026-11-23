@@ -165,7 +165,7 @@ function Ledger({ settings }: { settings: SettingsState }) {
 
   return (
     <div className={styles.stack}>
-      <LedgerSwitcher owners={settings.owners} activeOwnerId={ownerId ?? ""} onChange={switchLedger} />
+      <LedgerSwitcher owners={settings.owners} activeOwnerId={ownerId ?? ""} onChange={switchLedger} hidden={!!settings.joint} />
       <Toolbar filters={filters} categories={categories} monthLabel={monthLabel} onChange={update} onClearAll={clearAll} />
       {showError ? (
         <LoadError onRetry={() => void txnQ.refetch()} />

@@ -7,10 +7,12 @@ interface ContextSwitcherProps {
   onChange(ownerId: string | null): void;
   /** Show the read-only note for shared budgets (Home); Budgets drives edit rights from its report. */
   readOnlyNote?: boolean;
+  /** Active joint budget: the budget is fixed, so there is nothing to switch. */
+  hidden?: boolean;
 }
 
-export function ContextSwitcher({ owners, activeOwnerId, onChange, readOnlyNote = true }: ContextSwitcherProps) {
-  if (owners.length <= 1) return null;
+export function ContextSwitcher({ owners, activeOwnerId, onChange, readOnlyNote = true, hidden = false }: ContextSwitcherProps) {
+  if (hidden || owners.length <= 1) return null;
   const active = owners.find((o) => o.ownerId === activeOwnerId) ?? owners.find((o) => o.isSelf);
   const readOnly = active ? !active.isSelf : false;
 

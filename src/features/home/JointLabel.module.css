@@ -1,0 +1,9 @@
+.label {
+  margin: 0;
+  align-self: flex-start;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--fill);
+  color: var(--ink);
+  font: 500 14px var(--font-ui);
+}

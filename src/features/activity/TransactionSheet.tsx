@@ -58,7 +58,9 @@ function TransactionForm({
   const jointBudgets = settings?.jointBudgets ?? [];
 
   const [target, setTarget] = useState<string | null>(() =>
-    defaultTarget({
+    settings?.joint
+      ? null
+      : defaultTarget({
       editing: !!editing,
       ledger,
       jointBudgets,
@@ -100,7 +102,7 @@ function TransactionForm({
   const targetOwner = target ? (jointBudgets.find((j) => j.ownerId === target) ?? ledger) : undefined;
   const budgetOptions = [...jointBudgets];
   if (targetOwner && !budgetOptions.some((j) => j.ownerId === targetOwner.ownerId)) budgetOptions.push(targetOwner);
-  const showBudget = jointBudgets.length > 0 || target !== null;
+  const showBudget = !settings?.joint && (jointBudgets.length > 0 || target !== null);
   const noOptionsText = categories.isError
     ? "Couldn't load categories."
     : categories.isPending

@@ -53,6 +53,17 @@ function setup(opts: Opts = {}) {
 }
 
 describe("HomePage", () => {
+  it("shows the joint label and no switcher when settings.joint is set", async () => {
+    setup({
+      settings: settingsFixture({
+        owners: [SELF_OWNER, OTHER_OWNER],
+        joint: { status: "Active", ledgerIsMine: true, partnerName: "Alex" },
+      }),
+    });
+    expect(await screen.findByText("Joint budget · with Alex")).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Budget" })).not.toBeInTheDocument();
+  });
+
   it("renders hero, trend, insight, budgets and bills", async () => {
     setup();
     expect(await screen.findByLabelText("Budget summary")).toBeInTheDocument();
