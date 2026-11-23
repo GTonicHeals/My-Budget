@@ -123,6 +123,18 @@ describe("JointBudgetCard", () => {
     expect(await screen.findByText("You left the joint budget.")).toBeInTheDocument();
   });
 
+  test("ledger owner's leave confirm says the partner keeps edit access", async () => {
+    setup();
+    const user = userEvent.setup();
+    renderCard(jointFixture({ ledgerIsMine: true, partnerName: "Sam" }));
+    await user.click(screen.getByRole("button", { name: "Leave" }));
+    expect(
+      screen.getByText(
+        "End the joint budget with Sam? Anything Sam brought in goes back to them. Sam keeps edit access to your budget — remove it under Members.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   test("hides the import button for the ledger owner", () => {
     setup();
     renderCard(jointFixture({ ledgerIsMine: true, personalRecurringCount: 2 }));

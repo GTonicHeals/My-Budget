@@ -6,6 +6,7 @@ import { monthName } from "../../ui/dates";
 import field from "../../ui/Field.module.css";
 import { resolveLedgerOwner } from "../activity/ledger";
 import { ContextSwitcher } from "../home/ContextSwitcher";
+import { JointLabel } from "../home/JointLabel";
 import { CategoriesTab } from "./CategoriesTab";
 import { PlanTab } from "./PlanTab";
 import styles from "./BudgetsPage.module.css";
@@ -99,6 +100,7 @@ export function BudgetsPage({ tab }: Props) {
         <h1 className={styles.heading}>Budgets</h1>
         <p className={styles.sub}>{subtitle}</p>
       </div>
+      <JointLabel joint={settings.data?.joint ?? null} />
       <ContextSwitcher owners={owners} activeOwnerId={owner?.ownerId ?? null} onChange={changeOwner} readOnlyNote={false} hidden={!!settings.data?.joint && owners.every((o) => o.isSelf)} />
       {isSelf && (
         <nav className={styles.tabs} aria-label="Budgets sections">

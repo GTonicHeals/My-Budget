@@ -23,9 +23,14 @@ function Probe() {
   return <output data-testid="loc">{l.pathname + l.search}</output>;
 }
 
-function setup(route: string, owners = [SELF_OWNER], reportOver: Parameters<typeof budgetReportFixture>[0] = {}) {
+function setup(
+  route: string,
+  owners = [SELF_OWNER],
+  reportOver: Parameters<typeof budgetReportFixture>[0] = {},
+  settingsOver: Parameters<typeof settingsFixture>[0] = {},
+) {
   server.use(
-    http.get("/api/settings", () => HttpResponse.json(settingsFixture({ owners }))),
+    http.get("/api/settings", () => HttpResponse.json(settingsFixture({ owners, ...settingsOver }))),
     http.get("/api/budget/report", ({ request }) => {
       reportRequests.push(new URL(request.url).searchParams);
       const ownerId = new URL(request.url).searchParams.get("ownerId");
@@ -59,6 +64,13 @@ describe("BudgetsPage", () => {
     expect(await screen.findByText("November 2026 · Monthly budgets · spending vs. plan, with optional roll-over")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
     expect(await screen.findByLabelText("Groceries budget")).toBeInTheDocument();
+  });
+
+  test("joint user sees the joint label (spec 11)", async () => {
+    setup("/money/budgets?m=2026-11", [SELF_OWNER], {}, {
+      joint: { status: "Active", ledgerIsMine: false, partnerName: "Alex" },
+    });
+    expect(await screen.findByText("Joint budget · with Alex")).toBeInTheDocument();
   });
 
   test("Categories tab navigates to /budgets/categories?m=2026-11 and shows the board", async () => {

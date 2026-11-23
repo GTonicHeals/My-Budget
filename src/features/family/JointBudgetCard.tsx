@@ -229,7 +229,7 @@ export function JointBudgetCard({ joint, candidates }: Props) {
       <ConfirmDialog
         open={confirmLeave}
         title="Leave joint budget"
-        message={C.leaveConfirm}
+        message={joint ? C.leaveConfirm(joint.ledgerIsMine, joint.partnerName) : ""}
         confirmLabel="Leave budget"
         danger
         busy={busy}

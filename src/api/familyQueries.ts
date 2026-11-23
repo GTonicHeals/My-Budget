@@ -18,7 +18,21 @@ function useFamilyMutation<V, R = void>(path: string, body: (v: V) => unknown) {
 }
 
 /** Query keys that depend on whose budget the caller is looking at; they all change when a joint budget starts or ends. */
-const BUDGET_CONTEXT_KEYS = ["settings", "budgetMonth", "budgetReport", "transactions", "categories", "categoriesAll", "recurring"];
+export const BUDGET_CONTEXT_KEYS = [
+  "settings",
+  "budgetMonth",
+  "budgetReport",
+  "reports",
+  "categoryActivity",
+  "transactions",
+  "categories",
+  "categoriesAll",
+  "recurring",
+  "upcomingBills",
+  "budgetLock",
+  "accounts",
+  "savings",
+];
 
 /** Like useFamilyMutation, but also refreshes everything that depends on the active budget context. */
 function useJointContextMutation<V, R = void>(path: string, body: (v: V) => unknown) {

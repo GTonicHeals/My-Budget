@@ -92,8 +92,11 @@ export const JOINT_COPY = {
   waiting: (name: string) => `Waiting for ${name} to accept.`,
   wants: (name: string) => `${name} wants to share one budget.`,
   active: (name: string) => `Joint budget · with ${name}`,
-  leaveConfirm:
-    "Leave the joint budget? You'll go back to your own budget. Anything you brought in goes back with you; everything you added while joint stays in the joint budget.",
+  /** Partner side: they go back to their own budget. Ledger side: the partner keeps their edit share (spec Decision 9). */
+  leaveConfirm: (ledgerIsMine: boolean, name: string) =>
+    ledgerIsMine
+      ? `End the joint budget with ${name}? Anything ${name} brought in goes back to them. ${name} keeps edit access to your budget — remove it under Members.`
+      : "Leave the joint budget? You'll go back to your own budget. Anything you brought in goes back with you; everything you added while joint stays in the joint budget.",
   proposed: "Joint budget proposed.",
   accepted: "You now share one budget.",
   declined: "Declined.",
