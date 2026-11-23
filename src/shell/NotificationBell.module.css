@@ -1,0 +1,11 @@
+.bell { position: relative; background: none; border: 0; color: var(--ink); cursor: pointer; padding: 6px; border-radius: var(--radius-pill); display: inline-flex; }
+.bell:hover { background: var(--fill); }
+.badge { position: absolute; top: -2px; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: var(--ink); color: var(--surface); font: 600 10px/16px var(--font-ui); text-align: center; }
+.toolbar { display: flex; justify-content: flex-end; margin-bottom: 8px; }
+.markAll { font: inherit; font-size: 13px; background: none; border: 0; color: var(--ink); text-decoration: underline; cursor: pointer; padding: 4px 0; }
+.markAll:disabled { color: var(--ink-2); text-decoration: none; cursor: default; }
+.empty { color: var(--ink-2); margin: 24px 0; text-align: center; }
+.list { list-style: none; margin: 0; padding: 0; }
+.row { display: flex; flex-direction: column; gap: 2px; padding: 10px 0 10px 12px; border-bottom: 1px solid var(--line); border-left: 3px solid transparent; color: var(--ink-2); }
+.unread { color: var(--ink); font-weight: 600; border-left-color: var(--ink); }
+.when { font-size: 12px; font-weight: 400; color: var(--ink-2); }
