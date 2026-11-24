@@ -9,9 +9,13 @@ import {
   useProposeJoint,
 } from "../../api/familyQueries";
 import type { FamilyJoint, JointCandidate } from "../../api/types";
+import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { formatShortDate, todayIso } from "../../ui/dates";
+import { initialsOf } from "../../ui/format";
+import { ListRow } from "../../ui/ListRow";
 import { showMutationError } from "../../ui/mutationError";
+import { Section } from "../../ui/Section";
 import { useToast } from "../../ui/Toast";
 import { firstOfMonth, JOINT_COPY as C, recurringItems } from "./family";
 import styles from "./JointBudgetCard.module.css";
@@ -61,10 +65,9 @@ export function JointBudgetCard({ joint, candidates }: Props) {
   if (!joint) {
     body =
       list.length === 0 ? (
-        <p className={styles.text}>{C.inviteFirst}</p>
+        <span className={styles.note}>{C.inviteFirst}</span>
       ) : (
         <>
-          <p className={styles.text}>{C.intro}</p>
           <label className={styles.field}>
             <span className={styles.label}>Partner</span>
             <select
@@ -90,11 +93,9 @@ export function JointBudgetCard({ joint, candidates }: Props) {
               {`${chosen?.name ?? "Partner"}'s`}
             </label>
           </div>
-          <p className={styles.warn}>{C.setAside}</p>
+          <span className={styles.note}>{C.setAside}</span>
           <div className={styles.row}>
-            <button
-              type="button"
-              className={styles.primary}
+            <Button
               disabled={busy || !chosenId}
               onClick={() =>
                 void run(async () => {
@@ -104,18 +105,17 @@ export function JointBudgetCard({ joint, candidates }: Props) {
               }
             >
               Propose joint budget
-            </button>
+            </Button>
           </div>
         </>
       );
   } else if (joint.status === "Proposed") {
     body = joint.proposedByMe ? (
       <>
-        <p className={styles.text}>{C.waiting(joint.partnerName)}</p>
+        <ListRow title={C.waiting(joint.partnerName)} />
         <div className={styles.row}>
-          <button
-            type="button"
-            className={styles.ghost}
+          <Button
+            variant="secondary"
             disabled={busy}
             onClick={() =>
               void run(async () => {
@@ -125,16 +125,14 @@ export function JointBudgetCard({ joint, candidates }: Props) {
             }
           >
             Cancel request
-          </button>
+          </Button>
         </div>
       </>
     ) : (
       <>
-        <p className={styles.text}>{C.wants(joint.partnerName)}</p>
+        <ListRow title={C.wants(joint.partnerName)} />
         <div className={styles.row}>
-          <button
-            type="button"
-            className={styles.primary}
+          <Button
             disabled={busy}
             onClick={() =>
               void run(async () => {
@@ -144,10 +142,9 @@ export function JointBudgetCard({ joint, candidates }: Props) {
             }
           >
             Accept
-          </button>
-          <button
-            type="button"
-            className={styles.ghost}
+          </Button>
+          <Button
+            variant="secondary"
             disabled={busy}
             onClick={() =>
               void run(async () => {
@@ -157,7 +154,7 @@ export function JointBudgetCard({ joint, candidates }: Props) {
             }
           >
             Decline
-          </button>
+          </Button>
         </div>
       </>
     );
@@ -165,12 +162,18 @@ export function JointBudgetCard({ joint, candidates }: Props) {
     const showRecurring = !joint.ledgerIsMine && joint.personalRecurringCount > 0;
     body = (
       <>
-        <p className={styles.text}>{C.active(joint.partnerName)}</p>
+        <ListRow
+          leading={
+            <span className={styles.avatar} aria-hidden="true">
+              {initialsOf(joint.partnerName)}
+            </span>
+          }
+          title={joint.partnerName}
+        />
         {showRecurring && (
           <div className={styles.row}>
-            <button
-              type="button"
-              className={styles.ghost}
+            <Button
+              variant="secondary"
               disabled={busy}
               onClick={() =>
                 void run(async () => {
@@ -180,7 +183,7 @@ export function JointBudgetCard({ joint, candidates }: Props) {
               }
             >
               {`Bring my ${recurringItems(joint.personalRecurringCount)}`}
-            </button>
+            </Button>
           </div>
         )}
         {!joint.ledgerIsMine && (
@@ -193,9 +196,8 @@ export function JointBudgetCard({ joint, candidates }: Props) {
               max={todayIso()}
               onChange={(e) => setSince(e.target.value)}
             />
-            <button
-              type="button"
-              className={styles.ghost}
+            <Button
+              variant="secondary"
               disabled={busy || !since}
               onClick={() =>
                 void run(async () => {
@@ -205,7 +207,7 @@ export function JointBudgetCard({ joint, candidates }: Props) {
               }
             >
               Bring them in
-            </button>
+            </Button>
             {since === defaultSince && (
               <span className={styles.hint}>
                 {`${joint.personalTransactionCountThisMonth} since ${formatShortDate(since)}`}
@@ -214,17 +216,16 @@ export function JointBudgetCard({ joint, candidates }: Props) {
           </div>
         )}
         <div className={styles.row}>
-          <button type="button" className={styles.danger} disabled={busy} onClick={() => setConfirmLeave(true)}>
+          <Button variant="danger" disabled={busy} onClick={() => setConfirmLeave(true)}>
             Leave
-          </button>
+          </Button>
         </div>
       </>
     );
   }
 
   return (
-    <section className={styles.card} aria-label={C.title}>
-      {joint?.status !== "Active" && <h2 className={styles.h2}>{C.title}</h2>}
+    <Section title={C.title} aria-label={C.title}>
       {body}
       <ConfirmDialog
         open={confirmLeave}
@@ -242,6 +243,6 @@ export function JointBudgetCard({ joint, candidates }: Props) {
         }}
         onCancel={() => setConfirmLeave(false)}
       />
-    </section>
+    </Section>
   );
 }

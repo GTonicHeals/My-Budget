@@ -1,15 +1,14 @@
 import type { FamilyResource } from "../../api/types";
-import { formatMediumDate, isoDate } from "../../ui/dates";
+import { isoDate } from "../../ui/dates";
 import { plural } from "../../ui/format";
 
 export type Toast = { tone: "success" | "error"; text: string };
 
-export function partnerCount(n: number): string {
-  return n === 0 ? "" : `${n} ${plural(n, "partner", "partners")}`;
-}
+const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric" });
 
+/** "Partner since Jul 2026" */
 export function partnerSince(iso: string): string {
-  return "Partner since " + formatMediumDate(isoDate(new Date(iso)));
+  return "Partner since " + MONTH_YEAR.format(new Date(iso));
 }
 
 /** "in 3d" / "in 5h" / "in 12m" (floored, minimum 1m) or "expired". */
@@ -86,16 +85,14 @@ export function firstOfMonth(d: Date): string {
 
 export const JOINT_COPY = {
   title: "Joint budget",
-  intro: "Run one budget together: shared caps, everyone's income and spending in one place.",
-  setAside: "The other person's current budget is set aside (not deleted) while you share.",
-  inviteFirst: "Invite a partner first, then you can share one budget.",
-  waiting: (name: string) => `Waiting for ${name} to accept.`,
-  wants: (name: string) => `${name} wants to share one budget.`,
-  active: (name: string) => `Joint budget · with ${name}`,
+  setAside: "The other budget is set aside, not deleted.",
+  inviteFirst: "Invite a partner first",
+  waiting: (name: string) => `Waiting for ${name}`,
+  wants: (name: string) => `${name} wants a joint budget`,
   /** Partner side: they go back to their own budget. Ledger side: the partner keeps their edit share (spec Decision 9). */
   leaveConfirm: (ledgerIsMine: boolean, name: string) =>
     ledgerIsMine
-      ? `End the joint budget with ${name}? Anything ${name} brought in goes back to them. ${name} keeps edit access to your budget — remove it under Members.`
+      ? `End the joint budget with ${name}? Anything ${name} brought in goes back to them. ${name} keeps edit access to your budget. Remove it under Members.`
       : "Leave the joint budget? You'll go back to your own budget. Anything you brought in goes back with you; everything you added while joint stays in the joint budget.",
   proposed: "Joint budget proposed.",
   accepted: "You now share one budget.",

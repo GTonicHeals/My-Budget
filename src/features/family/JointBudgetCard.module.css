@@ -1,17 +1,11 @@
-.card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card, 12px); background: var(--surface); color: var(--ink); }
-.h2 { margin: 0; font: 600 16px var(--font-ui); color: var(--ink); }
-.text { margin: 0; font: 400 14px var(--font-ui); color: var(--ink); }
-.warn { margin: 0; font: 400 13px var(--font-ui); color: var(--ink-2); }
-.hint { font: 400 13px var(--font-ui); color: var(--ink-2); }
+.note { display: block; padding: 4px 0 8px; font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
+.hint { font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
+.avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--fill); color: var(--ink); font: 600 14px var(--font-ui); }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .label { font: 500 13px var(--font-ui); color: var(--ink-2); }
-.control, .date { min-height: 44px; padding: 0 12px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: 400 16px var(--font-ui); }
+.control, .date { min-height: 44px; padding: 0 12px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px; background: var(--fill); color: var(--ink); font: 400 16px var(--font-ui); }
+.radios input { accent-color: var(--ink); }
 .radios { display: flex; flex-wrap: wrap; gap: 16px; }
-.radio { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font: 400 14px var(--font-ui); }
-.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.primary, .ghost, .danger { min-height: 44px; padding: 0 16px; border-radius: var(--radius-pill, 999px); font: 500 14px var(--font-ui); cursor: pointer; }
-.primary { border: 0; background: var(--ink); color: var(--surface); }
-.ghost { border: 1px solid var(--line); background: transparent; color: var(--ink); }
-.danger { border: 1px solid var(--line); background: transparent; color: var(--ink-2); }
-.primary:disabled, .ghost:disabled, .danger:disabled { opacity: 0.6; cursor: default; }
-.primary:focus-visible, .ghost:focus-visible, .danger:focus-visible, .control:focus-visible, .date:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.radio { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font: 400 var(--t-body) var(--font-ui); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; }
+.control:focus-visible, .date:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

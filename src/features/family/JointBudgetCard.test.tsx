@@ -56,8 +56,8 @@ describe("JointBudgetCard", () => {
     const calls = setup();
     const user = userEvent.setup();
     renderCard(null);
-    expect(screen.getByText("Run one budget together: shared caps, everyone's income and spending in one place.")).toBeInTheDocument();
-    expect(screen.getByText("The other person's current budget is set aside (not deleted) while you share.")).toBeInTheDocument();
+    expect(screen.queryByText(/Run one budget together/)).toBeNull();
+    expect(screen.getByText("The other budget is set aside, not deleted.")).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText("Partner"), "u2");
     const group = screen.getByRole("radiogroup", { name: "Whose budget becomes the joint one" });
     await user.click(within(group).getByRole("radio", { name: "Sam's" }));
@@ -70,7 +70,7 @@ describe("JointBudgetCard", () => {
   test("shows invite-first copy when there are no candidates", () => {
     setup();
     renderCard(null, []);
-    expect(screen.getByText("Invite a partner first, then you can share one budget.")).toBeInTheDocument();
+    expect(screen.getByText("Invite a partner first")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Propose joint budget" })).not.toBeInTheDocument();
   });
 
@@ -78,7 +78,7 @@ describe("JointBudgetCard", () => {
     const calls = setup();
     const user = userEvent.setup();
     renderCard(jointFixture({ status: "Proposed", proposedByMe: true, partnerName: "Sam" }));
-    expect(screen.getByText("Waiting for Sam to accept.")).toBeInTheDocument();
+    expect(screen.getByText("Waiting for Sam")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cancel request" }));
     await waitFor(() => expect(calls.map((c) => c.path)).toEqual(["cancel"]));
     expect(await screen.findByText("Request cancelled.")).toBeInTheDocument();
@@ -88,7 +88,7 @@ describe("JointBudgetCard", () => {
     const calls = setup();
     const user = userEvent.setup();
     renderCard(jointFixture({ status: "Proposed", proposedByMe: false, partnerName: "Sam" }));
-    expect(screen.getByText("Sam wants to share one budget.")).toBeInTheDocument();
+    expect(screen.getByText("Sam wants a joint budget")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Decline" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Accept" }));
     await waitFor(() => expect(calls.map((c) => c.path)).toEqual(["accept"]));
@@ -108,7 +108,8 @@ describe("JointBudgetCard", () => {
     const calls = setup();
     const user = userEvent.setup();
     renderCard(jointFixture({ personalRecurringCount: 2, partnerName: "Sam" }));
-    expect(screen.getByText("Joint budget · with Sam")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Joint budget" })).toBeInTheDocument();
+    expect(screen.getByText("Sam")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Bring my 2 recurring items" }));
     await waitFor(() => expect(calls.map((c) => c.path)).toEqual(["import-recurring"]));
     expect(await screen.findByText("Brought 3 recurring items in.")).toBeInTheDocument();
@@ -130,7 +131,7 @@ describe("JointBudgetCard", () => {
     await user.click(screen.getByRole("button", { name: "Leave" }));
     expect(
       screen.getByText(
-        "End the joint budget with Sam? Anything Sam brought in goes back to them. Sam keeps edit access to your budget — remove it under Members.",
+        "End the joint budget with Sam? Anything Sam brought in goes back to them. Sam keeps edit access to your budget. Remove it under Members.",
       ),
     ).toBeInTheDocument();
   });

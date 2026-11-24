@@ -29,19 +29,27 @@ describe("MemberCard", () => {
     setup();
     const card = screen.getByRole("article", { name: "Sam Lee" });
     expect(within(card).getByText("SL")).toBeInTheDocument();
-    expect(within(card).getByText("Partner since Mar 14, 2026")).toBeInTheDocument();
+    expect(within(card).getByText("Partner since Mar 2026")).toBeInTheDocument();
     expect(screen.getByLabelText("Budget role for Sam Lee")).toHaveValue("Editor");
     expect(screen.getByLabelText("Role on Emergency fund for Sam Lee")).toHaveValue("Editor");
-    expect(options(screen.getByLabelText("Add goal access for Sam Lee"))).toEqual(["+ Add goal access…", "Holiday"]);
+    expect(options(screen.getByLabelText("Add goal access for Sam Lee"))).toEqual(["Add", "Holiday"]);
     expect(within(card).getByText("Car loan")).toBeInTheDocument();
-    expect(options(screen.getByLabelText("Add debt access for Sam Lee"))).toEqual(["+ Add debt access…", "Student loan"]);
+    expect(options(screen.getByLabelText("Add debt access for Sam Lee"))).toEqual(["Add", "Student loan"]);
+  });
+
+  test("shows Budget, Goals and Debts as three labelled rows", () => {
+    setup();
+    for (const label of ["Budget", "Goals", "Debts"]) expect(screen.getByRole("region", { name: label })).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Goals" })).getByText("Emergency fund")).toBeInTheDocument();
+    expect(screen.queryByText(/Add goal access/)).toBeNull();
   });
 
   test("Jo: no access rows and both pickers", () => {
     setup(jo);
     const budget = screen.getByRole("region", { name: "Budget" });
     expect(within(budget).getByText("No access")).toBeInTheDocument();
-    expect(options(screen.getByLabelText("Add goal access for Jo"))).toEqual(["+ Add goal access…", "Emergency fund", "Holiday"]);
+    expect(within(screen.getByRole("region", { name: "Debts" })).getByLabelText("Add debt access for Jo")).toHaveValue("");
+    expect(options(screen.getByLabelText("Add goal access for Jo"))).toEqual(["No access", "Emergency fund", "Holiday"]);
     expect(screen.queryByRole("button", { name: /^Remove (?!all ).* access for Jo$/ })).toBeNull();
   });
 

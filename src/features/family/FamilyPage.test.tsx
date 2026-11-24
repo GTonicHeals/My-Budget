@@ -74,8 +74,10 @@ describe("FamilyPage", () => {
     renderPage();
     expect(await screen.findAllByRole("article")).toHaveLength(2);
     expect(screen.getByRole("heading", { name: "Family", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText("2 partners")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Pending (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Members" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Invite" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Pending" })).toBeInTheDocument();
+    expect(screen.queryByText(/one-time link/)).toBeNull();
     expect(screen.getByText("pat@example.test")).toBeInTheDocument();
     expect(screen.getByText("Expires in 3d")).toBeInTheDocument();
     expect(screen.getByText("lee@example.test")).toBeInTheDocument();
@@ -217,11 +219,10 @@ describe("FamilyPage", () => {
   test("empty family", async () => {
     setup({ state: emptyFamilyFixture() });
     renderPage();
-    expect(
-      await screen.findByText("No partners yet. Send an invite — once they accept, manage their access here without another email."),
-    ).toBeInTheDocument();
-    expect(screen.getByText("No invitations waiting.")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Pending" })).toBeInTheDocument();
+    expect(await screen.findByText("No partners yet")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Pending" })).toBeNull();
+    expect(screen.queryByText("No invitations waiting.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
   });
 
   test("500 shows the error and Retry refetches", async () => {

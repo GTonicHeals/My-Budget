@@ -5,7 +5,6 @@ import {
   grantToast,
   inviteClears,
   inviteToast,
-  partnerCount,
   partnerSince,
   recurringItems,
   relExpiry,
@@ -20,14 +19,8 @@ const now = new Date(2026, 10, 21);
 const fx = familyFixture();
 
 describe("family display model", () => {
-  test("partner count", () => {
-    expect(partnerCount(0)).toBe("");
-    expect(partnerCount(1)).toBe("1 partner");
-    expect(partnerCount(3)).toBe("3 partners");
-  });
-
   test("partner since", () => {
-    expect(partnerSince("2026-03-14T12:00:00Z")).toBe("Partner since Mar 14, 2026");
+    expect(partnerSince("2026-03-14T12:00:00Z")).toBe("Partner since Mar 2026");
   });
 
   test("relExpiry", () => {

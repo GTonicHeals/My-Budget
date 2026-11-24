@@ -1,7 +1,8 @@
-import { CreditCard, Target, UserX, Wallet, X } from "lucide-react";
+import { UserX, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { FamilyMember, FamilyResource, ShareRole } from "../../api/types";
 import { initialsOf } from "../../ui/format";
+import { ListRow } from "../../ui/ListRow";
 import { partnerSince, unshared } from "./family";
 import styles from "./MemberCard.module.css";
 
@@ -24,7 +25,7 @@ interface Props {
 }
 
 function RoleSelect({ label, role, busy, onChange }: { label: string; role: ShareRole; busy: boolean; onChange(r: ShareRole): void }) {
-  if (role === "Owner") return <span className={styles.owner}>Owner</span>;
+  if (role === "Owner") return <span className={styles.value}>Owner</span>;
   return (
     <select className={`${styles.select} pm-tap`} aria-label={label} value={role} disabled={busy} onChange={(e) => onChange(e.target.value as ShareRole)}>
       <option value="Editor">Editor</option>
@@ -64,12 +65,10 @@ function AddSelect({ label, placeholder, items, busy, onPick }: { label: string;
   );
 }
 
-function Row({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
+function Row({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className={styles.row} aria-label={title}>
-      <h3 className={styles.rowTitle}>
-        {icon} {title}
-      </h3>
+      <span className={styles.label}>{title}</span>
       <div className={styles.rowBody}>{children}</div>
     </section>
   );
@@ -79,38 +78,38 @@ export function MemberCard({ member, ownedSavings, ownedDebts, busy, onEvent }: 
   const name = member.memberDisplay;
   const freeGoals = unshared(ownedSavings, member.sharedSavings.map((s) => s.savingsAccountId));
   const freeDebts = unshared(ownedDebts, member.sharedDebts.map((d) => d.debtId));
-  const noGoals = member.sharedSavings.length === 0 && freeGoals.length === 0;
-  const noDebts = member.sharedDebts.length === 0 && freeDebts.length === 0;
+  const noGoals = member.sharedSavings.length === 0;
+  const noDebts = member.sharedDebts.length === 0;
 
   return (
     <article className={styles.card} aria-label={name}>
-      <header className={styles.head}>
-        <span className={styles.avatar} aria-hidden="true">
-          {initialsOf(name)}
-        </span>
-        <div className={styles.who}>
-          <strong className={styles.name} title={name}>
-            {name}
-          </strong>
-          <span className={styles.since}>{partnerSince(member.memberSince)}</span>
-        </div>
-        <button type="button" className={`${styles.icon} pm-tap`} aria-label={`Remove all access for ${name}`} disabled={busy} onClick={() => onEvent({ kind: "removeAll" })}>
-          <UserX size={18} aria-hidden="true" />
-        </button>
-      </header>
+      <ListRow
+        leading={
+          <span className={styles.avatar} aria-hidden="true">
+            {initialsOf(name)}
+          </span>
+        }
+        title={name}
+        secondary={partnerSince(member.memberSince)}
+        trailing={
+          <button type="button" className={`${styles.icon} pm-tap`} aria-label={`Remove all access for ${name}`} disabled={busy} onClick={() => onEvent({ kind: "removeAll" })}>
+            <UserX size={18} aria-hidden="true" />
+          </button>
+        }
+      />
 
-      <Row icon={<Wallet size={16} aria-hidden="true" />} title="Budget">
+      <Row title="Budget">
         {member.budgetRole ? (
           <span className={styles.line}>
             <RoleSelect label={`Budget role for ${name}`} role={member.budgetRole} busy={busy} onChange={(role) => onEvent({ kind: "budgetRole", role })} />
             <RemoveButton label={`Remove budget access for ${name}`} busy={busy} onClick={() => onEvent({ kind: "revokeBudget" })} />
           </span>
         ) : (
-          <span className={styles.muted}>No access</span>
+          <span className={styles.value}>No access</span>
         )}
       </Row>
 
-      <Row icon={<Target size={16} aria-hidden="true" />} title="Goals">
+      <Row title="Goals">
         {member.sharedSavings.map((s) => (
           <span key={s.savingsAccountId} className={styles.line}>
             <span className={styles.item}>{s.name}</span>
@@ -119,26 +118,22 @@ export function MemberCard({ member, ownedSavings, ownedDebts, busy, onEvent }: 
           </span>
         ))}
         {freeGoals.length > 0 && (
-          <AddSelect label={`Add goal access for ${name}`} placeholder="+ Add goal access…" items={freeGoals} busy={busy} onPick={(id) => onEvent({ kind: "grantGoal", id })} />
+          <AddSelect label={`Add goal access for ${name}`} placeholder={noGoals ? "No access" : "Add"} items={freeGoals} busy={busy} onPick={(id) => onEvent({ kind: "grantGoal", id })} />
         )}
-        {noGoals && <span className={styles.muted}>No access</span>}
+        {noGoals && freeGoals.length === 0 && <span className={styles.value}>No access</span>}
       </Row>
 
-      <Row icon={<CreditCard size={16} aria-hidden="true" />} title="Debts">
-        {member.sharedDebts.length > 0 && (
-          <span className={styles.chips}>
-            {member.sharedDebts.map((d) => (
-              <span key={d.debtId} className={styles.chip}>
-                {d.name}
-                <RemoveButton label={`Remove ${d.name} access for ${name}`} busy={busy} onClick={() => onEvent({ kind: "revokeDebt", id: d.debtId })} />
-              </span>
-            ))}
+      <Row title="Debts">
+        {member.sharedDebts.map((d) => (
+          <span key={d.debtId} className={styles.line}>
+            <span className={styles.item}>{d.name}</span>
+            <RemoveButton label={`Remove ${d.name} access for ${name}`} busy={busy} onClick={() => onEvent({ kind: "revokeDebt", id: d.debtId })} />
           </span>
-        )}
+        ))}
         {freeDebts.length > 0 && (
-          <AddSelect label={`Add debt access for ${name}`} placeholder="+ Add debt access…" items={freeDebts} busy={busy} onPick={(id) => onEvent({ kind: "grantDebt", id })} />
+          <AddSelect label={`Add debt access for ${name}`} placeholder={noDebts ? "No access" : "Add"} items={freeDebts} busy={busy} onPick={(id) => onEvent({ kind: "grantDebt", id })} />
         )}
-        {noDebts && <span className={styles.muted}>No access</span>}
+        {noDebts && freeDebts.length === 0 && <span className={styles.value}>No access</span>}
       </Row>
     </article>
   );

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { Send, X } from "lucide-react";
+import { Send, Users, X } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { isAuthRedirect } from "../../api/client";
 import {
@@ -16,14 +16,18 @@ import {
   useSetSavingsRole,
 } from "../../api/familyQueries";
 import type { FamilyMember } from "../../api/types";
+import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
+import { EmptyState } from "../../ui/EmptyState";
+import { ListRow } from "../../ui/ListRow";
+import { PageHeader } from "../../ui/PageHeader";
+import { Section } from "../../ui/Section";
 import { showMutationError } from "../../ui/mutationError";
 import { useToast } from "../../ui/Toast";
 import {
   grantToast,
   inviteClears,
   inviteToast,
-  partnerCount,
   relExpiry,
   REMOVE_ALL_FAILED,
   removeAllMessage,
@@ -35,8 +39,6 @@ import { JointBudgetCard } from "./JointBudgetCard";
 import { MemberCard, type MemberEvent } from "./MemberCard";
 import styles from "./FamilyPage.module.css";
 
-const EMPTY_MEMBERS = "No partners yet. Send an invite — once they accept, manage their access here without another email.";
-const INVITE_SUB = "They'll get a one-time link to co-manage your budget (Editor). Fine-tune their access below once they accept.";
 
 export function FamilyPage() {
   const family = useFamily();
@@ -191,7 +193,7 @@ export function FamilyPage() {
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.heading}>Family</h1>
+      <PageHeader title="Family" />
       {failed ? (
         <div className={styles.error} role="alert">
           <p>Couldn't load your family sharing.</p>
@@ -213,29 +215,25 @@ export function FamilyPage() {
         <div className={styles.cols}>
           <div className={styles.main}>
             <JointBudgetCard joint={state.joint} candidates={state.jointCandidates} />
-            <div className={styles.panelHead}>
-              <h2 className={styles.h2}>Members</h2>
-              <span className={styles.hint}>{partnerCount(state.members.length)}</span>
-            </div>
-            {state.members.length === 0 ? (
-              <p className={styles.empty}>{EMPTY_MEMBERS}</p>
-            ) : (
-              state.members.map((m) => (
-                <MemberCard
-                  key={m.memberUserId}
-                  member={m}
-                  ownedSavings={state.ownedSavings}
-                  ownedDebts={state.ownedDebts}
-                  busy={busyMember === m.memberUserId}
-                  onEvent={(e) => void onMemberEvent(m, e)}
-                />
-              ))
-            )}
+            <Section title="Members" count={state.members.length > 0 ? state.members.length : undefined}>
+              {state.members.length === 0 ? (
+                <EmptyState icon={<Users size={20} />} title="No partners yet" />
+              ) : (
+                state.members.map((m) => (
+                  <MemberCard
+                    key={m.memberUserId}
+                    member={m}
+                    ownedSavings={state.ownedSavings}
+                    ownedDebts={state.ownedDebts}
+                    busy={busyMember === m.memberUserId}
+                    onEvent={(e) => void onMemberEvent(m, e)}
+                  />
+                ))
+              )}
+            </Section>
           </div>
           <div className={styles.side}>
-            <section className={styles.card}>
-              <h2 className={styles.h2}>Invite a partner</h2>
-              <p className={styles.sub}>{INVITE_SUB}</p>
+            <Section title="Invite">
               <form className={styles.form} onSubmit={(e) => void onInvite(e)} noValidate>
                 <input
                   type="email"
@@ -247,42 +245,36 @@ export function FamilyPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
-                <button type="submit" className={styles.btn} disabled={sending}>
-                  <Send size={16} aria-hidden="true" /> Send
-                </button>
+                <Button type="submit" icon={<Send size={16} />} disabled={sending}>
+                  Send
+                </Button>
               </form>
-            </section>
-            <section className={styles.card}>
-              <h2 className={styles.h2}>{pending.length > 0 ? `Pending (${pending.length})` : "Pending"}</h2>
-              {pending.length === 0 ? (
-                <p className={styles.muted}>No invitations waiting.</p>
-              ) : (
-                <ul className={styles.pending}>
-                  {pending.map((p) => {
-                    const rel = relExpiry(p.expiresAt);
-                    return (
-                      <li key={p.invitationId} className={styles.pendRow}>
-                        <div className={styles.pendInfo}>
-                          <strong className={styles.email} title={p.inviteeEmail}>
-                            {p.inviteeEmail}
-                          </strong>
-                          <span className={styles.expires}>{rel === "expired" ? "Expired" : `Expires ${rel}`}</span>
-                        </div>
+            </Section>
+            {pending.length > 0 && (
+              <Section title="Pending" count={pending.length}>
+                {pending.map((p) => {
+                  const rel = relExpiry(p.expiresAt);
+                  return (
+                    <ListRow
+                      key={p.invitationId}
+                      title={p.inviteeEmail}
+                      secondary={rel === "expired" ? "Expired" : `Expires ${rel}`}
+                      trailing={
                         <button
                           type="button"
-                          className={styles.icon}
+                          className={`${styles.icon} pm-tap`}
                           aria-label={`Cancel invitation to ${p.inviteeEmail}`}
                           disabled={cancelling}
                           onClick={() => void onCancelInvite(p.invitationId, p.resourceType)}
                         >
                           <X size={16} aria-hidden="true" />
                         </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </section>
+                      }
+                    />
+                  );
+                })}
+              </Section>
+            )}
           </div>
         </div>
       )}
