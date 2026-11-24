@@ -1,11 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { familyFixture } from "../../test/fixtures";
 import {
+  firstOfMonth,
   grantToast,
   inviteClears,
   inviteToast,
   partnerCount,
   partnerSince,
+  recurringItems,
   relExpiry,
   REMOVE_ALL_FAILED,
   removeAllMessage,
@@ -87,5 +89,15 @@ describe("family display model", () => {
       "Remove all access for Sam Lee? This revokes their budget share and every goal and debt they can see.",
     );
     expect(REMOVE_ALL_FAILED).toBe("Some access couldn't be removed. Please try again.");
+  });
+});
+
+describe("joint helpers", () => {
+  test("recurringItems pluralises", () => {
+    expect(recurringItems(1)).toBe("1 recurring item");
+    expect(recurringItems(3)).toBe("3 recurring items");
+  });
+  test("firstOfMonth is the 1st as yyyy-MM-dd", () => {
+    expect(firstOfMonth(new Date(2026, 10, 22))).toBe("2026-11-01");
   });
 });

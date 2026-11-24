@@ -73,3 +73,35 @@ export function removeAllMessage(name: string): string {
 }
 
 export const REMOVE_ALL_FAILED = "Some access couldn't be removed. Please try again.";
+
+/** "1 recurring item" / "3 recurring items". */
+export function recurringItems(n: number): string {
+  return `${n} recurring ${plural(n, "item", "items")}`;
+}
+
+/** The 1st of d's month as local "yyyy-MM-dd". */
+export function firstOfMonth(d: Date): string {
+  return isoDate(new Date(d.getFullYear(), d.getMonth(), 1));
+}
+
+export const JOINT_COPY = {
+  title: "Joint budget",
+  intro: "Run one budget together: shared caps, everyone's income and spending in one place.",
+  setAside: "The other person's current budget is set aside (not deleted) while you share.",
+  inviteFirst: "Invite a partner first, then you can share one budget.",
+  waiting: (name: string) => `Waiting for ${name} to accept.`,
+  wants: (name: string) => `${name} wants to share one budget.`,
+  active: (name: string) => `Joint budget · with ${name}`,
+  /** Partner side: they go back to their own budget. Ledger side: the partner keeps their edit share (spec Decision 9). */
+  leaveConfirm: (ledgerIsMine: boolean, name: string) =>
+    ledgerIsMine
+      ? `End the joint budget with ${name}? Anything ${name} brought in goes back to them. ${name} keeps edit access to your budget — remove it under Members.`
+      : "Leave the joint budget? You'll go back to your own budget. Anything you brought in goes back with you; everything you added while joint stays in the joint budget.",
+  proposed: "Joint budget proposed.",
+  accepted: "You now share one budget.",
+  declined: "Declined.",
+  cancelled: "Request cancelled.",
+  left: "You left the joint budget.",
+  broughtRecurring: (n: number) => `Brought ${recurringItems(n)} in.`,
+  broughtTransactions: (n: number) => `Brought ${n} ${plural(n, "transaction", "transactions")} in.`,
+};

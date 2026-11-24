@@ -17,6 +17,14 @@ export interface SettingsState {
   autoLockNextMonth: boolean;
   defaultTransactionBudgetOwnerId: string | null;
   jointBudgets: BudgetOwner[] | null;
+  joint: SettingsJoint | null;
+}
+
+/** The caller's Active joint budget; names only. */
+export interface SettingsJoint {
+  status: "Active";
+  ledgerIsMine: boolean;
+  partnerName: string;
 }
 
 export type BudgetGroup = "Essentials" | "Lifestyle" | "Goals";
@@ -515,6 +523,38 @@ export interface FamilyState {
   pending: FamilyPendingInvite[];
   ownedSavings: FamilyResource[];
   ownedDebts: FamilyResource[];
+  joint: FamilyJoint | null;
+  jointCandidates: JointCandidate[] | null;
+}
+
+export type JointStatus = "Proposed" | "Active";
+
+export interface FamilyJoint {
+  id: number;
+  status: JointStatus;
+  ledgerIsMine: boolean;
+  partnerName: string;
+  proposedByMe: boolean;
+  personalRecurringCount: number;
+  personalTransactionCountThisMonth: number;
+}
+
+export interface JointCandidate {
+  userId: string;
+  name: string;
+}
+
+export interface NotificationItem {
+  id: number;
+  kind: string;
+  text: string;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface NotificationFeed {
+  unread: number;
+  items: NotificationItem[];
 }
 
 /** Invite and grant responses echo the server status name. */

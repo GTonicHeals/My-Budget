@@ -5,6 +5,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useMonth } from "./MonthContext";
 import { useIsPhone } from "./useIsPhone";
+import { NotificationBell } from "./NotificationBell";
 import { extensions } from "./extensions";
 import {
   MORE_NAV,
@@ -84,6 +85,7 @@ function DesktopShell({ children }: { children: ReactNode }) {
           </DropdownMenu.Root>
         </nav>
         {showMonth && <MonthPicker />}
+        <NotificationBell />
         <button className={s.pill} onClick={openAdd}>+ Add</button>
       </header>
       <main className={s.main}>{children}</main>
@@ -103,6 +105,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
       <header className={s.phoneTop}>
         <Link to={href("/")} className={s.wordmark}>Budget</Link>
         {showsMonthPicker(pathname) && <MonthPicker short />}
+        <NotificationBell />
       </header>
       <main className={s.phoneMain}>{children}</main>
       <button className={s.fab} aria-label="Add transaction" onClick={openAdd}><Plus size={22} /></button>

@@ -5,7 +5,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, test } from "vitest";
 import { server } from "../test/server";
 import { familyFixture } from "../test/fixtures";
-import { removeAllAccess, useFamily, useGrantSavings, useInvite, useSetBudgetRole } from "./familyQueries";
+import {
+  BUDGET_CONTEXT_KEYS,
+  removeAllAccess,
+  useFamily,
+  useGrantSavings,
+  useInvite,
+  useLeaveJoint,
+  useSetBudgetRole,
+} from "./familyQueries";
 
 function setup() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -55,6 +63,24 @@ describe("family queries", () => {
     const res = await result.current.mutateAsync("pat@example.test");
     expect(body).toEqual({ email: "pat@example.test" });
     expect(res).toEqual({ status: "Sent" });
+  });
+
+  test("leaving the joint budget invalidates every budget-context query", async () => {
+    csrf();
+    server.use(http.post("/api/family/joint/leave", () => new HttpResponse(null, { status: 204 })));
+    const { client, wrapper } = setup();
+    const invalidated: unknown[] = [];
+    const original = client.invalidateQueries.bind(client);
+    client.invalidateQueries = ((filters?: { queryKey?: unknown[] }) => {
+      invalidated.push(filters?.queryKey?.[0]);
+      return original(filters);
+    }) as typeof client.invalidateQueries;
+    const { result } = renderHook(() => useLeaveJoint(), { wrapper });
+    await result.current.mutateAsync();
+    expect(BUDGET_CONTEXT_KEYS).toEqual(
+      expect.arrayContaining(["reports", "categoryActivity", "upcomingBills", "budgetLock", "accounts", "savings"]),
+    );
+    expect(invalidated).toEqual(expect.arrayContaining(["family", ...BUDGET_CONTEXT_KEYS]));
   });
 
   test("a failed role change still refetches the family", async () => {

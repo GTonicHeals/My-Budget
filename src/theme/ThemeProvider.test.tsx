@@ -12,7 +12,7 @@ import type { SettingsState, ThemeChoice } from "../api/types";
 function settings(theme: ThemeChoice): SettingsState {
   return {
     displayName: null, email: null, version: "1", defaultBudgetOwnerId: null, owners: [],
-    theme, autoLockNextMonth: false, defaultTransactionBudgetOwnerId: null, jointBudgets: null,
+    theme, autoLockNextMonth: false, defaultTransactionBudgetOwnerId: null, jointBudgets: null, joint: null,
   };
 }
 

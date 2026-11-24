@@ -31,6 +31,7 @@ import {
   roleToast,
   type Toast,
 } from "./family";
+import { JointBudgetCard } from "./JointBudgetCard";
 import { MemberCard, type MemberEvent } from "./MemberCard";
 import styles from "./FamilyPage.module.css";
 
@@ -211,6 +212,7 @@ export function FamilyPage() {
       ) : (
         <div className={styles.cols}>
           <div className={styles.main}>
+            <JointBudgetCard joint={state.joint} candidates={state.jointCandidates} />
             <div className={styles.panelHead}>
               <h2 className={styles.h2}>Members</h2>
               <span className={styles.hint}>{partnerCount(state.members.length)}</span>

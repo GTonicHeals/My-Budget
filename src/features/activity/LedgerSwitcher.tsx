@@ -7,11 +7,12 @@ interface Props {
   owners: BudgetOwner[];
   activeOwnerId: string;
   onChange(ownerId: string | null): void;
+  hidden?: boolean;
 }
 
 /** Picks whose ledger Activity shows. "" is your own. Renders nothing when there is only one ledger. */
-export function LedgerSwitcher({ owners, activeOwnerId, onChange }: Props) {
-  if (owners.length < 2) return null;
+export function LedgerSwitcher({ owners, activeOwnerId, onChange, hidden = false }: Props) {
+  if (hidden || owners.length < 2) return null;
   const self = owners.find((o) => o.isSelf);
   return (
     <div className={styles.wrap}>

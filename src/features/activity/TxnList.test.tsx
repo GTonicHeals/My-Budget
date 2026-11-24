@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { categoriesFixture, txnPageFixture } from "../../test/fixtures";
+import { categoriesFixture, txnPageFixture, txnRow } from "../../test/fixtures";
 import type { TransactionPage } from "../../api/types";
 import { parseFilters, type TxnFilters } from "./filters";
 import { TxnList } from "./TxnList";
@@ -44,7 +44,12 @@ describe("TxnList", () => {
   it("transfer tag and logged-by chip", () => {
     setup();
     expect(screen.getByText("Savings Transfer · transfer")).toBeInTheDocument();
-    expect(screen.getByText("logged by Sam")).toBeInTheDocument();
+    expect(screen.getByText("Added by Sam")).toBeInTheDocument();
+  });
+
+  it("chip reads 'Added by you' for the viewer's own joint rows", () => {
+    setup({ page: txnPageFixture({ items: [txnRow({ id: 1, loggedBy: "You" })] }) });
+    expect(screen.getByText("Added by you")).toBeInTheDocument();
   });
 
   it("edit and delete call back with the row", async () => {

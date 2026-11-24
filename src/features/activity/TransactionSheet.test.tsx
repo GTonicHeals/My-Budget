@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { BudgetOwner, TransactionInput, TransactionRow } from "../../api/types";
+import type { BudgetOwner, SettingsJoint, TransactionInput, TransactionRow } from "../../api/types";
 import {
   categoriesFixture,
   JOINT_OWNER,
@@ -60,8 +60,10 @@ function Harness({
   ledger = SELF_OWNER,
   joint = [],
   defaultOwner = null,
+  settingsJoint = null,
   onClosed,
 }: {
+  settingsJoint?: SettingsJoint | null;
   editing?: TransactionRow | null;
   ledger?: BudgetOwner;
   joint?: BudgetOwner[];
@@ -74,7 +76,7 @@ function Harness({
       open={open}
       editing={editing}
       ledger={ledger}
-      settings={settingsFixture({ jointBudgets: joint, defaultTransactionBudgetOwnerId: defaultOwner })}
+      settings={settingsFixture({ jointBudgets: joint, defaultTransactionBudgetOwnerId: defaultOwner, joint: settingsJoint })}
       onClose={() => {
         setOpen(false);
         onClosed?.();
@@ -181,6 +183,14 @@ describe("TransactionSheet", () => {
     await u.keyboard("{Enter}{Enter}");
     await screen.findByText("Added $5.00");
     expect(sent).toHaveLength(1);
+  });
+
+  test("shows no Budget select while joint", async () => {
+    renderWithProviders(
+      <Harness joint={[JOINT_OWNER]} settingsJoint={{ status: "Active", ledgerIsMine: true, partnerName: "Alex" }} />,
+    );
+    await screen.findByLabelText("Amount");
+    expect(screen.queryByLabelText("Budget")).not.toBeInTheDocument();
   });
 
   test("joint: with jointBudgets [Jo], picking Jo's budget loads ?ownerId=u3 categories, shows 'Counts toward their budget.', posts ownerId 'u3' and toasts 'Added $12.50 to Jo’s budget'", async () => {
