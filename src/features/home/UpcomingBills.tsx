@@ -15,7 +15,7 @@ export function UpcomingBills({ bills, addHref }: { bills: UpcomingBill[]; addHr
           {addHref && (
             <>
               {" · "}
-              <Link className={styles.link} to={addHref}>
+              <Link className={`${styles.link} pm-tap`} to={addHref}>
                 Add a bill
               </Link>
             </>
