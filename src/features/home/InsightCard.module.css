@@ -1,10 +1,5 @@
-.card { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-.ok { background: transparent; }
-.head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font: 500 15px var(--font-ui); color: var(--ink); }
-.body { margin: 0; font: 400 14px/1.5 var(--font-ui); color: var(--ink-2); }
+.card { margin-bottom: var(--gap-section); padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--group); }
+.head { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font: 600 var(--t-body) var(--font-ui); color: var(--ink); }
+.body { margin: 0; font: 400 var(--t-body) / 1.5 var(--font-ui); color: var(--ink-2); }
 .body strong { color: var(--ink); font-weight: 500; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.primary, .ghost { padding: 6px 14px; border-radius: var(--radius-pill); font: 500 14px var(--font-ui); cursor: pointer; }
-.primary { border: 0; background: var(--ink); color: var(--surface); }
-.primary:disabled { opacity: 0.5; cursor: default; }
-.ghost { border: 1px solid var(--line); background: transparent; color: var(--ink); }

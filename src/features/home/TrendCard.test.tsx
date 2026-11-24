@@ -23,21 +23,52 @@ describe("TrendCard", () => {
   it("requests 6 months by default and 12 on 1Y", async () => {
     const seen = track();
     renderWithProviders(<TrendCard isSelf />);
-    expect(screen.getByText("Spending by month")).toBeInTheDocument();
+    expect(await screen.findByText("Spending by month")).toBeInTheDocument();
     await waitFor(() => expect(seen).toContain("6"));
     await userEvent.click(screen.getByRole("button", { name: "1Y" }));
     await waitFor(() => expect(seen).toContain("12"));
   });
 
-  it("shows the empty message", async () => {
-    server.use(http.get("/api/reports", () => HttpResponse.json(emptyReportsFixture())));
-    renderWithProviders(<TrendCard isSelf />);
-    expect(await screen.findByText("No spending yet in this period.")).toBeInTheDocument();
+  it("legend swatches use the category identity colour", async () => {
+    track();
+    const { container } = renderWithProviders(<TrendCard isSelf />);
+    await screen.findByText("Spending by month");
+    const swatches = Array.from(container.querySelectorAll<HTMLElement>("li > span[aria-hidden]"));
+    expect(swatches.length).toBeGreaterThan(0);
+    expect(swatches[0].getAttribute("style")).toMatch(/var\(--cat-\d+\)|#/);
   });
 
-  it("notes that trends are the user's own when not self", async () => {
+  it("is hidden when no month has spend", async () => {
+    let asked = false;
+    server.use(http.get("/api/reports", () => ((asked = true), HttpResponse.json(emptyReportsFixture()))));
+    const { container } = renderWithProviders(<TrendCard isSelf />);
+    await waitFor(() => expect(asked).toBe(true));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByText("Spending by month")).toBeNull();
+    expect(container.textContent).not.toMatch(/No spending/);
+  });
+
+  it("is hidden when fewer than 2 months have spend", async () => {
+    server.use(
+      http.get("/api/reports", ({ request }) => {
+        const r = reportsFixture(Number(new URL(request.url).searchParams.get("months")));
+        const last = r.trend.length - 1;
+        return HttpResponse.json({
+          ...r,
+          categories: r.categories.map((c) => ({ ...c, monthlyMinor: c.monthlyMinor.map((v, i) => (i === last ? v : 0)) })),
+        });
+      }),
+    );
+    renderWithProviders(<TrendCard isSelf />);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText("Spending by month")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
+  });
+
+  it("renders nothing for a non-self owner", () => {
     track();
-    renderWithProviders(<TrendCard isSelf={false} />);
-    expect(screen.getByText("Trends show your own spending.")).toBeInTheDocument();
+    const { container } = renderWithProviders(<TrendCard isSelf={false} />);
+    expect(screen.queryByText("Spending by month")).toBeNull();
+    expect(container.textContent).toBe("");
   });
 });

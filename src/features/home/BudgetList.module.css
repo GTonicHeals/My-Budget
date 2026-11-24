@@ -1,16 +1,2 @@
-.list { display: flex; flex-direction: column; gap: 20px; }
-.group { display: flex; flex-direction: column; gap: 4px; }
-.groupHead { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 4px; }
-.groupName { margin: 0; font: 500 13px var(--font-ui); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
-.groupTotal { font: 400 13px var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.row { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 8px 0; border-top: 1px solid var(--line); }
-.who { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ink-2); flex: none; }
-.name { border: 0; padding: 0; background: none; color: var(--ink); font: 500 15px var(--font-ui); cursor: pointer; text-align: left; }
-.amounts { font: 400 14px var(--font-ui); color: var(--ink-2); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 4px; }
-.cap { border: 0; padding: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; text-decoration: underline dotted; }
-.input { width: 96px; height: 36px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--fill); color: var(--ink); font: inherit; font-size: 16px; }
-.bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
-.fill { height: 100%; background: var(--ink); }
-.warn { background: var(--warn); }
-.over { background: var(--over); }
+.total { font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
+.rows { display: flex; flex-direction: column; }

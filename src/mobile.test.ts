@@ -13,12 +13,6 @@ describe("iPhone guards", () => {
     expect(meta).toContain("viewport-fit=cover");
   });
 
-  it("keeps text inputs at 16px or more so iOS Safari does not zoom on focus", () => {
-    const rule = read("features/home/BudgetList.module.css").match(/\.input\s*\{([^}]*)\}/)?.[1] ?? "";
-    const size = Number(rule.match(/font-size:\s*(\d+)px/)?.[1] ?? 0);
-    expect(size).toBeGreaterThanOrEqual(16);
-  });
-
   it("form controls in ui/Field.module.css are 16px or more", () => {
     const rule = read("ui/Field.module.css").match(/\.control\s*\{([^}]*)\}/)?.[1] ?? "";
     const size = Number(rule.match(/font-size:\s*(\d+)px/)?.[1] ?? 0);

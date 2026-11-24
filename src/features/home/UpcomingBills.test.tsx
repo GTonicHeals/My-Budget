@@ -13,12 +13,12 @@ describe("UpcomingBills", () => {
     expect(rows[0]).toHaveTextContent("Internet");
     expect(rows[1]).toHaveTextContent("Streaming");
     expect(rows[2]).toHaveTextContent("Dec 1 · Rent");
-    expect(rows[2]).toHaveTextContent("$1,500.00");
+    expect(rows[2]).toHaveTextContent("$1,500");
   });
 
   it("shows the empty message", () => {
     render(<UpcomingBills bills={[]} />);
-    expect(screen.getByText("No bills in the next 45 days.")).toBeInTheDocument();
+    expect(screen.getByText(/No upcoming bills/)).toBeInTheDocument();
   });
 
   it("links to add a recurring bill from the empty state", () => {
@@ -27,6 +27,6 @@ describe("UpcomingBills", () => {
         <UpcomingBills bills={[]} addHref="/money/activity/recurring?add=1" />
       </MemoryRouter>,
     );
-    expect(screen.getByRole("link", { name: "Add a recurring bill" })).toHaveAttribute("href", "/money/activity/recurring?add=1");
+    expect(screen.getByRole("link", { name: "Add a bill" })).toHaveAttribute("href", "/money/activity/recurring?add=1");
   });
 });

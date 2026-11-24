@@ -4,7 +4,6 @@ import type { BudgetMonth, BudgetOwner, SettingsJoint } from "../../api/types";
 import { ApiError, isAuthRedirect } from "../../api/client";
 import { useBudgetMonth, useSetCap, useSettings, useUpcomingBills } from "../../api/queries";
 import { useMonth } from "../../shell/MonthContext";
-import { monthName } from "../../ui/dates";
 import { formatMoney } from "../../ui/format";
 import { useToast } from "../../ui/Toast";
 import { BudgetList } from "./BudgetList";
@@ -84,7 +83,6 @@ function HomeContent({ owners, owner, joint, onChangeOwner }: ContentProps) {
   const raising = useRef(false);
 
   const setUp = () => navigate(href("/budgets"));
-  const name = monthName(month);
 
   async function raise(data: BudgetMonth, categoryId: number, amountDollars: number) {
     if (raising.current) return;
@@ -118,7 +116,6 @@ function HomeContent({ owners, owner, joint, onChangeOwner }: ContentProps) {
       <div className={styles.stack} aria-busy="true">
         <Skeleton height={160} />
         <Skeleton height={240} />
-        <Skeleton height={96} />
         <Skeleton height={200} />
       </div>
     );
@@ -134,20 +131,22 @@ function HomeContent({ owners, owner, joint, onChangeOwner }: ContentProps) {
   } else {
     const data = monthQ.data;
     const timing = monthTiming(year, month, new Date());
+    const insight = pickInsight(data, timing);
     const sheetRow = sheetId !== null ? findRow(data, sheetId) : undefined;
     body = (
       <div className={styles.stack}>
-        <Hero month={data} timing={timing} monthName={name} readOnly={readOnly} onSetUpBudgets={setUp} />
+        <Hero month={data} timing={timing} readOnly={readOnly} onSetUpBudgets={setUp} />
         <TrendCard isSelf={isSelf} />
-        <InsightCard
-          insight={pickInsight(data, timing)}
-          readOnly={readOnly}
-          raising={setCap.isPending}
-          onRaise={(id, amount) => void raise(data, id, amount)}
-          onView={setSheetId}
-          onSetUp={setUp}
-        />
-        <BudgetList month={data} ownerId={ownerId} readOnly={readOnly} onOpenCategory={setSheetId} />
+        {insight && (
+          <InsightCard
+            insight={insight}
+            readOnly={readOnly}
+            raising={setCap.isPending}
+            onRaise={(id, amount) => void raise(data, id, amount)}
+            onView={setSheetId}
+          />
+        )}
+        <BudgetList month={data} onOpenCategory={setSheetId} />
         {isSelf &&
           (bills.data ? <UpcomingBills bills={bills.data} addHref={href("/activity/recurring?add=1")} /> : bills.isPending ? <Skeleton height={120} /> : null)}
         <CategoryActivitySheet

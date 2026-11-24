@@ -6,7 +6,7 @@ import type { MonthTiming } from "./timing";
 export type InsightPart = string | { bold: string };
 
 export interface Insight {
-  kind: "over" | "unbudgeted" | "pace" | "start" | "ok";
+  kind: "over" | "unbudgeted" | "pace";
   title: string;
   body: InsightPart[];
   /** Offers a one-tap budget edit; amountDollars is a whole-dollar base budget. */
@@ -18,9 +18,9 @@ const MINUS = "−";
 
 /**
  * The one thing most worth doing next, in priority order: worst overspend, unbudgeted spending,
- * a category burning faster than the month, else start/reassure. Ported from the legacy dashboard.
+ * a category burning faster than the month. Null when there is nothing worth flagging.
  */
-export function pickInsight(month: BudgetMonth, timing: MonthTiming): Insight {
+export function pickInsight(month: BudgetMonth, timing: MonthTiming): Insight | null {
   const rows: BudgetMonthRow[] = month.groups.flatMap((g) => g.categories);
 
   let worst: BudgetMonthRow | null = null;
@@ -80,7 +80,7 @@ export function pickInsight(month: BudgetMonth, timing: MonthTiming): Insight {
         unb.length > 1
           ? ` (and ${unb.length - 1} ${plural(unb.length - 1, "other category", "other categories")})`
           : "",
-        " with no budget set. Give it one so it counts toward your plan.",
+        " with no budget set.",
       ],
       raise: {
         categoryId: top.categoryId,
@@ -97,23 +97,12 @@ export function pickInsight(month: BudgetMonth, timing: MonthTiming): Insight {
       title: "Spending ahead of pace",
       body: [
         { bold: pace.name },
-        ` is ${pct}% used with ${timing.daysLeft} ${plural(timing.daysLeft, "day", "days")} left — about `,
+        ` is ${pct}% used with ${timing.daysLeft} ${plural(timing.daysLeft, "day", "days")} left. About `,
         { bold: `${money(Math.floor(pace.leftMinor / timing.daysLeft))}/day` },
         " keeps it on budget.",
       ],
       viewCategoryId: pace.categoryId,
     };
   }
-  if (!month.budgetedMinor) {
-    return {
-      kind: "start",
-      title: "Start your budget",
-      body: ["Set a monthly amount for the categories you spend in, and this card will flag anything going over."],
-    };
-  }
-  return {
-    kind: "ok",
-    title: "All on plan",
-    body: [`Every category is within its budget${timing.isCurrent ? " and on pace" : ""} this month. Nicely done.`],
-  };
+  return null;
 }

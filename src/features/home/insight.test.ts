@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { BudgetMonth, BudgetMonthRow } from "../../api/types";
 import { emptyMonthFixture, monthFixture } from "../../test/fixtures";
-import { pickInsight, type Insight } from "./insight";
+import { pickInsight as pick, type Insight } from "./insight";
 import { monthTiming } from "./timing";
 
+const pickInsight = (m: BudgetMonth, t: Parameters<typeof pick>[1]) => pick(m, t)!;
 const text = (i: Insight) => i.body.map((p) => (typeof p === "string" ? p : p.bold)).join("");
 const current = monthTiming(2026, 11, new Date(2026, 10, 21));
 const past = monthTiming(2026, 10, new Date(2026, 10, 21));
@@ -51,7 +52,7 @@ describe("pickInsight", () => {
     expect(i.kind).toBe("unbudgeted");
     expect(i.title).toBe("Spending without a budget");
     expect(i.raise).toEqual({ categoryId: 7, amountDollars: 62, label: "Budget $62 for Clothing" });
-    expect(text(i)).toBe("$62 went to Clothing with no budget set. Give it one so it counts toward your plan.");
+    expect(text(i)).toBe("$62 went to Clothing with no budget set.");
   });
 
   it("pace: day 10 of 30 with 60% spent", () => {
@@ -60,26 +61,21 @@ describe("pickInsight", () => {
     const i = pickInsight(m, t);
     expect(i.kind).toBe("pace");
     expect(i.title).toBe("Spending ahead of pace");
-    expect(text(i)).toBe("Groceries is 60% used with 21 days left — about $11/day keeps it on budget.");
+    expect(text(i)).toBe("Groceries is 60% used with 21 days left. About $11/day keeps it on budget.");
     expect(i.raise).toBeUndefined();
   });
 
   it("no pace insight for a past month", () => {
     const m = withRows((r) => (r.categoryId === 3 ? { ...calm(r), spentMinor: 36000, leftMinor: 24000 } : calm(r)));
-    expect(pickInsight(m, past).kind).toBe("ok");
+    expect(pick(m, past)).toBeNull();
   });
 
-  it("empty month: start", () => {
-    const i = pickInsight(emptyMonthFixture(), current);
-    expect(i.kind).toBe("start");
-    expect(i.title).toBe("Start your budget");
+  it("empty month: no insight (the hero carries the setup action)", () => {
+    expect(pick(emptyMonthFixture(), current)).toBeNull();
   });
 
-  it("all fine: on plan, mentions pace only for the current month", () => {
-    const m = withRows(calm);
-    const a = pickInsight(m, current);
-    expect(a.title).toBe("All on plan");
-    expect(text(a)).toBe("Every category is within its budget and on pace this month. Nicely done.");
-    expect(text(pickInsight(m, past))).toBe("Every category is within its budget this month. Nicely done.");
+  it("all fine: no insight", () => {
+    expect(pick(withRows(calm), current)).toBeNull();
+    expect(pick(withRows(calm), past)).toBeNull();
   });
 });

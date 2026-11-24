@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { isAuthRedirect } from "../../api/client";
 import { useReports } from "../../api/queries";
+import { Section } from "../../ui/Section";
 import { StackedColumns } from "../../ui/StackedColumns";
 import { stackCategories } from "./stack";
 import styles from "./TrendCard.module.css";
@@ -11,15 +12,22 @@ const RANGES = [
   { label: "1Y", months: 12 },
 ] as const;
 
+/** Spending by month. Renders nothing when there is no trend to show (own data only, 2+ months with spend). */
 export function TrendCard({ isSelf }: { isSelf: boolean }) {
   const [months, setMonths] = useState<3 | 6 | 12>(6);
   const { data, isError, error } = useReports(months);
-  const series = data ? stackCategories(data.categories) : [];
+  if (!isSelf) return null;
+  if (isError && !isAuthRedirect(error)) return <p className={styles.note}>Could not load spending.</p>;
+  if (!data) return null;
+
+  const series = stackCategories(data.categories);
+  const monthsWithSpend = data.trend.filter((_, i) => series.some((s) => (s.values[i] ?? 0) > 0)).length;
+  if (monthsWithSpend < 2) return null;
 
   return (
-    <section className={styles.card} aria-labelledby="trend-title">
-      <div className={styles.head}>
-        <h2 id="trend-title" className={styles.title}>Spending by month</h2>
+    <Section
+      title="Spending by month"
+      action={
         <div className={styles.chips} role="group" aria-label="Range">
           {RANGES.map((r) => (
             <button
@@ -33,13 +41,9 @@ export function TrendCard({ isSelf }: { isSelf: boolean }) {
             </button>
           ))}
         </div>
-      </div>
-      {!isSelf && <p className={styles.note}>Trends show your own spending.</p>}
-      {isError && !isAuthRedirect(error) && <p className={styles.note}>Could not load spending.</p>}
-      {data && series.length === 0 && <p className={styles.note}>No spending yet in this period.</p>}
-      {data && series.length > 0 && (
-        <StackedColumns labels={data.trend.map((t) => t.label)} series={series} ariaLabel="Spending by month, stacked by category" />
-      )}
-    </section>
+      }
+    >
+      <StackedColumns labels={data.trend.map((t) => t.label)} series={series} ariaLabel="Spending by month, stacked by category" />
+    </Section>
   );
 }

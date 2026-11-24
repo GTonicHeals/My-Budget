@@ -64,10 +64,17 @@ describe("HomePage", () => {
     expect(screen.queryByRole("group", { name: "Budget" })).not.toBeInTheDocument();
   });
 
+  it("renders no praise copy", async () => {
+    const { container } = setup({ month: () => ({ ...monthFixture(), groups: monthFixture().groups.map((g) => ({ ...g, categories: g.categories.map((c) => ({ ...c, status: "Good" as const, spentMinor: 0, leftMinor: c.budgetMinor })) })) }) });
+    await screen.findByLabelText("Budget summary");
+    expect(container.textContent).not.toMatch(/Nicely done|All on plan/);
+    expect(screen.queryByLabelText("Insight")).not.toBeInTheDocument();
+  });
+
   it("renders hero, trend, insight, budgets and bills", async () => {
     setup();
     expect(await screen.findByLabelText("Budget summary")).toBeInTheDocument();
-    expect(screen.getByText("Spending by month")).toBeInTheDocument();
+    expect(await screen.findByText("Spending by month")).toBeInTheDocument();
     expect(screen.getByLabelText("Insight")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Essentials" })).toBeInTheDocument();
     expect(await screen.findByText("Internet")).toBeInTheDocument();
@@ -106,12 +113,11 @@ describe("HomePage", () => {
   it("switching to a non-self owner refetches with ownerId and goes read-only", async () => {
     const { monthCalls } = setup({ settings: settingsFixture({ owners: [SELF_OWNER, OTHER_OWNER] }) });
     expect(await screen.findByText("Internet")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "$600.00" })).toBeInTheDocument();
+    expect(await screen.findByText("Spending by month")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Sam/ }));
     await waitFor(() => expect(monthCalls).toContain("u2"));
-    expect(await screen.findByText("Trends show your own spending.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Spending by month")).not.toBeInTheDocument());
     expect(screen.queryByText("Upcoming bills")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "$600.00" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Raise budget to/ })).not.toBeInTheDocument();
     expect(screen.getByText(/read-only/)).toBeInTheDocument();
   });
@@ -172,9 +178,10 @@ describe("HomePage", () => {
 
   it("renders the empty fixtures without NaN", async () => {
     const { container } = setup({ empty: true });
-    expect(await screen.findByText(/No budgets for November yet/)).toBeInTheDocument();
-    expect(await screen.findByText("No spending yet in this period.")).toBeInTheDocument();
-    expect(await screen.findByText("No bills in the next 45 days.")).toBeInTheDocument();
+    expect(await screen.findByText(/No budgets yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/No upcoming bills/)).toBeInTheDocument();
+    expect(screen.queryByText("Spending by month")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Insight")).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/NaN|Infinity|\$-0/);
   });
 });

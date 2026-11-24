@@ -1,102 +1,78 @@
 import type { BudgetMonth } from "../../api/types";
 import { formatMoney, plural } from "../../ui/format";
+import { Button } from "../../ui/Button";
+import { StatRow } from "../../ui/Stat";
 import type { monthTiming } from "./timing";
 import styles from "./Hero.module.css";
 
 interface HeroProps {
   month: BudgetMonth;
   timing: ReturnType<typeof monthTiming>;
-  /** Month name only, e.g. "November". */
-  monthName: string;
   readOnly: boolean;
   onSetUpBudgets(): void;
 }
 
-export function Hero({ month, timing, monthName, readOnly, onSetUpBudgets }: HeroProps) {
+const money = (minor: number, sign = false) => formatMoney(minor, { cents: "auto", sign });
+
+export function Hero({ month, timing, readOnly, onSetUpBudgets }: HeroProps) {
   const budgeted = month.budgetedMinor;
   const spent = month.spentMinor;
   const left = month.leftToSpendMinor;
-  const income = month.incomeMinor;
-  const upcoming = month.upcomingIncomeMinor || 0;
-  const unbudgeted = month.unbudgetedSpentMinor || 0;
   const net = month.netMinor;
+  const unbudgeted = month.unbudgetedSpentMinor || 0;
   const hasBudget = budgeted > 0;
   const over = hasBudget && left < 0;
-  const nCats = month.groups.reduce((n, g) => n + g.categories.filter((c) => c.hasBudget).length, 0);
+  const warn = hasBudget && !over && spent / budgeted >= 0.9;
 
   let tail = "";
   if (timing.isCurrent && left > 0 && timing.daysLeft >= 1) {
-    tail = ` · about ${formatMoney(Math.floor(left / timing.daysLeft))}/day for the ${timing.daysLeft} ${plural(timing.daysLeft, "day", "days")} left`;
-  } else if (timing.isCurrent && over && timing.daysLeft >= 1) {
-    tail = ` · ${timing.daysLeft} ${plural(timing.daysLeft, "day", "days")} still to go`;
+    tail = ` · ${formatMoney(Math.floor(left / timing.daysLeft), { cents: false })}/day for ${timing.daysLeft} ${plural(timing.daysLeft, "day", "days")}`;
   } else if (timing.isPast) {
-    tail = ` · ${monthName} is closed`;
+    tail = " · closed";
   } else if (timing.isFuture) {
-    tail = " · this month hasn't started";
+    tail = " · not started";
   }
-
-  const pct = hasBudget ? Math.round((spent / budgeted) * 100) : null;
-  const netText =
-    !income && !spent
-      ? "nothing in or out yet"
-      : net >= 0
-        ? "earned more than spent"
-        : upcoming > 0
-          ? `${formatMoney(upcoming)} income still to come`
-          : "spent more than earned";
-
-  const stats = [
-    {
-      label: "Income",
-      value: formatMoney(income),
-      meta: upcoming > 0 ? `+ ${formatMoney(upcoming)} scheduled` : "received this month",
-    },
-    {
-      label: "Budgeted",
-      value: formatMoney(budgeted),
-      meta: nCats ? `across ${nCats} ${plural(nCats, "category", "categories")}` : "nothing budgeted yet",
-    },
-    { label: "Spent", value: formatMoney(spent), meta: pct === null ? "no budgets set" : `${pct}% of budget` },
-    { label: "Net", value: formatMoney(net, { sign: true }), meta: netText },
-  ];
 
   return (
     <section className={styles.hero} aria-label="Budget summary">
-      <p className={styles.eyebrow}>
-        {over ? "Over budget" : "Left to spend"} · {monthName}
-      </p>
-      <p className={`${styles.big} ${over ? styles.over : ""}`}>
-        {hasBudget ? formatMoney(Math.abs(left)) : formatMoney(0)}
-      </p>
+      <p className={styles.label}>Left to spend</p>
+      <p className={`${styles.big} num ${over ? styles.over : ""}`}>{money(hasBudget ? left : 0)}</p>
       {hasBudget ? (
         <p className={styles.status}>
-          <span className={over ? styles.over : styles.pos}>{over ? "Over budget" : "On track"}</span>
-          {` · ${formatMoney(spent)} of ${formatMoney(budgeted)} spent${tail}`}
-          {unbudgeted > 0 && (
-            <span className={styles.note}>
-              Includes {formatMoney(unbudgeted)} spent in categories without a budget.
-            </span>
+          {over && (
+            <>
+              <span className={styles.over}>Over budget</span>
+              {" · "}
+            </>
           )}
+          {warn && (
+            <>
+              <span className={styles.warn}>At risk</span>
+              {" · "}
+            </>
+          )}
+          {`${money(spent)} of ${money(budgeted)} spent${tail}`}
+          {unbudgeted > 0 && <span className={styles.note}>{money(unbudgeted)} unbudgeted</span>}
         </p>
       ) : (
         <p className={styles.status}>
-          {`No budgets for ${monthName} yet — set a monthly amount per category to track what's left.`}
+          No budgets yet
           {!readOnly && (
-            <button type="button" className={styles.setup} onClick={onSetUpBudgets}>
+            <Button size="sm" className={styles.setup} onClick={onSetUpBudgets}>
               Set up budgets
-            </button>
+            </Button>
           )}
         </p>
       )}
-      <dl className={styles.stats}>
-        {stats.map((s) => (
-          <div key={s.label} className={styles.stat}>
-            <dt>{s.label}</dt>
-            <dd className={styles.value}>{s.value}</dd>
-            <dd className={styles.meta}>{s.meta}</dd>
-          </div>
-        ))}
-      </dl>
+      <StatRow
+        label="Month totals"
+        stats={[
+          { label: "Income", value: money(month.incomeMinor) },
+          { label: "Budgeted", value: money(budgeted) },
+          { label: "Spent", value: money(spent) },
+          { label: "Net", value: money(net, true), tone: net > 0 ? "pos" : net < 0 ? "over" : undefined },
+        ]}
+      />
     </section>
   );
 }

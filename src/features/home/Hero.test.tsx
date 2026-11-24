@@ -8,60 +8,80 @@ import { monthTiming } from "./timing";
 const current = monthTiming(2026, 11, new Date(2026, 10, 21)); // 10 days left
 const past = monthTiming(2026, 10, new Date(2026, 10, 21));
 const noop = () => {};
+const hero = (m = monthFixture(), timing = current, readOnly = false) => (
+  <Hero month={m} timing={timing} readOnly={readOnly} onSetUpBudgets={noop} />
+);
 
 describe("Hero", () => {
-  it("shows left to spend, on track and per-day for the current month", () => {
-    const m = monthFixture();
-    const { container } = render(<Hero month={m} timing={current} monthName="November" readOnly={false} onSetUpBudgets={noop} />);
-    expect(screen.getByText("Left to spend · November")).toBeInTheDocument();
-    expect(screen.getByText(formatMoney(m.leftToSpendMinor))).toBeInTheDocument();
-    expect(screen.getByText("On track")).toBeInTheDocument();
-    const perDay = formatMoney(Math.floor(m.leftToSpendMinor / 10));
-    expect(container.textContent).toContain(`about ${perDay}/day for the 10 days left`);
+  it("shows the left-to-spend label (sentence case) and an auto-cents figure", () => {
+    const m = { ...monthFixture(), leftToSpendMinor: 123400 };
+    const { container } = render(hero(m));
+    const label = screen.getByText("Left to spend");
+    expect(label.className).not.toMatch(/upper/i);
+    expect(screen.getByText("$1,234")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/Nicely done|On track/);
   });
 
-  it("shows the absolute amount when over budget", () => {
+  it("keeps cents when the figure has them", () => {
+    render(hero({ ...monthFixture(), leftToSpendMinor: 123456 }));
+    expect(screen.getByText("$1,234.56")).toBeInTheDocument();
+  });
+
+  it("status line is 'spent of budget · per day for N days'", () => {
+    const m = { ...monthFixture(), budgetedMinor: 286700, spentMinor: 0, leftToSpendMinor: 286700 };
+    const { container } = render(hero(m));
+    const perDay = formatMoney(Math.floor(286700 / 10), { cents: false });
+    expect(container.textContent).toContain(`$0 of $2,867 spent · ${perDay}/day for 10 days`);
+  });
+
+  it("renders no status word when healthy", () => {
+    const m = { ...monthFixture(), budgetedMinor: 100000, spentMinor: 20000, leftToSpendMinor: 80000 };
+    render(hero(m));
+    expect(screen.queryByText("Over budget")).toBeNull();
+    expect(screen.queryByText("At risk")).toBeNull();
+  });
+
+  it("renders a warn status word near the limit", () => {
+    const m = { ...monthFixture(), budgetedMinor: 100000, spentMinor: 95000, leftToSpendMinor: 5000 };
+    render(hero(m));
+    expect(screen.getByText("At risk").className).toMatch(/warn/);
+  });
+
+  it("renders an over status word and negative figure when over", () => {
     const m = { ...monthFixture(), leftToSpendMinor: -4500 };
-    const { container } = render(<Hero month={m} timing={current} monthName="November" readOnly={false} onSetUpBudgets={noop} />);
-    expect(screen.getByText("Over budget · November")).toBeInTheDocument();
-    expect(screen.getByText("$45.00")).toBeInTheDocument();
-    expect(screen.getByText("$45.00").className).toMatch(/over/);
-    expect(container.textContent).toContain("10 days still to go");
+    render(hero(m));
+    expect(screen.getByText("Over budget").className).toMatch(/over/);
+    expect(screen.getByText("-$45").className).toMatch(/over/);
   });
 
   it("offers setup when nothing is budgeted, hidden when read-only", () => {
-    const { container, rerender } = render(
-      <Hero month={emptyMonthFixture()} timing={current} monthName="November" readOnly={false} onSetUpBudgets={noop} />,
-    );
-    expect(container.textContent).toContain("No budgets for November yet");
+    const { container, rerender } = render(hero(emptyMonthFixture()));
+    expect(container.textContent).toContain("No budgets yet");
     expect(screen.getByRole("button", { name: "Set up budgets" })).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/NaN|Infinity|\$-/);
-    rerender(<Hero month={emptyMonthFixture()} timing={current} monthName="November" readOnly onSetUpBudgets={noop} />);
+    rerender(hero(emptyMonthFixture(), current, true));
     expect(screen.queryByRole("button", { name: "Set up budgets" })).not.toBeInTheDocument();
   });
 
-  it("says the month is closed when past", () => {
-    const { container } = render(<Hero month={monthFixture()} timing={past} monthName="October" readOnly={false} onSetUpBudgets={noop} />);
-    expect(container.textContent).toContain("October is closed");
+  it("marks a past month closed", () => {
+    const { container } = render(hero(monthFixture(), past));
+    expect(container.textContent).toContain("closed");
   });
 
-  it("shows the unbudgeted note only when there is unbudgeted spend", () => {
+  it("shows the unbudgeted amount only when there is unbudgeted spend", () => {
     const m = monthFixture();
-    const { container, rerender } = render(<Hero month={m} timing={current} monthName="November" readOnly={false} onSetUpBudgets={noop} />);
+    const { container, rerender } = render(hero(m));
     expect(m.unbudgetedSpentMinor).toBeGreaterThan(0);
-    expect(container.textContent).toContain("spent in categories without a budget");
-    rerender(<Hero month={{ ...m, unbudgetedSpentMinor: 0 }} timing={current} monthName="November" readOnly={false} onSetUpBudgets={noop} />);
-    expect(container.textContent).not.toContain("without a budget");
+    expect(container.textContent).toContain("unbudgeted");
+    rerender(hero({ ...m, unbudgetedSpentMinor: 0 }));
+    expect(container.textContent).not.toContain("unbudgeted");
   });
 
-  it("renders the four summary stats", () => {
-    render(<Hero month={monthFixture()} timing={current} monthName="November" readOnly={false} onSetUpBudgets={noop} />);
+  it("stat row has exactly the four stats and no caption text", () => {
+    const { container } = render(hero());
+    const totals = screen.getByLabelText("Month totals");
     for (const l of ["Income", "Budgeted", "Spent", "Net"]) expect(screen.getByText(l)).toBeInTheDocument();
-  });
-
-  it("says the month has not started when in the future", () => {
-    const future = monthTiming(2026, 12, new Date(2026, 10, 21));
-    const { container } = render(<Hero month={monthFixture()} timing={future} monthName="December" readOnly={false} onSetUpBudgets={noop} />);
-    expect(container.textContent).toContain("this month hasn't started");
+    expect(totals.children).toHaveLength(4);
+    expect(container.textContent).not.toMatch(/received this month|across|of budget|nothing in or out|scheduled/);
   });
 });

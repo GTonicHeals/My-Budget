@@ -1,4 +1,5 @@
-import { Check, Clock, TriangleAlert } from "lucide-react";
+import { Clock, TriangleAlert } from "lucide-react";
+import { Button } from "../../ui/Button";
 import type { Insight } from "./insight";
 import styles from "./InsightCard.module.css";
 
@@ -9,15 +10,13 @@ interface InsightCardProps {
   raising?: boolean;
   onRaise(categoryId: number, amountDollars: number): void;
   onView(categoryId: number): void;
-  onSetUp(): void;
 }
 
-export function InsightCard({ insight, readOnly, raising = false, onRaise, onView, onSetUp }: InsightCardProps) {
-  const calm = insight.kind === "start" || insight.kind === "ok";
-  const Icon = insight.kind === "pace" ? Clock : calm ? Check : TriangleAlert;
+export function InsightCard({ insight, readOnly, raising = false, onRaise, onView }: InsightCardProps) {
+  const Icon = insight.kind === "pace" ? Clock : TriangleAlert;
   const { raise, viewCategoryId } = insight;
   return (
-    <section className={`${styles.card} ${calm ? styles.ok : ""}`} aria-label="Insight">
+    <section className={styles.card} aria-label="Insight">
       <h3 className={styles.head}>
         <Icon size={18} aria-hidden="true" />
         {insight.title}
@@ -25,27 +24,17 @@ export function InsightCard({ insight, readOnly, raising = false, onRaise, onVie
       <p className={styles.body}>
         {insight.body.map((p, i) => (typeof p === "string" ? p : <strong key={i}>{p.bold}</strong>))}
       </p>
-      {!readOnly && (raise || viewCategoryId !== undefined || insight.kind === "start") && (
+      {!readOnly && (raise || viewCategoryId !== undefined) && (
         <div className={styles.actions}>
           {raise && (
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={raising}
-              onClick={() => onRaise(raise.categoryId, raise.amountDollars)}
-            >
+            <Button size="sm" disabled={raising} onClick={() => onRaise(raise.categoryId, raise.amountDollars)}>
               {raise.label}
-            </button>
+            </Button>
           )}
           {viewCategoryId !== undefined && (
-            <button type="button" className={styles.ghost} onClick={() => onView(viewCategoryId)}>
+            <Button size="sm" variant="ghost" onClick={() => onView(viewCategoryId)}>
               View transactions
-            </button>
-          )}
-          {insight.kind === "start" && (
-            <button type="button" className={styles.primary} onClick={onSetUp}>
-              Set up budgets
-            </button>
+            </Button>
           )}
         </div>
       )}
