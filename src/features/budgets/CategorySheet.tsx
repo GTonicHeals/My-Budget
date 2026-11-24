@@ -1,38 +1,40 @@
 import { useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
-import { useCreateCategory, useUpdateCategory } from "../../api/queries";
+import { useCreateCategory, useSetCategoryGroup, useUpdateCategory } from "../../api/queries";
 import type { BudgetGroup, CategoryAdmin, CategoryKind } from "../../api/types";
 import field from "../../ui/Field.module.css";
 import { Sheet } from "../../ui/Sheet";
 import { useToast } from "../../ui/Toast";
-import { GROUP_ORDER, GROUP_SWATCH, SWATCHES, swatchesFor } from "./categories";
+import { GROUP_ORDER, SWATCHES, swatchesFor } from "./categories";
 import styles from "./CategorySheet.module.css";
 
 interface Props {
   open: boolean;
   editing: CategoryAdmin | null;
   onClose(): void;
+  onArchive?(c: CategoryAdmin): void;
 }
 
-export function CategorySheet({ open, editing, onClose }: Props) {
+export function CategorySheet({ open, editing, onClose, onArchive }: Props) {
   return (
     <Sheet open={open} onClose={onClose} title={editing ? "Edit category" : "New category"}>
       {/* Mounted only while open, so every open starts from fresh initial state. */}
-      <CategoryForm editing={editing} onClose={onClose} />
+      <CategoryForm editing={editing} onClose={onClose} onArchive={onArchive} />
     </Sheet>
   );
 }
 
-function CategoryForm({ editing, onClose }: Omit<Props, "open">) {
+function CategoryForm({ editing, onClose, onArchive }: Omit<Props, "open">) {
   const toast = useToast();
   const create = useCreateCategory();
   const update = useUpdateCategory();
+  const setGroupMut = useSetCategoryGroup();
   const uid = useId();
   const saving = useRef(false);
 
   const [name, setName] = useState(editing?.name ?? "");
   const [kind, setKind] = useState<CategoryKind>("Expense");
-  const [group, setGroup] = useState<BudgetGroup>("Essentials");
+  const [group, setGroup] = useState<BudgetGroup>(editing?.group ?? "Essentials");
   const swatches = swatchesFor(editing?.colorHex ?? null);
   const [color, setColor] = useState(
     editing?.colorHex && swatches.includes(editing.colorHex) ? editing.colorHex : SWATCHES[0],
@@ -58,6 +60,9 @@ function CategoryForm({ editing, onClose }: Omit<Props, "open">) {
           id: editing.id,
           input: { name: trimmed, colorHex: color, showWeekly: showWeekly && weekly },
         });
+        if (group !== editing.group && editing.kind === "Expense") {
+          await setGroupMut.mutateAsync({ id: editing.id, group });
+        }
         onClose();
         toast.success("Saved changes");
       } else {
@@ -124,7 +129,7 @@ function CategoryForm({ editing, onClose }: Omit<Props, "open">) {
         </div>
       )}
 
-      {!editing && kind === "Expense" && (
+      {(editing ? editing.kind : kind) === "Expense" && (
         <div className={field.field}>
           <span className={field.label} id={`${uid}-group`}>
             Group
@@ -138,7 +143,6 @@ function CategoryForm({ editing, onClose }: Omit<Props, "open">) {
                 aria-pressed={group === g}
                 onClick={() => setGroup(g)}
               >
-                <span className={styles.dot} style={{ background: GROUP_SWATCH[g] }} aria-hidden="true" />
                 {g}
               </button>
             ))}
@@ -185,13 +189,15 @@ function CategoryForm({ editing, onClose }: Omit<Props, "open">) {
               Show weekly
             </span>
           </div>
-          <p className={field.hint}>
-            See this budget as a weekly amount on the Budgets page, e.g. $700/mo ≈ $158/wk.
-          </p>
         </div>
       )}
 
       <div className={field.actions}>
+        {editing && onArchive && (
+          <button type="button" className={field.ghost} onClick={() => onArchive(editing)}>
+            Archive
+          </button>
+        )}
         <button type="button" className={field.ghost} onClick={onClose}>
           Cancel
         </button>

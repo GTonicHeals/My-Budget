@@ -2,7 +2,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { describe, expect, test } from "vitest";
-import type { CategoryAdmin } from "../../api/types";
 import { categoriesAllFixture } from "../../test/fixtures";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
@@ -13,9 +12,8 @@ interface Sent {
   body: unknown;
 }
 
-function setup(opts: { groupStatus?: number; gateRefetch?: Promise<void>; gatePost?: Promise<void> } = {}) {
+function setup() {
   const sent: Sent[] = [];
-  let gets = 0;
   const data = categoriesAllFixture();
   const record = async (request: Request) => {
     const text = await request.text();
@@ -23,21 +21,19 @@ function setup(opts: { groupStatus?: number; gateRefetch?: Promise<void>; gatePo
   };
   server.use(
     http.get("/api/antiforgery/token", () => HttpResponse.json({ token: "t" })),
-    http.get("/api/categories/all", async () => {
-      gets += 1;
-      if (gets > 1 && opts.gateRefetch) await opts.gateRefetch;
+    http.get("/api/categories/all", () => {
       return HttpResponse.json(data);
     }),
     http.post("/api/categories/:id/group", async ({ request, params }) => {
       await record(request);
-      const body = sent[sent.length - 1].body as { group: CategoryAdmin["group"] };
-      const ok = !opts.groupStatus || opts.groupStatus === 200;
-      const row = data.find((c) => c.id === Number(params.id));
-      if (ok && row) row.group = body.group;
-      if (opts.gatePost) await opts.gatePost;
-      return opts.groupStatus && opts.groupStatus !== 200
-        ? HttpResponse.json({ title: "Missing" }, { status: opts.groupStatus })
-        : new HttpResponse(null, { status: 204 });
+      const body = sent[sent.length - 1].body as { group: string };
+      const r = data.find((c) => c.id === Number(params.id));
+      if (r) r.group = body.group as typeof r.group;
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.put("/api/categories/:id", async ({ request }) => {
+      await record(request);
+      return new HttpResponse(null, { status: 204 });
     }),
     http.post("/api/categories/:id/archive", async ({ request }) => {
       await record(request);
@@ -55,70 +51,50 @@ function renderTab(search = "") {
   return renderWithProviders(<CategoriesTab search={search} newOpen={false} onNewClose={() => {}} />);
 }
 
-const tray = (name: string) => screen.getByRole("region", { name });
+const section = (name: string) => screen.getByRole("heading", { name }).closest("section") as HTMLElement;
 
 describe("CategoriesTab", () => {
-  test("legend counts and trays: Essentials 2, Lifestyle 1, Goals 1; Income lane lists Salary", async () => {
+  test("group sections with counts, plain rows, no legend, no inline controls, no income sentence", async () => {
     setup();
     renderTab();
-    await screen.findByTitle("Groceries");
-    const legend = screen.getByRole("list", { name: "Groups" });
-    expect(within(legend).getByText("Essentials").closest("li")).toHaveTextContent(/Essentials\s*2/);
-    expect(within(legend).getByText("Lifestyle").closest("li")).toHaveTextContent(/Lifestyle\s*1/);
-    expect(within(legend).getByText("Goals").closest("li")).toHaveTextContent(/Goals\s*1/);
-    expect(within(tray("Essentials")).getByTitle("Groceries")).toBeInTheDocument();
-    expect(within(tray("Essentials")).getByTitle("Transport")).toBeInTheDocument();
-    expect(within(tray("Lifestyle")).getByTitle("Dining")).toBeInTheDocument();
-    expect(within(tray("Goals")).getByTitle("Vacation")).toBeInTheDocument();
-    expect(within(tray("Income")).getByTitle("Salary")).toBeInTheDocument();
-    expect(screen.getByText("Money in counts as income — no group needed")).toBeInTheDocument();
+    await screen.findByRole("button", { name: "Groceries" });
+    expect(screen.queryByRole("list", { name: "Groups" })).not.toBeInTheDocument();
+    for (const [name, count] of [["Essentials", "2"], ["Lifestyle", "1"], ["Goals", "1"], ["Income", "1"]] as const) {
+      const h = screen.getByRole("heading", { name });
+      expect(h.parentElement).toHaveTextContent(new RegExp(`${name}\s*${count}`));
+    }
+    expect(within(section("Essentials")).getByRole("button", { name: "Groceries" })).toBeInTheDocument();
+    expect(within(section("Essentials")).getByRole("button", { name: "Transport" })).toBeInTheDocument();
+    expect(within(section("Lifestyle")).getByRole("button", { name: "Dining" })).toBeInTheDocument();
+    expect(within(section("Goals")).getByRole("button", { name: "Vacation" })).toBeInTheDocument();
+    expect(within(section("Income")).getByRole("button", { name: "Salary" })).toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^(Edit|Archive|Move) / })).not.toBeInTheDocument();
+    expect(screen.queryByText(/counts as income/)).not.toBeInTheDocument();
   });
 
-  test("moving Dining to Goals posts { group: 'Goals' }, shows it in Goals at once and toasts 'Dining → Goals'", async () => {
+  test("moving Dining to Goals from the sheet posts { group: 'Goals' } and toasts 'Saved changes'", async () => {
     const sent = setup();
     const u = userEvent.setup();
     renderTab();
-    await screen.findByTitle("Dining");
-    await u.selectOptions(screen.getByLabelText("Move Dining to another group"), "Goals");
-    await waitFor(() => expect(within(tray("Goals")).getByTitle("Dining")).toBeInTheDocument());
-    expect(await screen.findByText("Dining → Goals")).toBeInTheDocument();
-    expect(sent).toEqual([{ url: "/api/categories/5/group", body: { group: "Goals" } }]);
+    await u.click(await screen.findByRole("button", { name: "Dining" }));
+    await u.click(await screen.findByRole("button", { name: "Goals" }));
+    await u.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await screen.findByText("Saved changes")).toBeInTheDocument();
+    expect(sent.filter((s) => s.url.endsWith("/group"))).toEqual([{ url: "/api/categories/5/group", body: { group: "Goals" } }]);
+    await waitFor(() => expect(within(section("Goals")).getByRole("button", { name: "Dining" })).toBeInTheDocument());
   });
 
-  test("a 404 on the move snaps Dining back to Lifestyle (from onError, before any refetch) and toasts the generic error", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    let fail!: () => void;
-    const postGate = new Promise<void>((r) => (fail = r));
-    const sent = setup({ groupStatus: 404, gateRefetch: gate, gatePost: postGate });
-    const u = userEvent.setup();
-    renderTab();
-    await screen.findByTitle("Dining");
-    await u.selectOptions(screen.getByLabelText("Move Dining to another group"), "Goals");
-    // The card moved at once, while the request is still in flight.
-    await waitFor(() => expect(within(tray("Goals")).getByTitle("Dining")).toBeInTheDocument());
-    await waitFor(() => expect(sent).toHaveLength(1));
-    fail();
-    // The post-error refetch is held, so only the onError rollback can put it back.
-    await waitFor(() => expect(within(tray("Lifestyle")).getByTitle("Dining")).toBeInTheDocument());
-    expect(within(tray("Goals")).queryByTitle("Dining")).not.toBeInTheDocument();
-    release();
-    expect(await screen.findByText("Something went wrong. Please try again.")).toBeInTheDocument();
-    expect(within(tray("Lifestyle")).getByTitle("Dining")).toBeInTheDocument();
-  });
-
-  test("archive asks first, then posts /api/categories/5/archive and toasts 'Archived Dining'", async () => {
+  test("archive from the sheet asks first, then posts /api/categories/5/archive and toasts 'Archived Dining'", async () => {
     const sent = setup();
     const u = userEvent.setup();
     renderTab();
-    await screen.findByTitle("Dining");
-    await u.click(screen.getByRole("button", { name: "Archive Dining" }));
-    expect(screen.getByText("Archive “Dining”?")).toBeInTheDocument();
-    expect(
-      screen.getByText("It's hidden from pickers and the board, but its history is kept and you can restore it anytime."),
-    ).toBeInTheDocument();
+    await u.click(await screen.findByRole("button", { name: "Dining" }));
+    await u.click(await screen.findByRole("button", { name: "Archive" }));
+    expect(await screen.findByText("Archive “Dining”?")).toBeInTheDocument();
     expect(sent).toHaveLength(0);
-    await u.click(screen.getByRole("button", { name: "Archive" }));
+    const dialog = screen.getByRole("alertdialog");
+    await u.click(within(dialog).getByRole("button", { name: "Archive" }));
     expect(await screen.findByText("Archived Dining")).toBeInTheDocument();
     expect(sent).toEqual([{ url: "/api/categories/5/archive", body: null }]);
   });
@@ -138,20 +114,18 @@ describe("CategoriesTab", () => {
     expect(screen.getByRole("button", { name: /^Archived/ })).toHaveAttribute("aria-expanded", "true");
   });
 
-  test("search 'xyz' shows 'No match' in each non-empty tray and the income no-match copy", async () => {
+  test("search 'xyz' shows 'No matches' and no rows", async () => {
     setup();
     renderTab("xyz");
-    await screen.findByText("No income category matches.");
-    expect(screen.getAllByText("No match")).toHaveLength(3);
-    expect(screen.queryByTitle("Groceries")).not.toBeInTheDocument();
+    await screen.findByText("No matches");
+    expect(screen.queryByRole("button", { name: "Groceries" })).not.toBeInTheDocument();
   });
 
-  test("Edit Groceries opens the sheet titled 'Edit category'; New category opens 'New category'", async () => {
+  test("tapping Groceries opens the sheet titled 'Edit category'; New category opens 'New category'", async () => {
     setup();
     const u = userEvent.setup();
     renderTab();
-    await screen.findByTitle("Groceries");
-    await u.click(screen.getByRole("button", { name: "Edit Groceries" }));
+    await u.click(await screen.findByRole("button", { name: "Groceries" }));
     expect(await screen.findByRole("heading", { name: "Edit category" })).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toHaveValue("Groceries");
     await u.click(screen.getByRole("button", { name: "Cancel" }));

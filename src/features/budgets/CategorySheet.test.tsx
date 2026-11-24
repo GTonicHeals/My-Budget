@@ -40,6 +40,7 @@ function Harness({ editing = null, onClosed }: { editing?: CategoryAdmin | null;
     <CategorySheet
       open={open}
       editing={editing}
+      onArchive={() => {}}
       onClose={() => {
         setOpen(false);
         onClosed?.();
@@ -120,14 +121,15 @@ describe("CategorySheet", () => {
     expect(sent).toHaveLength(1);
   });
 
-  test("edit Groceries: no Type or Group, prefilled, PUT /api/categories/3, toast 'Saved changes'", async () => {
+  test("edit Groceries: no Type, Group preselected, Archive reachable, prefilled, PUT /api/categories/3, toast 'Saved changes'", async () => {
     const sent = setup();
     const u = userEvent.setup();
     const groceries = categoriesAllFixture()[0];
     renderWithProviders(<Harness editing={groceries} />);
     expect(screen.getByRole("heading", { name: "Edit category" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Income" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Lifestyle/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Essentials" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Archive" })).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toHaveValue("Groceries");
     expect(screen.getByRole("button", { name: "Colour #2a78d6" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true");
@@ -139,10 +141,11 @@ describe("CategorySheet", () => {
     expect(sent[0].body).toEqual({ name: "Food", colorHex: "#2a78d6", showWeekly: true });
   });
 
-  test("editing an Income category hides Show weekly", () => {
+  test("editing an Income category hides Show weekly and Group", () => {
     setup();
     renderWithProviders(<Harness editing={categoriesAllFixture()[4]} />);
     expect(screen.queryByRole("switch")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Essentials" })).not.toBeInTheDocument();
   });
 
   test("a 400 message is toasted verbatim and the sheet stays open", async () => {

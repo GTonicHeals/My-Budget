@@ -84,7 +84,7 @@ describe("BudgetsPage", () => {
     setup("/money/budgets?m=2026-11");
     await userEvent.click(await screen.findByRole("link", { name: "Categories" }));
     expect(loc()).toBe("/budgets/categories?m=2026-11");
-    expect(await screen.findByTitle("Groceries")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Groceries" })).toBeInTheDocument();
     expect(screen.queryByText(/Manage categories/)).not.toBeInTheDocument();
   });
 
@@ -93,7 +93,7 @@ describe("BudgetsPage", () => {
     await findRow("Groceries");
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "Categories" }));
-    expect(await screen.findByTitle("Groceries")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Groceries" })).toBeInTheDocument();
     expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
   });
 

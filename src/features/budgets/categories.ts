@@ -2,12 +2,6 @@ import type { BudgetGroup, CategoryAdmin } from "../../api/types";
 
 export const GROUP_ORDER: BudgetGroup[] = ["Essentials", "Lifestyle", "Goals"];
 
-export const GROUP_SWATCH: Record<BudgetGroup, string> = {
-  Essentials: "var(--series-1)",
-  Lifestyle: "var(--series-2)",
-  Goals: "var(--series-3)",
-};
-
 /** Same palette as `/app`, so colours chosen there are offered here. */
 export const SWATCHES = [
   "#c2502c",

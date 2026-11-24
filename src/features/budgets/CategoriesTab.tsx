@@ -1,11 +1,15 @@
-import { Archive, ChevronRight, Pencil, Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { ApiError, isAuthRedirect } from "../../api/client";
-import { useAllCategories, useArchiveCategory, useRestoreCategory, useSetCategoryGroup } from "../../api/queries";
-import type { BudgetGroup, CategoryAdmin } from "../../api/types";
+import { useAllCategories, useArchiveCategory, useRestoreCategory } from "../../api/queries";
+import type { CategoryAdmin } from "../../api/types";
+import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
+import { ListRow, Swatch } from "../../ui/ListRow";
+import { Section } from "../../ui/Section";
+import { categoryColor } from "../../ui/series";
 import { useToast } from "../../ui/Toast";
-import { boardModel, GROUP_ORDER, GROUP_SWATCH } from "./categories";
+import { boardModel } from "./categories";
 import styles from "./CategoriesTab.module.css";
 import { CategorySheet } from "./CategorySheet";
 
@@ -20,7 +24,6 @@ interface Props {
 export function CategoriesTab({ search, newOpen, onNewClose }: Props) {
   const toast = useToast();
   const q = useAllCategories();
-  const setGroup = useSetCategoryGroup();
   const archive = useArchiveCategory();
   const restore = useRestoreCategory();
 
@@ -35,16 +38,6 @@ export function CategoriesTab({ search, newOpen, onNewClose }: Props) {
     } else {
       console.error(what, err);
       toast.error(GENERIC_ERROR);
-    }
-  }
-
-  async function move(c: CategoryAdmin, group: BudgetGroup) {
-    if (group === c.group) return;
-    try {
-      await setGroup.mutateAsync({ id: c.id, group });
-      toast.success(`${c.name} → ${group}`);
-    } catch (err) {
-      fail(err, "Failed to move category");
     }
   }
 
@@ -89,91 +82,35 @@ export function CategoriesTab({ search, newOpen, onNewClose }: Props) {
   }
 
   const board = boardModel(q.data, search);
-  const filtered = search.trim() !== "";
-
-  function card(c: CategoryAdmin, withMove: boolean) {
-    return (
-      <div key={c.id} className={styles.card}>
-        <span className={styles.dot} style={{ background: c.colorHex ?? "var(--ink-2)" }} aria-hidden="true" />
-        <span className={styles.name} title={c.name}>
-          {c.name}
-        </span>
-        {withMove && (
-          <select
-            className={styles.move}
-            aria-label={`Move ${c.name} to another group`}
-            value={c.group}
-            onChange={(e) => void move(c, e.target.value as BudgetGroup)}
-          >
-            {GROUP_ORDER.map((g) => (
-              <option key={g} value={g}>
-                {g}
-              </option>
-            ))}
-          </select>
-        )}
-        <button type="button" className={styles.icon} aria-label={`Edit ${c.name}`} onClick={() => setEditing(c)}>
-          <Pencil size={16} aria-hidden="true" />
-        </button>
-        <button type="button" className={styles.icon} aria-label={`Archive ${c.name}`} onClick={() => setConfirming(c)}>
-          <Archive size={16} aria-hidden="true" />
-        </button>
-      </div>
-    );
-  }
+  const sections = [
+    ...board.groups.map((g) => ({ title: g.group as string, all: g.all, shown: g.shown })),
+    { title: "Income", all: board.income.all, shown: board.income.shown },
+  ].filter((g) => g.shown.length > 0);
 
   return (
     <div className={styles.stack}>
       <div className={styles.bar}>
-        <ul className={styles.legend} aria-label="Groups">
-          {board.groups.map((g) => (
-            <li key={g.group}>
-              <span className={styles.swatch} style={{ background: GROUP_SWATCH[g.group] }} aria-hidden="true" />
-              <span>{g.group}</span>
-              <b>{g.all.length}</b>
-            </li>
-          ))}
-        </ul>
-        <button type="button" className={styles.primary} onClick={() => setNewLocal(true)}>
-          <Plus size={16} aria-hidden="true" />
+        <Button variant="secondary" size="sm" icon={<Plus size={16} aria-hidden="true" />} onClick={() => setNewLocal(true)}>
           New category
-        </button>
+        </Button>
       </div>
 
-      <div className={styles.board}>
-        {board.groups.map((g) => (
-          <section key={g.group} className={styles.tray} aria-labelledby={`tray-${g.group}`}>
-            <div className={styles.trayHead}>
-              <span className={styles.swatch} style={{ background: GROUP_SWATCH[g.group] }} aria-hidden="true" />
-              <h3 id={`tray-${g.group}`} className={styles.trayTitle}>
-                {g.group}
-              </h3>
-              <span className={styles.count}>{g.all.length}</span>
-            </div>
-            <div className={styles.cards}>
-              {g.shown.map((c) => card(c, true))}
-              {g.shown.length === 0 && (
-                <p className={styles.empty}>{g.all.length > 0 ? "No match" : "No categories in this group yet"}</p>
-              )}
-            </div>
-          </section>
-        ))}
-      </div>
-
-      <section className={styles.income} aria-labelledby="tray-income">
-        <h3 id="tray-income" className={styles.trayTitle}>
-          Income
-        </h3>
-        <p className={styles.hint}>Money in counts as income — no group needed</p>
-        <div className={styles.incomeCards}>{board.income.shown.map((c) => card(c, false))}</div>
-        {board.income.shown.length === 0 && (
-          <p className={styles.empty}>
-            {filtered || board.income.all.length > 0
-              ? "No income category matches."
-              : 'No income categories yet — add one with "New category".'}
-          </p>
-        )}
-      </section>
+      {sections.map((g) => (
+        <Section key={g.title} title={g.title} count={g.all.length}>
+          <div className={styles.list}>
+            {g.shown.map((c) => (
+              <ListRow
+                key={c.id}
+                leading={<Swatch color={categoryColor(c.id, c.colorHex)} />}
+                title={c.name}
+                chevron
+                onClick={() => setEditing(c)}
+              />
+            ))}
+          </div>
+        </Section>
+      ))}
+      {sections.length === 0 && <p className={styles.empty}>{search.trim() ? "No matches" : "No categories yet"}</p>}
 
       {board.archived.length > 0 && (
         <section className={styles.drawer}>
@@ -189,7 +126,7 @@ export function CategoriesTab({ search, newOpen, onNewClose }: Props) {
           {archivedOpen &&
             board.archived.map((c) => (
               <div key={c.id} className={styles.archivedRow}>
-                <span className={styles.dot} style={{ background: c.colorHex ?? "var(--ink-2)" }} aria-hidden="true" />
+                <Swatch color={categoryColor(c.id, c.colorHex)} />
                 <span className={styles.name}>{c.name}</span>
                 <button
                   type="button"
@@ -208,6 +145,10 @@ export function CategoriesTab({ search, newOpen, onNewClose }: Props) {
       <CategorySheet
         open={newOpen || newLocal || editing !== null}
         editing={editing}
+        onArchive={(c) => {
+          setEditing(null);
+          setConfirming(c);
+        }}
         onClose={() => {
           setEditing(null);
           setNewLocal(false);
@@ -217,7 +158,7 @@ export function CategoriesTab({ search, newOpen, onNewClose }: Props) {
       <ConfirmDialog
         open={confirming !== null}
         title={`Archive “${confirming?.name ?? ""}”?`}
-        message="It's hidden from pickers and the board, but its history is kept and you can restore it anytime."
+        message="History is kept. You can restore it anytime."
         confirmLabel="Archive"
         busy={archive.isPending}
         onConfirm={() => void doArchive()}
