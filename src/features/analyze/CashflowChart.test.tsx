@@ -48,7 +48,7 @@ describe("CashflowChart", () => {
   });
 
   it("empty trend shows the empty copy", () => {
-    const copy = "Not enough history yet — log a few months of income and spending, and your trend grows here.";
+    const copy = "Not enough history yet";
     const { unmount } = render(<CashflowChart trend={[]} />);
     expect(screen.getByText(copy)).toBeInTheDocument();
     unmount();

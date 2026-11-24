@@ -1,13 +1,20 @@
 import { useSearchParams } from "react-router";
 import { isAuthRedirect } from "../../api/client";
 import { useReports } from "../../api/queries";
-import { parseMonths, parseView, windowLabel } from "./analysis";
+import { Button } from "../../ui/Button";
+import { PageHeader } from "../../ui/PageHeader";
+import { parseMonths, parseView } from "./analysis";
 import { Breakdown } from "./Breakdown";
 import { HabitsCard, MerchantsCard, SubscriptionsCard, WeekdayCard } from "./ListCards";
+import { Segmented } from "./Segmented";
 import { InsightsCard, KpiRow, PaceCard } from "./SummaryCards";
 import styles from "./AnalyzePage.module.css";
 
-const RANGES = [3, 6, 12] as const;
+const RANGES = [
+  { value: 3, label: "3M", ariaLabel: "3 months" },
+  { value: 6, label: "6M", ariaLabel: "6 months" },
+  { value: 12, label: "1Y", ariaLabel: "12 months" },
+] as const;
 
 export function AnalyzePage() {
   const [params, setParams] = useSearchParams();
@@ -15,7 +22,7 @@ export function AnalyzePage() {
   const view = parseView(params.get("view"));
   const q = useReports(months);
 
-  function setMonths(n: 3 | 6 | 12) {
+  function setMonths(n: number) {
     setParams(
       (p) => {
         const next = new URLSearchParams(p);
@@ -44,31 +51,15 @@ export function AnalyzePage() {
 
   return (
     <div className={styles.page}>
-      <div className={styles.head}>
-        <div className={styles.titles}>
-          <h1 className={styles.heading}>Analyze</h1>
-          {data && windowLabel(data.trend) && <p className={styles.sub}>{windowLabel(data.trend)}</p>}
-        </div>
-        <div role="group" aria-label="Range" className={styles.range}>
-          {RANGES.map((n) => (
-            <button
-              key={n}
-              type="button"
-              className={`${styles.rangeBtn} pm-tap`}
-              aria-pressed={months === n}
-              onClick={() => setMonths(n)}
-            >
-              {n} months
-            </button>
-          ))}
-        </div>
-      </div>
+      <PageHeader title="Analyze">
+        <Segmented label="Range" options={RANGES} value={months} onChange={setMonths} />
+      </PageHeader>
       {failed ? (
         <div className={styles.error} role="alert">
           <p>Couldn't load your analysis.</p>
-          <button type="button" className={`${styles.retry} pm-tap`} onClick={() => void q.refetch()}>
+          <Button variant="secondary" onClick={() => void q.refetch()}>
             Retry
-          </button>
+          </Button>
         </div>
       ) : !data ? (
         <div className={styles.body} aria-busy="true">
@@ -79,10 +70,8 @@ export function AnalyzePage() {
       ) : (
         <div className={`${styles.body} ${q.isPlaceholderData ? styles.stale : ""}`} aria-busy={q.isPlaceholderData || undefined}>
           <KpiRow data={data} />
-          <div className={styles.two}>
-            <PaceCard pace={data.pace} trend={data.trend} />
-            <InsightsCard insights={data.insights} trend={data.trend} />
-          </div>
+          <PaceCard pace={data.pace} trend={data.trend} />
+          <InsightsCard insights={data.insights} trend={data.trend} />
           <Breakdown data={data} view={view} onView={setView} />
           <div className={styles.two}>
             <MerchantsCard merchants={data.merchants} />

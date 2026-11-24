@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import { emptyReportsFixture, reportsFixture, youngReportsFixture } from "../../test/fixtures";
 import { renderWithProviders } from "../../test/render";
+import { categoryColor } from "../../ui/series";
 import { InsightsCard, KpiRow, PaceCard } from "./SummaryCards";
 
 const ROUTE = "/money/analyze?m=2026-11";
@@ -13,59 +14,85 @@ describe("SummaryCards", () => {
   });
   afterEach(() => vi.useRealTimers());
 
-  it("KPI row shows the four tiles", () => {
+  it("KPI row shows four stats with no captions", () => {
     renderWithProviders(<KpiRow data={reportsFixture(6)} />, { route: ROUTE });
     const row = screen.getByRole("region", { name: "Totals" });
-    expect(within(row).getByText("Spent")).toBeInTheDocument();
-    expect(within(row).getByText("$8,243.00")).toBeInTheDocument();
-    expect(within(row).getByText("last 6 months")).toBeInTheDocument();
-    expect(within(row).getByText("Savings rate")).toBeInTheDocument();
+    for (const label of ["Spent", "Avg per month", "Savings rate", "Net"]) {
+      expect(within(row).getByText(label)).toBeInTheDocument();
+    }
+    expect(within(row).getByText("$8,243")).toBeInTheDocument();
     expect(within(row).getByText("67%")).toBeInTheDocument();
-    expect(within(row).getByText("healthy")).toBeInTheDocument();
-    expect(within(row).getAllByText(/./).length).toBeGreaterThan(8);
+    expect(row.querySelectorAll("span")).toHaveLength(8);
+    expect(row.textContent).not.toMatch(/healthy|last 6 months|income|not enough history/i);
   });
 
-  it("pace card numbers, notes and legend", () => {
+  it("KPI row shows a lone dash when the average is unavailable", () => {
+    renderWithProviders(<KpiRow data={youngReportsFixture()} />, { route: ROUTE });
+    const row = screen.getByRole("region", { name: "Totals" });
+    expect(within(row).getByText("—")).toBeInTheDocument();
+  });
+
+  it("pace card numbers and notes, no legend", () => {
     const d = reportsFixture(6);
     renderWithProviders(<PaceCard pace={d.pace} trend={d.trend} />, { route: ROUTE });
     expect(screen.getByRole("heading", { level: 2, name: "This month" })).toBeInTheDocument();
     expect(screen.getByText("Day 21 of 30 · 9 days left")).toBeInTheDocument();
     expect(screen.getByText("Projected month-end")).toBeInTheDocument();
-    expect(screen.getByText("$1,710.00")).toBeInTheDocument();
+    expect(screen.getByText("$1,710")).toBeInTheDocument();
     expect(screen.getByText(/\$110\.00 over budget/)).toBeInTheDocument();
     expect(screen.getByText(/\$335\.00 over your usual/)).toBeInTheDocument();
-    expect(screen.getByText("Budget $1,600.00")).toBeInTheDocument();
-    expect(screen.getByText("Usual $1,375.00")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Spent $1,384.00, projected $1,710.00" })).toBeInTheDocument();
+    expect(screen.queryByText("Spent")).not.toBeInTheDocument();
+    expect(screen.queryByText("Projected")).not.toBeInTheDocument();
+    expect(screen.queryByText("Budget $1,600.00")).not.toBeInTheDocument();
+    expect(screen.queryByText("Usual $1,375.00")).not.toBeInTheDocument();
   });
 
-  it("pace rows link to Activity for the window", () => {
+  it("pace rows link to Activity for the window; only warn/over rows show a status", () => {
     const d = reportsFixture(6);
     renderWithProviders(<PaceCard pace={d.pace} trend={d.trend} />, { route: ROUTE });
     expect(screen.getByRole("link", { name: /Dining/ })).toHaveAttribute(
       "href",
       "/money/activity?categoryId=5&from=2026-06-01&m=2026-11",
     );
-    for (const t of ["On track", "Over", "At risk", "At limit"]) expect(screen.getByText(t)).toBeInTheDocument();
+    expect(screen.queryByText("On track")).not.toBeInTheDocument();
+    for (const t of ["Over", "At risk", "At limit"]) expect(screen.getByText(t)).toBeInTheDocument();
   });
 
-  it("young pace shows no usual note or legend", () => {
+  it("pace rows are coloured by categoryColor and only warn/over rows are toned", () => {
+    const d = reportsFixture(6);
+    renderWithProviders(<PaceCard pace={d.pace} trend={d.trend} />, { route: ROUTE });
+    const cat = d.pace.categories.find((c) => c.name === "Groceries")!;
+    const probe = document.createElement("div");
+    probe.style.background = categoryColor(cat.categoryId, cat.colorHex);
+    const row = screen.getByRole("link", { name: /Groceries/ });
+    const colored = Array.from(row.querySelectorAll<HTMLElement>("[style]")).filter((e) => e.style.background);
+    expect(colored.length).toBeGreaterThan(0);
+    for (const e of colored) expect(e.style.background).toBe(probe.style.background);
+    const trailing = (name: RegExp) => screen.getByRole("link", { name }).querySelector("[class*=trailing]")!;
+    expect(trailing(/Groceries/).className).toMatch(/ink/);
+    expect(trailing(/Dining/).className).toMatch(/over/);
+    expect(trailing(/Dining/).className).not.toMatch(/ink/);
+  });
+
+  it("young pace shows no usual note", () => {
     const d = youngReportsFixture();
     renderWithProviders(<PaceCard pace={d.pace} trend={d.trend} />, { route: ROUTE });
     expect(screen.queryByText(/usual/i)).not.toBeInTheDocument();
   });
 
-  it("empty pace and no-budget pace copy", () => {
+  it("empty pace and no-budget pace", () => {
     const e = emptyReportsFixture();
     const { unmount } = renderWithProviders(<PaceCard pace={e.pace} trend={e.trend} />, { route: ROUTE });
-    expect(screen.getByText("No spending yet this month.")).toBeInTheDocument();
+    expect(screen.getByText("No spending yet")).toBeInTheDocument();
     unmount();
     const d = reportsFixture(6);
     renderWithProviders(<PaceCard pace={{ ...d.pace, categories: [] }} trend={d.trend} />, { route: ROUTE });
-    expect(screen.getByText("Set budgets to see each category’s pace here.")).toBeInTheDocument();
+    expect(screen.queryByText(/Set budgets/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("insights: category insight is a link, the other is not", () => {
+  it("insights: category insight is a link, the other is not, no subtitle", () => {
     const d = reportsFixture(6);
     renderWithProviders(<InsightsCard insights={d.insights} trend={d.trend} />, { route: ROUTE });
     expect(screen.getByRole("link", { name: /Dining is running hot/ })).toHaveAttribute(
@@ -75,10 +102,12 @@ describe("SummaryCards", () => {
     expect(screen.getByText("Strong savings rate").closest("a")).toBeNull();
     expect(screen.getByRole("img", { name: "Alert" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Good news" })).toBeInTheDocument();
+    expect(screen.queryByText("What stands out in your spending")).not.toBeInTheDocument();
   });
 
-  it("no insights copy", () => {
+  it("renders nothing when there are no insights", () => {
     renderWithProviders(<InsightsCard insights={[]} trend={[]} />, { route: ROUTE });
-    expect(screen.getByText("Nothing stands out right now — your spending looks steady.")).toBeInTheDocument();
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+    expect(screen.queryByText("Insights")).not.toBeInTheDocument();
   });
 });

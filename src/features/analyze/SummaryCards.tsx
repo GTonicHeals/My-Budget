@@ -3,47 +3,31 @@ import type { ComponentType } from "react";
 import { Link } from "react-router";
 import type { InsightSeverity, MonthPace, ReportTrendPoint, SpendingAnalysis, SpendingInsight } from "../../api/types";
 import { useMonth } from "../../shell/MonthContext";
+import { EmptyState } from "../../ui/EmptyState";
 import { formatMoney } from "../../ui/format";
-import { PACE_LABEL, PACE_TONE, categoryHref, kpiTiles, paceRows, paceView } from "./analysis";
+import { ListRow, Swatch } from "../../ui/ListRow";
+import { Section } from "../../ui/Section";
+import { StatRow } from "../../ui/Stat";
+import { categoryHref, kpiTiles, paceRows, paceView } from "./analysis";
 import styles from "./SummaryCards.module.css";
 
 export function KpiRow({ data }: { data: SpendingAnalysis }) {
-  return (
-    <section className={styles.kpis} aria-label="Totals">
-      {kpiTiles(data).map((t) => (
-        <div key={t.label} className={styles.tile}>
-          <span className={styles.tileLabel}>{t.label}</span>
-          <span className={styles.tileValue}>{t.value}</span>
-          <span className={`${styles.tileMeta} ${t.tone ? styles[t.tone] : ""}`}>{t.meta}</span>
-        </div>
-      ))}
-    </section>
-  );
+  return <StatRow label="Totals" stats={kpiTiles(data)} />;
 }
 
-export function PaceCard({
-  pace,
-  trend,
-}: {
-  pace: MonthPace;
-  trend: ReportTrendPoint[];
-}) {
+export function PaceCard({ pace, trend }: { pace: MonthPace; trend: ReportTrendPoint[] }) {
   const { href } = useMonth();
   const v = paceView(pace);
   const rows = paceRows(pace);
   return (
-    <section className={styles.card}>
-      <div className={styles.head}>
-        <h2>This month</h2>
-        <span className={styles.hint}>{v.hint}</span>
-      </div>
+    <Section title="This month" action={<span className={styles.hint}>{v.hint}</span>}>
       {v.empty ? (
-        <p className={styles.muted}>No spending yet this month.</p>
+        <EmptyState title="No spending yet" />
       ) : (
         <>
           <div className={styles.big}>
             <span className={styles.bigLabel}>{v.label}</span>
-            <span className={styles.bigValue}>{formatMoney(v.bigMinor)}</span>
+            <span className={`${styles.bigValue} num`}>{formatMoney(v.bigMinor, { cents: "auto" })}</span>
             <span className={styles.sub}>
               {v.sub}
               {v.notes.map((n) => (
@@ -68,54 +52,36 @@ export function PaceCard({
                 title={`Budget ${formatMoney(pace.budgetedMinor)}`}
               />
             )}
-            {v.usualPct !== null && (
-              <span
-                className={styles.usualTick}
-                style={{ left: `${v.usualPct}%` }}
-                title={`Usual ${formatMoney(pace.usualMinor ?? 0)}`}
-              />
-            )}
           </div>
-          <ul className={styles.legend}>
-            <li>
-              <span className={styles.swatchSpent} aria-hidden="true" />
-              Spent
-            </li>
-            <li>
-              <span className={styles.swatchProjected} aria-hidden="true" />
-              Projected
-            </li>
-            {v.budgetPct !== null && <li>Budget {formatMoney(pace.budgetedMinor)}</li>}
-            {v.usualPct !== null && <li>Usual {formatMoney(pace.usualMinor ?? 0)}</li>}
-          </ul>
-          {rows.length === 0 ? (
-            <p className={styles.muted}>Set budgets to see each category’s pace here.</p>
-          ) : (
-            <ul className={styles.rows}>
+          {rows.length > 0 && (
+            <div className={styles.rows}>
               {rows.map((r) => (
-                <li key={r.categoryId}>
-                  <Link className={`${styles.row} pm-tap`} to={href(categoryHref(r.categoryId, trend))}>
-                    <span className={styles.rowName}>
-                      <span className={styles.dot} style={{ background: r.color }} aria-hidden="true" />
-                      {r.name}
-                    </span>
+                <ListRow
+                  key={r.categoryId}
+                  href={href(categoryHref(r.categoryId, trend))}
+                  leading={<Swatch color={r.color} />}
+                  title={r.name}
+                  secondary={r.flag?.text}
+                  trailing={
+                    <>
+                      {r.spentText} <span className={styles.budget}>{r.budgetText}</span>
+                    </>
+                  }
+                  trailingTone={r.flag?.tone ?? "ink"}
+                  progress={
                     <span className={styles.rowBar} aria-hidden="true">
                       <span className={styles.rowProjected} style={{ width: `${r.projectedPct}%`, background: r.color }} />
                       <span className={styles.rowSpent} style={{ width: `${r.spentPct}%`, background: r.color }} />
                       <span className={styles.rowCap} style={{ left: `${Math.min(r.capPct, 100)}%` }} />
                     </span>
-                    <span className={styles.rowAmt}>
-                      {r.spentText} <span className={styles.muted}>{r.budgetText}</span>
-                    </span>
-                    <span className={`${styles.pill} ${styles[PACE_TONE[r.status]]}`}>{PACE_LABEL[r.status]}</span>
-                  </Link>
-                </li>
+                  }
+                />
               ))}
-            </ul>
+            </div>
           )}
         </>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -131,44 +97,37 @@ const SEVERITY: Record<
 
 export function InsightsCard({ insights, trend }: { insights: SpendingInsight[]; trend: ReportTrendPoint[] }) {
   const { href } = useMonth();
+  if (insights.length === 0) return null;
   return (
-    <section className={styles.card}>
-      <div className={styles.head}>
-        <h2>Insights</h2>
-        <span className={styles.hint}>What stands out in your spending</span>
-      </div>
-      {insights.length === 0 ? (
-        <p className={styles.muted}>Nothing stands out right now — your spending looks steady.</p>
-      ) : (
-        <ul className={styles.rows}>
-          {insights.map((i) => {
-            const s = SEVERITY[i.severity];
-            const body = (
-              <>
-                <span className={`${styles.iconCircle} ${styles[s.tone]}`} role="img" aria-label={s.label}>
-                  <s.Icon size={16} aria-hidden={true} />
-                </span>
-                <span className={styles.insightText}>
-                  <strong>{i.title}</strong>
-                  <span className={styles.muted}>{i.detail}</span>
-                </span>
-                {i.categoryId !== null && <ChevronRight size={16} aria-hidden={true} className={styles.chev} />}
-              </>
-            );
-            return (
-              <li key={`${i.kind}-${i.title}`}>
-                {i.categoryId !== null ? (
-                  <Link className={`${styles.insight} pm-tap`} to={href(categoryHref(i.categoryId, trend))}>
-                    {body}
-                  </Link>
-                ) : (
-                  <div className={styles.insight}>{body}</div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
+    <Section title="Insights">
+      <ul className={styles.list}>
+        {insights.map((i) => {
+          const s = SEVERITY[i.severity];
+          const body = (
+            <>
+              <span className={`${styles.iconCircle} ${styles[s.tone]}`} role="img" aria-label={s.label}>
+                <s.Icon size={16} aria-hidden={true} />
+              </span>
+              <span className={styles.insightText}>
+                <strong>{i.title}</strong>
+                <span className={styles.muted}>{i.detail}</span>
+              </span>
+              {i.categoryId !== null && <ChevronRight size={16} aria-hidden={true} className={styles.chev} />}
+            </>
+          );
+          return (
+            <li key={`${i.kind}-${i.title}`} className={styles.item}>
+              {i.categoryId !== null ? (
+                <Link className={`${styles.insight} pm-tap`} to={href(categoryHref(i.categoryId, trend))}>
+                  {body}
+                </Link>
+              ) : (
+                <div className={styles.insight}>{body}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Section>
   );
 }

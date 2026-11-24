@@ -1,46 +1,9 @@
-.card { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card, 12px); background: var(--surface); }
-.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.head h2 { margin: 0; font: 500 18px var(--font-head); color: var(--ink); }
-.toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 2px; gap: 2px; }
-.toggleBtn { border: 0; background: transparent; color: var(--ink-2); font: 500 13px var(--font-ui); padding: 6px 14px; border-radius: 999px; cursor: pointer; }
-.toggleBtn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
-.muted { margin: 0; font: 400 13px var(--font-ui); color: var(--ink-2); }
-.hint { margin: 0; font: 400 13px var(--font-ui); color: var(--ink-2); }
-.sectionTitle { margin: 4px 0 0; font: 500 15px var(--font-head); color: var(--ink); }
+.body { display: flex; flex-direction: column; gap: 16px; }
+.muted { margin: 0; font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
+.sectionTitle { margin: 4px 0 0; font: 600 var(--t-body) var(--font-ui); color: var(--ink); }
 .split { display: flex; flex-direction: column; gap: 8px; }
-.splitHead { display: flex; justify-content: space-between; align-items: baseline; font: 400 14px var(--font-ui); color: var(--ink-2); }
-.splitHead strong { color: var(--ink); font-variant-numeric: tabular-nums; }
-.rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.row {
-  display: grid;
-  grid-template-columns: 12px minmax(140px, 1fr) 120px 80px 110px 112px;
-  grid-template-areas: "swatch name bar spark total chip" "swatch sub bar spark total chip";
-  align-items: center;
-  column-gap: 12px;
-  padding: 8px 0;
-  color: var(--ink);
-  text-decoration: none;
-  font: 400 14px var(--font-ui);
-}
-.swatch { grid-area: swatch; width: 12px; height: 12px; border-radius: 3px; }
-.name { grid-area: name; font-weight: 600; min-width: 0; align-self: end; }
-.sub { grid-area: sub; font: 400 12px var(--font-ui); color: var(--ink-2); align-self: start; }
-.shareBar { grid-area: bar; height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
-.shareBar > span { display: block; height: 100%; border-radius: 4px; }
-.spark { grid-area: spark; display: inline-flex; }
-.total { grid-area: total; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-.chip { grid-area: chip; justify-self: end; font: 500 12px var(--font-ui); color: var(--ink-2); white-space: nowrap; }
-.chip.up { color: var(--over); }
-.chip.down { color: var(--pos); }
-.chip.flat { color: var(--ink-2); }
-@media (max-width: 639px) {
-  .row {
-    grid-template-columns: 12px 1fr auto;
-    grid-template-areas: "swatch name total" ". sub chip" ". spark spark";
-    row-gap: 4px;
-  }
-  .name, .sub { align-self: center; }
-  .shareBar { display: none; }
-  .spark { width: 100%; }
-  .spark svg { width: 100%; }
-}
+.splitHead { display: flex; justify-content: space-between; align-items: baseline; font: 400 var(--t-body) var(--font-ui); color: var(--ink-2); }
+.splitHead strong { color: var(--ink); }
+.up { color: var(--over); }
+.down { color: var(--pos); }
+.flat { color: var(--ink-2); }

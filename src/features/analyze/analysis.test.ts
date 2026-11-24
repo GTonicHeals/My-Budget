@@ -4,7 +4,7 @@ import { categoryColor } from "../../ui/series";
 import {
   asOfMonthName,
   categoryHref,
-  changeChip,
+  changeDelta,
   kpiTiles,
   netLabel,
   paceRows,
@@ -13,7 +13,6 @@ import {
   parseView,
   splitModel,
   weekdayModel,
-  windowLabel,
 } from "./analysis";
 
 const d = reportsFixture(6);
@@ -27,9 +26,7 @@ describe("url state", () => {
     expect(parseView("x")).toBe("category");
   });
 
-  test("window label and category href", () => {
-    expect(windowLabel(d.trend)).toBe("Jun 2026 \u2013 Nov 2026");
-    expect(windowLabel([])).toBe("");
+  test("category href", () => {
     expect(categoryHref(5, d.trend)).toBe("/activity?categoryId=5&from=2026-06-01");
     expect(categoryHref(5, reportsFixture(12).trend)).toBe("/activity?categoryId=5&from=2025-12-01");
     expect(categoryHref(5, [])).toBe("/activity?categoryId=5");
@@ -37,26 +34,23 @@ describe("url state", () => {
 });
 
 describe("kpiTiles", () => {
-  test("kpi tiles", () => {
+  test("kpi tiles carry no captions", () => {
     expect(kpiTiles(d)).toEqual([
-      { label: "Spent", value: "$8,243.00", meta: "last 6 months", tone: null },
-      { label: "Avg / month", value: "$1,371.80", meta: "over 5 full months", tone: null },
-      { label: "Savings rate", value: "67%", meta: "healthy", tone: "up" },
-      { label: "Net kept", value: "$16,957.00", meta: "income \u2212 spending", tone: "up" },
+      { label: "Spent", value: "$8,243" },
+      { label: "Avg per month", value: "$1,371.80" },
+      { label: "Savings rate", value: "67%", tone: undefined },
+      { label: "Net", value: "$16,957", tone: undefined },
     ]);
   });
 
   test("kpi tiles on a young history and when overspent", () => {
-    const young = kpiTiles(youngReportsFixture());
-    expect(young[1]).toMatchObject({ value: "\u2014", meta: "not enough history yet" });
+    expect(kpiTiles(youngReportsFixture())[1]).toEqual({ label: "Avg per month", value: "—" });
     const over = kpiTiles({
       ...d,
       summary: { ...d.summary, incomeMinor: 100000, spentMinor: 130000, netMinor: -30000, savingsRatePct: -30 },
     });
-    expect(over[2]).toMatchObject({ value: "−30%", meta: "spending > income", tone: "down" });
-    expect(over[3]).toMatchObject({ value: "−$300.00", meta: "overspent", tone: "down" });
-    const none = kpiTiles({ ...d, summary: { ...d.summary, incomeMinor: 0, spentMinor: 0, netMinor: 0, savingsRatePct: 0 } });
-    expect(none[2].meta).toBe("no income logged");
+    expect(over[2]).toMatchObject({ value: "−30%", tone: "over" });
+    expect(over[3]).toMatchObject({ value: "−$300", tone: "over" });
   });
 });
 
@@ -72,7 +66,6 @@ describe("pace", () => {
       { text: "$110.00 over budget", tone: "bad" },
       { text: "$335.00 over your usual", tone: "bad" },
     ]);
-    expect(v.usualPct).toBeCloseTo((137500 / 184680) * 100);
   });
 
   test("pace view: flat, last day, young and empty", () => {
@@ -83,7 +76,6 @@ describe("pace", () => {
     expect(last.hint).toBe("Day 30 of 30");
     expect(last.label).toBe("Month-end");
     const young = paceView(youngReportsFixture().pace);
-    expect(young.usualPct).toBeNull();
     expect(young.notes.map((n) => n.text)).toEqual(["$110.00 over budget"]);
     expect(paceView(emptyReportsFixture().pace).empty).toBe(true);
     expect(paceView({ ...d.pace, dayOfMonth: 29 }).hint).toBe("Day 29 of 30 \u00b7 1 day left");
@@ -100,24 +92,26 @@ describe("pace", () => {
       budgetText: "/ $600.00",
       capPct: 100,
     });
-    expect(rows[3].status).toBe("AtLimit");
+    
+    expect(rows[3].flag).toEqual({ text: "At limit", tone: "warn" });
+    expect(rows.filter((r) => r.flag === null).length).toBeGreaterThan(0);
   });
 });
 
-describe("changeChip", () => {
-  test("change chips", () => {
+describe("changeDelta", () => {
+  test("shown only with a baseline and a non-zero change", () => {
     const by = (name: string) => d.categories.find((c) => c.name === name)!;
-    expect(changeChip(by("Groceries"), true)).toEqual({
-      text: "\u25b2 9% vs avg",
+    expect(changeDelta(by("Groceries"), true)).toEqual({
+      text: "▲ 9%",
       plainText: "up 9% vs avg",
       tone: "flat",
       title: "Last month $437.00 vs your average $400.00",
     });
-    expect(changeChip(by("Dining"), true)).toMatchObject({ text: "\u25b2 20% vs avg", tone: "up" });
-    expect(changeChip(by("Transport"), true)).toMatchObject({ text: "\u25bc 20% vs avg", tone: "down" });
-    expect(changeChip(by("Utilities"), true)).toEqual({ text: "new", plainText: "new", tone: "none", title: null });
-    const young = youngReportsFixture().categories[0];
-    expect(changeChip(young, false)).toEqual({ text: "\u2014", plainText: "no change data", tone: "none", title: "Needs 3 months of history" });
+    expect(changeDelta(by("Dining"), true)).toMatchObject({ text: "▲ 20%", tone: "up" });
+    expect(changeDelta(by("Transport"), true)).toMatchObject({ text: "▼ 20%", tone: "down" });
+    expect(changeDelta(by("Utilities"), true)).toBeNull();
+    expect(changeDelta({ ...by("Dining"), changePct: 0 }, true)).toBeNull();
+    expect(changeDelta(by("Dining"), false)).toBeNull();
   });
 });
 
@@ -147,8 +141,6 @@ describe("weekday, net, as-of", () => {
   test("weekday model", () => {
     const w = weekdayModel(d.weekdayAvgMinor);
     expect(w.empty).toBe(false);
-    expect(w.topFull).toBe("Saturdays");
-    expect(w.topMinor).toBe(7400);
     expect(w.bars[0].short).toBe("Mon");
     expect(w.bars.filter((b) => b.top).map((b) => b.short)).toEqual(["Sat"]);
     const z = weekdayModel([0, 0, 0, 0, 0, 0, 0]);

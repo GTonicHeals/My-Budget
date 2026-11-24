@@ -50,7 +50,8 @@ describe("AnalyzePage", () => {
     recordReports(seen);
     renderPage();
     expect(await screen.findByRole("heading", { level: 1, name: "Analyze" })).toBeInTheDocument();
-    expect(await screen.findByText("Jun 2026 – Nov 2026")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Totals" })).toBeInTheDocument();
+    expect(screen.queryByText(/On track/)).not.toBeInTheDocument();
     for (const name of ["This month", "Insights", "Where it goes", "Top merchants", "By weekday", "Subscriptions", "Habits"]) {
       expect(screen.getByRole("heading", { level: 2, name })).toBeInTheDocument();
     }
@@ -70,13 +71,13 @@ describe("AnalyzePage", () => {
       }),
     );
     renderPage("/money/analyze?m=2026-11&view=month");
-    expect(await screen.findByText("Jun 2026 – Nov 2026")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Totals" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "12 months" }));
     await waitFor(() => expect(screen.getByTestId("loc").textContent).toContain("months=12"));
-    expect(screen.getByText("Jun 2026 – Nov 2026")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Totals" })).toBeInTheDocument();
     expect(document.querySelector('[aria-busy="true"]')).not.toBeNull();
     release();
-    expect(await screen.findByText("Dec 2025 – Nov 2026")).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
     const loc = screen.getByTestId("loc").textContent ?? "";
     expect(loc).toContain("months=12");
@@ -102,15 +103,14 @@ describe("AnalyzePage", () => {
     );
   });
 
-  it("brand-new account shows every empty copy and no NaN", async () => {
+  it("brand-new account: short empties, hidden sections, no NaN", async () => {
     recordReports([], emptyReportsFixture);
     renderPage();
-    expect(await screen.findByText("No spending yet this month.")).toBeInTheDocument();
-    expect(screen.getByText(/Nothing stands out/)).toBeInTheDocument();
-    expect(screen.getByText("Add a merchant or note to your transactions to see who you pay most.")).toBeInTheDocument();
+    expect((await screen.findAllByText("No spending yet")).length).toBeGreaterThan(0);
+    for (const name of ["Insights", "Subscriptions", "Habits"]) {
+      expect(screen.queryByRole("heading", { level: 2, name })).not.toBeInTheDocument();
+    }
     expect(screen.getAllByText("No spending in this window yet.").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("No active recurring expenses.")).toBeInTheDocument();
-    expect(screen.getByText("No repeat-purchase habits detected.")).toBeInTheDocument();
     expect(document.body.innerHTML).not.toMatch(/NaN|Infinity/);
   });
 
@@ -133,7 +133,7 @@ describe("AnalyzePage", () => {
     const seen: string[] = [];
     recordReports(seen);
     renderPage();
-    await screen.findByText("Jun 2026 – Nov 2026");
+    await screen.findByRole("region", { name: "Totals" });
     expect(seen).toEqual(["6"]);
   });
 });

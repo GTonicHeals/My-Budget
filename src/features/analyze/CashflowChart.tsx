@@ -10,7 +10,7 @@ const W = 640;
 const H = 260;
 const M = { left: 52, right: 8, top: 30, bottom: 26 };
 const RADIUS = 4;
-const EMPTY_COPY = "Not enough history yet — log a few months of income and spending, and your trend grows here.";
+const EMPTY_COPY = "Not enough history yet";
 
 function barPath(x: number, y: number, w: number, h: number) {
   if (h <= 0) return `M${x},${y}H${x + w}V${y}H${x}Z`;

@@ -12,11 +12,9 @@ import { stackCategories } from "../home/stack";
 
 const MINUS = "−";
 /** Money with a U+2212 minus when negative (never a leading "+"). */
-export function minusMoney(minor: number): string {
-  return minor < 0 ? `${MINUS}${formatMoney(Math.abs(minor))}` : formatMoney(minor);
+export function minusMoney(minor: number, opts?: { cents?: boolean | "auto" }): string {
+  return minor < 0 ? `${MINUS}${formatMoney(Math.abs(minor), opts)}` : formatMoney(minor, opts);
 }
-
-const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function parseMonths(raw: string | null): 3 | 6 | 12 {
   return raw === "3" ? 3 : raw === "12" ? 12 : 6;
@@ -24,16 +22,6 @@ export function parseMonths(raw: string | null): 3 | 6 | 12 {
 
 export function parseView(raw: string | null): "category" | "month" {
   return raw === "month" ? "month" : "category";
-}
-
-function monthLabel(p: ReportTrendPoint): string {
-  return `${SHORT_MONTHS[p.month - 1]} ${p.year}`;
-}
-
-/** "Jun 2026 – Nov 2026", or "" when the window is empty. */
-export function windowLabel(trend: ReportTrendPoint[]): string {
-  if (trend.length === 0) return "";
-  return `${monthLabel(trend[0])} – ${monthLabel(trend[trend.length - 1])}`;
 }
 
 /** Activity link for a category, starting at the first month of the window. */
@@ -47,33 +35,24 @@ export function categoryHref(categoryId: number, trend: ReportTrendPoint[]): str
 export interface KpiTile {
   label: string;
   value: string;
-  meta: string;
-  tone: "up" | "down" | null;
+  tone?: "over";
 }
 
 export function kpiTiles(d: SpendingAnalysis): KpiTile[] {
   const s = d.summary;
   const rate = s.savingsRatePct;
-  const rateMeta =
-    s.incomeMinor <= 0 ? "no income logged" : rate >= 20 ? "healthy" : rate >= 0 ? "building up" : "spending > income";
   return [
-    { label: "Spent", value: formatMoney(s.spentMinor), meta: `last ${d.months} months`, tone: null },
+    { label: "Spent", value: formatMoney(s.spentMinor, { cents: "auto" }) },
     {
-      label: "Avg / month",
-      value: s.avgMonthlySpendMinor === null ? "—" : formatMoney(s.avgMonthlySpendMinor),
-      meta:
-        s.avgMonthlySpendMinor === null
-          ? "not enough history yet"
-          : `over ${s.avgMonths} full ${plural(s.avgMonths, "month", "months")}`,
-      tone: null,
+      label: "Avg per month",
+      value: s.avgMonthlySpendMinor === null ? "—" : formatMoney(s.avgMonthlySpendMinor, { cents: "auto" }),
     },
-    { label: "Savings rate", value: rate < 0 ? `${MINUS}${Math.abs(rate)}%` : `${rate}%`, meta: rateMeta, tone: rate >= 0 ? "up" : "down" },
     {
-      label: "Net kept",
-      value: minusMoney(s.netMinor),
-      meta: s.netMinor >= 0 ? `income ${MINUS} spending` : "overspent",
-      tone: s.netMinor >= 0 ? "up" : "down",
+      label: "Savings rate",
+      value: rate < 0 ? `${MINUS}${Math.abs(rate)}%` : `${rate}%`,
+      tone: rate < 0 ? "over" : undefined,
     },
+    { label: "Net", value: minusMoney(s.netMinor, { cents: "auto" }), tone: s.netMinor < 0 ? "over" : undefined },
   ];
 }
 
@@ -92,7 +71,6 @@ export interface PaceView {
   spentPct: number;
   projectedPct: number;
   budgetPct: number | null;
-  usualPct: number | null;
 }
 
 function diffNote(projected: number, target: number, noun: string): PaceNote {
@@ -122,22 +100,15 @@ export function paceView(p: MonthPace): PaceView {
     spentPct: pct(p.spentMinor),
     projectedPct: pct(p.projectedMinor),
     budgetPct: p.budgetedMinor > 0 ? pct(p.budgetedMinor) : null,
-    usualPct: usual > 0 ? pct(usual) : null,
   };
 }
 
-export const PACE_LABEL: Record<PaceStatus, string> = {
-  Over: "Over",
-  AtLimit: "At limit",
-  AtRisk: "At risk",
-  OnTrack: "On track",
-};
-
-export const PACE_TONE: Record<PaceStatus, "over" | "warn" | "good"> = {
-  Over: "over",
-  AtLimit: "warn",
-  AtRisk: "warn",
-  OnTrack: "good",
+/** Status text and tone only for rows that need attention; on-track rows get none. */
+export const PACE_FLAG: Record<PaceStatus, { text: string; tone: "warn" | "over" } | null> = {
+  Over: { text: "Over", tone: "over" },
+  AtLimit: { text: "At limit", tone: "warn" },
+  AtRisk: { text: "At risk", tone: "warn" },
+  OnTrack: null,
 };
 
 export interface PaceRow {
@@ -149,7 +120,7 @@ export interface PaceRow {
   capPct: number;
   spentText: string;
   budgetText: string;
-  status: PaceStatus;
+  flag: { text: string; tone: "warn" | "over" } | null;
 }
 
 export function paceRows(p: MonthPace): PaceRow[] {
@@ -164,31 +135,26 @@ export function paceRows(p: MonthPace): PaceRow[] {
       capPct: (c.budgetMinor / max) * 100,
       spentText: formatMoney(c.spentMinor),
       budgetText: `/ ${formatMoney(c.budgetMinor)}`,
-      status: c.status,
+      flag: PACE_FLAG[c.status],
     };
   });
 }
 
-export interface Chip {
+export interface Delta {
   text: string;
   /** Words instead of glyphs, for accessible names. */
   plainText: string;
-  tone: "up" | "down" | "flat" | "none";
-  title: string | null;
+  tone: "up" | "down" | "flat";
+  title: string;
 }
 
-export function changeChip(c: CategorySpend, baselineReady: boolean): Chip {
+/** Last month vs average; null unless there is enough history and the change is non-zero. */
+export function changeDelta(c: CategorySpend, baselineReady: boolean): Delta | null {
   const n = c.changePct;
-  if (n === null) {
-    return baselineReady
-      ? { text: "new", plainText: "new", tone: "none", title: null }
-      : { text: "—", plainText: "no change data", tone: "none", title: "Needs 3 months of history" };
-  }
-  const text = n > 0 ? `▲ ${n}% vs avg` : n < 0 ? `▼ ${Math.abs(n)}% vs avg` : "0% vs avg";
-  const plainText = n > 0 ? `up ${n}% vs avg` : n < 0 ? `down ${Math.abs(n)}% vs avg` : "0% vs avg";
+  if (!baselineReady || n === null || n === 0) return null;
   return {
-    text,
-    plainText,
+    text: n > 0 ? `▲ ${n}%` : `▼ ${Math.abs(n)}%`,
+    plainText: n > 0 ? `up ${n}% vs avg` : `down ${Math.abs(n)}% vs avg`,
     tone: n > 10 ? "up" : n < -10 ? "down" : "flat",
     title: `Last month ${formatMoney(c.lastMonthMinor)} vs your average ${formatMoney(c.baselineMinor)}`,
   };
@@ -234,7 +200,7 @@ export interface WeekdayBar {
   top: boolean;
 }
 
-export function weekdayModel(avg: number[]): { empty: boolean; bars: WeekdayBar[]; topFull: string; topMinor: number } {
+export function weekdayModel(avg: number[]): { empty: boolean; bars: WeekdayBar[] } {
   const max = Math.max(0, ...avg);
   const topIdx = avg.indexOf(max);
   const bars = DAYS.map((full, i) => {
@@ -247,7 +213,7 @@ export function weekdayModel(avg: number[]): { empty: boolean; bars: WeekdayBar[
       top: max > 0 && i === topIdx,
     };
   });
-  return { empty: max === 0, bars, topFull: max === 0 ? "" : `${DAYS[topIdx]}s`, topMinor: max };
+  return { empty: max === 0, bars };
 }
 
 export function netLabel(incomeMinor: number, expenseMinor: number): string {

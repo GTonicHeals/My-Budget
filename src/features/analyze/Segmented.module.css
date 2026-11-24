@@ -1,0 +1,4 @@
+.group { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--radius-pill); background: var(--fill); }
+.btn { display: inline-flex; align-items: center; justify-content: center; padding: 0 16px; border: 0; border-radius: var(--radius-pill); background: transparent; font: 500 14px var(--font-ui); color: var(--ink-2); cursor: pointer; }
+.btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.btn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }

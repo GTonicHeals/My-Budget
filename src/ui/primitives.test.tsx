@@ -76,6 +76,12 @@ describe("ProgressBar", () => {
     rerender(<ProgressBar pct={42} label="Groceries" />);
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "42");
   });
+  test("color overrides the tone fill", () => {
+    render(<ProgressBar pct={50} tone="over" color="#336699" label="Groceries" />);
+    const fill = screen.getByRole("progressbar").firstElementChild as HTMLElement;
+    expect(fill.style.background).toBe("rgb(51, 102, 153)");
+    expect(fill.className).not.toMatch(/over/);
+  });
 });
 
 describe("Button", () => {

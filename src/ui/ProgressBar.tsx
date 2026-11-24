@@ -6,17 +6,20 @@ export function ProgressBar({
   pct,
   tone = "ink",
   marker,
+  color,
   label,
 }: {
   pct: number;
   tone?: "ink" | "warn" | "over";
   marker?: number;
+  /** Fill colour override (e.g. a category colour); wins over tone. */
+  color?: string;
   label: string;
 }) {
   const v = clamp(pct);
   return (
     <div className={styles.track} role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(v)}>
-      <div className={`${styles.fill} ${styles[tone]}`} style={{ width: `${v}%` }} />
+      <div className={`${styles.fill} ${color ? "" : styles[tone]}`} style={{ width: `${v}%`, ...(color ? { background: color } : {}) }} />
       {marker !== undefined ? <div className={styles.marker} style={{ left: `${clamp(marker)}%` }} /> : null}
     </div>
   );

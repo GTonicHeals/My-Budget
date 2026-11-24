@@ -1,14 +1,16 @@
-import { Link } from "react-router";
 import type { SpendingAnalysis } from "../../api/types";
 import { useMonth } from "../../shell/MonthContext";
 import { formatMoney } from "../../ui/format";
+import { ListRow, Swatch } from "../../ui/ListRow";
+import { ProgressBar } from "../../ui/ProgressBar";
+import { Section } from "../../ui/Section";
 import { categoryColor } from "../../ui/series";
-import { Sparkline } from "../../ui/Sparkline";
 import { SplitBar } from "../../ui/SplitBar";
 import { StackedColumns } from "../../ui/StackedColumns";
 import { stackCategories } from "../home/stack";
-import { asOfMonthName, categoryHref, changeChip, splitModel } from "./analysis";
+import { asOfMonthName, categoryHref, changeDelta, splitModel } from "./analysis";
 import { CashflowChart } from "./CashflowChart";
+import { Segmented } from "./Segmented";
 import styles from "./Breakdown.module.css";
 
 export type BreakdownView = "category" | "month";
@@ -20,13 +22,16 @@ interface BreakdownProps {
 }
 
 const EMPTY = "No spending in this window yet.";
-const CHIP_CLASS = { up: styles.up, down: styles.down, flat: styles.flat, none: styles.flat } as const;
+const VIEWS = [
+  { value: "category", label: "By category" },
+  { value: "month", label: "By month" },
+] as const;
+const DELTA_CLASS = { up: styles.up, down: styles.down, flat: styles.flat } as const;
 
 function ByCategory({ data }: { data: SpendingAnalysis }) {
   const { href } = useMonth();
   const { categories, trend } = data;
   if (categories.length === 0) return <p className={styles.muted}>{EMPTY}</p>;
-  const labels = trend.map((p) => p.label);
   const split = splitModel(categories);
   const month = asOfMonthName(data.asOf);
   const maxShare = Math.max(...categories.map((c) => c.sharePct), 1);
@@ -36,44 +41,42 @@ function ByCategory({ data }: { data: SpendingAnalysis }) {
         <div className={styles.split}>
           <div className={styles.splitHead}>
             <span>{month} so far</span>
-            <strong>{formatMoney(split.totalMinor)}</strong>
+            <strong className="num">{formatMoney(split.totalMinor)}</strong>
           </div>
           <SplitBar segments={split.segments} ariaLabel={`${month} spending by category`} />
         </div>
       )}
-      <p className={styles.hint}>Last {data.months} months · change is last month vs your average</p>
-      <ul className={styles.rows}>
+      <div>
         {categories.map((c) => {
           const color = categoryColor(c.categoryId, c.colorHex);
-          const chip = changeChip(c, data.baselineReady);
+          const delta = changeDelta(c, data.baselineReady);
           const total = formatMoney(c.totalMinor);
           return (
-            <li key={c.categoryId}>
-              <Link
-                className={`${styles.row} pm-tap`}
-                to={href(categoryHref(c.categoryId, trend))}
-                aria-label={`${c.name}, ${total}, ${chip.plainText}`}
-              >
-                <span className={styles.swatch} style={{ background: color }} aria-hidden="true" />
-                <span className={styles.name}>{c.name}</span>
-                <span className={styles.sub}>
-                  {c.group} · {c.sharePct}%
-                </span>
-                <span className={styles.shareBar} aria-hidden="true">
-                  <span style={{ width: `${(c.sharePct / maxShare) * 100}%`, background: color }} />
-                </span>
-                <span className={styles.spark}>
-                  <Sparkline values={c.monthlyMinor} labels={labels} color={color} />
-                </span>
-                <span className={styles.total}>{total}</span>
-                <span className={`${styles.chip} ${CHIP_CLASS[chip.tone]}`} title={chip.title ?? undefined}>
-                  {chip.text}
-                </span>
-              </Link>
-            </li>
+            <ListRow
+              key={c.categoryId}
+              href={href(categoryHref(c.categoryId, trend))}
+              aria-label={`${c.name}, ${total}${delta ? `, ${delta.plainText}` : ""}`}
+              leading={<Swatch color={color} />}
+              title={c.name}
+              secondary={
+                <>
+                  {c.sharePct}%
+                  {delta && (
+                    <>
+                      {" · "}
+                      <span className={DELTA_CLASS[delta.tone]} title={delta.title}>
+                        {delta.text}
+                      </span>
+                    </>
+                  )}
+                </>
+              }
+              trailing={total}
+              progress={<ProgressBar pct={(c.sharePct / maxShare) * 100} label={`${c.name} share`} color={color} />}
+            />
           );
         })}
-      </ul>
+      </div>
     </>
   );
 }
@@ -93,7 +96,6 @@ function ByMonth({ data }: { data: SpendingAnalysis }) {
         />
       )}
       <h3 className={styles.sectionTitle}>Cashflow trend</h3>
-      <p className={styles.hint}>Money in vs. out, month by month</p>
       <CashflowChart trend={trend} />
     </>
   );
@@ -101,24 +103,8 @@ function ByMonth({ data }: { data: SpendingAnalysis }) {
 
 export function Breakdown({ data, view, onView }: BreakdownProps) {
   return (
-    <section className={styles.card}>
-      <div className={styles.head}>
-        <h2>Where it goes</h2>
-        <div role="group" aria-label="Breakdown" className={styles.toggle}>
-          {(["category", "month"] as const).map((v) => (
-            <button
-              key={v}
-              type="button"
-              className={`${styles.toggleBtn} pm-tap`}
-              aria-pressed={view === v}
-              onClick={() => onView(v)}
-            >
-              {v === "category" ? "By category" : "By month"}
-            </button>
-          ))}
-        </div>
-      </div>
-      {view === "category" ? <ByCategory data={data} /> : <ByMonth data={data} />}
-    </section>
+    <Section title="Where it goes" action={<Segmented label="Breakdown" options={VIEWS} value={view} onChange={onView} />}>
+      <div className={styles.body}>{view === "category" ? <ByCategory data={data} /> : <ByMonth data={data} />}</div>
+    </Section>
   );
 }
