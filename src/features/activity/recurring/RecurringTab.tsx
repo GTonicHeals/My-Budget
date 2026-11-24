@@ -1,29 +1,23 @@
-import { Plus, Repeat } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { ApiError, isAuthRedirect } from "../../../api/client";
 import { useCategories, useDeleteRecurring, useRecurring, useToggleRecurring } from "../../../api/queries";
 import type { RecurringItem } from "../../../api/types";
+import { Button } from "../../../ui/Button";
 import { ConfirmDialog } from "../../../ui/ConfirmDialog";
 import { formatShortDate } from "../../../ui/dates";
 import { formatMoney } from "../../../ui/format";
+import { EmptyState } from "../../../ui/EmptyState";
+import { Section } from "../../../ui/Section";
+import { StatRow } from "../../../ui/Stat";
 import { useToast } from "../../../ui/Toast";
 import { RecurringSheet } from "./RecurringSheet";
 import { RecurringList } from "./RecurringList";
-import { recurringKpis, relativeDue } from "./recurring";
+import { recurringKpis } from "./recurring";
 import styles from "./Recurring.module.css";
 
 const GENERIC_ERROR = "Something went wrong. Please try again.";
-
-function Stat({ label, value, meta }: { label: string; value: string; meta: string }) {
-  return (
-    <div className={styles.stat}>
-      <span className={styles.statLabel}>{label}</span>
-      <strong className={styles.statValue}>{value}</strong>
-      <span className={styles.statMeta}>{meta}</span>
-    </div>
-  );
-}
 
 export function RecurringTab() {
   const q = useRecurring();
@@ -80,9 +74,9 @@ export function RecurringTab() {
     return (
       <div className={styles.error} role="alert">
         <p>Couldn't load recurring items.</p>
-        <button type="button" className={styles.retry} onClick={() => void q.refetch()}>
+        <Button variant="secondary" size="sm" onClick={() => void q.refetch()}>
           Retry
-        </button>
+        </Button>
       </div>
     );
   }
@@ -97,54 +91,51 @@ export function RecurringTab() {
 
   const items = q.data.items;
   const k = recurringKpis(items);
-  const rel = k.nextDue ? (relativeDue(k.nextDue, new Date()) ?? "upcoming") : "nothing scheduled";
+  const colorOf = (id: number) => categories.data?.find((c) => c.id === id)?.colorHex;
 
   return (
     <div className={styles.stack}>
-      <div className={styles.kpis}>
-        <Stat label="Monthly inflow" value={formatMoney(k.inflowMinor)} meta="scheduled income" />
-        <Stat label="Monthly outflow" value={formatMoney(k.outflowMinor)} meta="scheduled expenses" />
-        <Stat label="Active" value={String(k.activeCount)} meta={k.activeCount === 1 ? "schedule running" : "schedules running"} />
-        <Stat label="Next due" value={k.nextDue ? formatShortDate(k.nextDue) : "—"} meta={rel} />
-      </div>
-      <div className={styles.bar}>
-        <button
-          type="button"
-          className={styles.add}
-          onClick={() => setSheet({ editing: null })}
-        >
-          <Plus size={16} aria-hidden="true" />
-          Add recurring item
-        </button>
-        <span className={styles.note}>
-          <Repeat size={14} aria-hidden="true" />
-          Due entries are added automatically
-        </span>
-      </div>
-      <section className={styles.card}>
-        <header className={styles.cardHead}>
-          <h2>Scheduled</h2>
-          {items.length > 0 && <span className={styles.count}>{items.length === 1 ? "1 item" : `${items.length} items`}</span>}
-        </header>
+      {items.length > 0 && (
+        <StatRow
+          label="Recurring totals"
+          stats={[
+            { label: "Inflow", value: formatMoney(k.inflowMinor, { cents: "auto" }), tone: k.inflowMinor > 0 ? "pos" : undefined },
+            { label: "Outflow", value: formatMoney(k.outflowMinor, { cents: "auto" }) },
+            { label: "Active", value: String(k.activeCount) },
+            { label: "Next due", value: k.nextDue ? formatShortDate(k.nextDue) : "—" },
+          ]}
+        />
+      )}
+      <Section
+        title="Scheduled"
+        count={items.length > 0 ? items.length : undefined}
+        action={
+          <Button variant="secondary" size="sm" icon={<Plus size={16} />} aria-label="Add recurring item" onClick={() => setSheet({ editing: null })}>
+            Add
+          </Button>
+        }
+      >
         {items.length === 0 ? (
-          <p className={styles.empty}>
-            Nothing scheduled yet — add a recurring item, like a paycheque or a subscription, and it will post itself to your ledger on time.
-          </p>
+          <EmptyState title="Nothing scheduled" />
         ) : (
           <RecurringList
             items={items}
+            colorOf={colorOf}
             onEdit={(item) => setSheet({ editing: item })}
-            onDelete={setToDelete}
             onToggle={(item, isActive) => void onToggle(item, isActive)}
           />
         )}
-      </section>
+      </Section>
       <RecurringSheet
         open={sheet !== null}
         editing={sheet?.editing ?? null}
         state={q.data}
         categories={categories.data ?? []}
         onClose={() => setSheet(null)}
+        onDelete={(item) => {
+          setSheet(null);
+          setToDelete(item);
+        }}
       />
       <ConfirmDialog
         open={toDelete !== null}

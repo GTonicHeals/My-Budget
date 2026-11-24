@@ -41,3 +41,15 @@ export function todayIso(): string {
 export function monthBounds(year: number, month: number): { from: string; to: string } {
   return { from: isoDate(new Date(year, month - 1, 1)), to: isoDate(new Date(year, month, 0)) };
 }
+
+const DAY_HEADING = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
+const DAY_HEADING_YEAR = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+
+/** "Today", "Yesterday", else "Mon, Nov 17" (with the year when it is not this year). */
+export function formatDayHeading(s: string, today: Date = new Date()): string {
+  const d = parseLocalDate(s);
+  const diff = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 86_400_000);
+  if (diff === 0) return "Today";
+  if (diff === 1) return "Yesterday";
+  return (d.getFullYear() === today.getFullYear() ? DAY_HEADING : DAY_HEADING_YEAR).format(d);
+}

@@ -7,7 +7,6 @@ import {
   effectiveRange,
   emptyKind,
   filterChips,
-  nextSort,
   PAGE_SIZE,
   parseFilters,
   toTxnQuery,
@@ -73,12 +72,6 @@ describe("sorting", () => {
     expect(defaultDir("Description")).toBe("asc");
     expect(defaultDir("Date")).toBe("desc");
     expect(defaultDir("Amount")).toBe("desc");
-  });
-
-  test("nextSort", () => {
-    expect(nextSort(f({ sort: "Date", dir: "desc" }), "Date")).toEqual({ sort: "Date", dir: "asc" });
-    expect(nextSort(f({ sort: "Date", dir: "desc" }), "Description")).toEqual({ sort: "Description", dir: "asc" });
-    expect(nextSort(f({ sort: "Description", dir: "asc" }), "Amount")).toEqual({ sort: "Amount", dir: "desc" });
   });
 });
 

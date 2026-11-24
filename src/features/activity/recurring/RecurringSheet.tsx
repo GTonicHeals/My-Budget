@@ -2,6 +2,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../../api/client";
 import { useSaveRecurring } from "../../../api/queries";
 import type { Category, RecurrenceFrequency, RecurringItem, RecurringState } from "../../../api/types";
+import { Button } from "../../../ui/Button";
 import field from "../../../ui/Field.module.css";
 import { todayIso } from "../../../ui/dates";
 import { formatMoney } from "../../../ui/format";
@@ -16,21 +17,23 @@ interface Props {
   state: RecurringState;
   categories: Category[];
   onClose(): void;
+  /** Offered when editing; the caller confirms and deletes. */
+  onDelete?(item: RecurringItem): void;
 }
 
 const FREQUENCIES: RecurrenceFrequency[] = ["Weekly", "BiWeekly", "Monthly", "Annually"];
 type AllocKind = "Percent" | "Flat";
 
-export function RecurringSheet({ open, editing, state, categories, onClose }: Props) {
+export function RecurringSheet({ open, editing, state, categories, onClose, onDelete }: Props) {
   return (
     <Sheet open={open} onClose={onClose} title={editing ? "Edit recurring item" : "Add recurring item"}>
       {/* Mounted only while open, so every open starts from fresh initial state. */}
-      <RecurringForm editing={editing} state={state} categories={categories} onClose={onClose} />
+      <RecurringForm editing={editing} state={state} categories={categories} onClose={onClose} onDelete={onDelete} />
     </Sheet>
   );
 }
 
-function RecurringForm({ editing, state, categories, onClose }: Omit<Props, "open">) {
+function RecurringForm({ editing, state, categories, onClose, onDelete }: Omit<Props, "open">) {
   const toast = useToast();
   const save = useSaveRecurring();
   const uid = useId();
@@ -315,6 +318,11 @@ function RecurringForm({ editing, state, categories, onClose }: Omit<Props, "ope
       )}
 
       <div className={field.actions}>
+        {editing && onDelete ? (
+          <Button variant="danger" className={styles.del} onClick={() => onDelete(editing)}>
+            Delete
+          </Button>
+        ) : null}
         <button type="button" className={field.ghost} onClick={onClose}>
           Cancel
         </button>

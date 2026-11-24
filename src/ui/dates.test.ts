@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { formatMediumDate, isoDate, monthBounds, todayIso } from "./dates";
+import { formatDayHeading, formatMediumDate, isoDate, monthBounds, todayIso } from "./dates";
 
 describe("dates", () => {
   afterEach(() => vi.useRealTimers());
@@ -22,5 +22,13 @@ describe("dates", () => {
 
   test("formatMediumDate", () => {
     expect(formatMediumDate("2026-11-03")).toBe("Nov 3, 2026");
+  });
+
+  test("formatDayHeading: Today, Yesterday, weekday date, year when not this year", () => {
+    const today = new Date(2026, 10, 21);
+    expect(formatDayHeading("2026-11-21", today)).toBe("Today");
+    expect(formatDayHeading("2026-11-20", today)).toBe("Yesterday");
+    expect(formatDayHeading("2026-11-17", today)).toBe("Tue, Nov 17");
+    expect(formatDayHeading("2025-11-17", today)).toBe("Mon, Nov 17, 2025");
   });
 });

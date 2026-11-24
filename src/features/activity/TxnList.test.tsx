@@ -1,7 +1,6 @@
-import { readFileSync } from "node:fs";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { categoriesFixture, txnPageFixture, txnRow } from "../../test/fixtures";
 import type { TransactionPage } from "../../api/types";
 import { parseFilters, type TxnFilters } from "./filters";
@@ -14,10 +13,8 @@ function setup(over: { page?: TransactionPage; filters?: Partial<TxnFilters>; lo
     filters: { ...parseFilters(new URLSearchParams()), ...over.filters },
     categories: categoriesFixture(),
     monthLabel: "November 2026",
-    onSort: vi.fn(),
     onPage: vi.fn(),
     onEdit: vi.fn(),
-    onDelete: vi.fn(),
     onClearFilters: vi.fn(),
     onShowAllTime: vi.fn(),
   };
@@ -25,60 +22,87 @@ function setup(over: { page?: TransactionPage; filters?: Partial<TxnFilters>; lo
   return props;
 }
 
-const cssText = readFileSync("src/features/activity/TxnList.module.css", "utf8");
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(2026, 10, 19));
+});
+afterEach(() => vi.useRealTimers());
 
 describe("TxnList", () => {
-  it("renders rows with signed amounts", () => {
+  it("has no table header row", () => {
+    setup();
+    expect(screen.queryByRole("button", { name: /^Sort by/ })).toBeNull();
+    expect(screen.queryByText("Category")).toBeNull();
+  });
+
+  it("groups rows under date headings (Yesterday, weekday date)", () => {
+    setup();
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(["Yesterday", "Sun, Nov 15", "Thu, Nov 12", "Mon, Nov 9", "Tue, Nov 3"]);
+  });
+
+  it("rows sharing a date share one heading and keep their order", () => {
+    setup({
+      page: txnPageFixture({
+        items: [
+          txnRow({ id: 1, description: "First", date: "2026-11-18" }),
+          txnRow({ id: 2, description: "Second", date: "2026-11-18" }),
+          txnRow({ id: 3, description: "Third", date: "2026-11-17" }),
+        ],
+        totalItems: 3,
+      }),
+    });
+    expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(2);
+    const group = screen.getByRole("heading", { name: "Yesterday" }).closest("section")!;
+    const names = within(group).getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+    expect(names).toEqual(["Edit First", "Edit Second"]);
+  });
+
+  it("renders signed amounts; income is positive-toned", () => {
     setup();
     expect(screen.getByText("−$41.20")).toBeInTheDocument();
-    expect(screen.getByText("+$2,500.00")).toBeInTheDocument();
+    const income = screen.getByText("+$2,500.00");
+    expect(income.className).toMatch(/pos/);
+    expect(screen.getByText("−$41.20").className).not.toMatch(/pos/);
   });
 
-  it("description fallbacks and merchant suffix", () => {
+  it("title is the description or merchant; category is the secondary line", () => {
     setup();
     expect(screen.getByText("Weekly shop")).toBeInTheDocument();
-    expect(screen.getByText("· FreshCo")).toBeInTheDocument();
+    expect(screen.getByText("Groceries · FreshCo")).toBeInTheDocument();
     expect(screen.getByText("Cafe Luna")).toBeInTheDocument();
+    expect(screen.getByText("Dining")).toBeInTheDocument();
   });
 
-  it("transfer tag and logged-by chip", () => {
+  it("transfer tag and logged-by in the secondary line", () => {
     setup();
     expect(screen.getByText("Savings Transfer · transfer")).toBeInTheDocument();
-    expect(screen.getByText("Added by Sam")).toBeInTheDocument();
+    expect(screen.getByText("Groceries · Added by Sam")).toBeInTheDocument();
   });
 
-  it("chip reads 'Added by you' for the viewer's own joint rows", () => {
+  it("reads 'Added by you' for the viewer's own joint rows", () => {
     setup({ page: txnPageFixture({ items: [txnRow({ id: 1, loggedBy: "You" })] }) });
-    expect(screen.getByText("Added by you")).toBeInTheDocument();
+    expect(screen.getByText("Groceries · Added by you")).toBeInTheDocument();
   });
 
-  it("edit and delete call back with the row", async () => {
+  it("tapping a row calls onEdit with it; there is no inline delete", async () => {
     const user = userEvent.setup();
     const p = setup();
     await user.click(screen.getByRole("button", { name: "Edit Weekly shop" }));
     expect(p.onEdit).toHaveBeenCalledWith(p.page!.items[0]);
-    await user.click(screen.getByRole("button", { name: "Delete Milk" }));
-    expect(p.onDelete).toHaveBeenCalledWith(p.page!.items[4]);
-  });
-
-  it("view-only ledger shows no edit or delete buttons and the view-only note", () => {
-    setup({ page: txnPageFixture({ canEdit: false }) });
-    expect(screen.getByText("View-only ledger.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Delete / })).toBeNull();
   });
 
-  it("sort header: active column shows its direction; clicking Amount calls onSort('Amount')", async () => {
-    const user = userEvent.setup();
-    const p = setup({ filters: { sort: "Date", dir: "desc" } });
-    const date = screen.getByRole("button", { name: "Sort by Date" });
-    expect(date).toHaveAttribute("aria-pressed", "true");
-    expect(date.querySelector("svg.lucide-chevron-down")).not.toBeNull();
-    const amount = screen.getByRole("button", { name: "Sort by Amount" });
-    expect(amount).toHaveAttribute("aria-pressed", "false");
-    expect(amount.querySelector("svg")).toBeNull();
-    await user.click(amount);
-    expect(p.onSort).toHaveBeenCalledWith("Amount");
+  it("view-only ledger shows no edit buttons and the view-only note", () => {
+    setup({ page: txnPageFixture({ canEdit: false }) });
+    expect(screen.getByText("View-only ledger.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Edit / })).toBeNull();
+  });
+
+  it("a non-date sort is a flat list with the date in the secondary line", () => {
+    setup({ filters: { sort: "Amount", dir: "desc" } });
+    expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0);
+    expect(screen.getByText("Groceries · FreshCo · Nov 18")).toBeInTheDocument();
   });
 
   it("pager text and disabled ends", async () => {
@@ -104,31 +128,26 @@ describe("TxnList", () => {
     expect(within(screen.getByTestId("txn-skeleton")).getAllByRole("presentation")).toHaveLength(6);
   });
 
-  it("each empty state with its action", async () => {
+  it("filtered empty state offers Clear filters", async () => {
     const user = userEvent.setup();
     const empty = txnPageFixture({ items: [], totalItems: 0 });
     const a = setup({ page: empty, filters: { search: "zzz" } });
-    expect(screen.getByText("No transactions match these filters.")).toBeInTheDocument();
+    expect(screen.getByText("No transactions match")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(a.onClearFilters).toHaveBeenCalled();
   });
 
-  it("month empty state offers all time", async () => {
+  it("month empty state names the month and offers all time", async () => {
     const user = userEvent.setup();
     const p = setup({ page: txnPageFixture({ items: [], totalItems: 0 }) });
-    expect(screen.getByText("No transactions in November 2026.")).toBeInTheDocument();
+    expect(screen.getByText("No transactions in November")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Show all time" }));
     expect(p.onShowAllTime).toHaveBeenCalled();
   });
 
-  it("all-time and range empty states", () => {
+  it("all-time empty state has no action", () => {
     setup({ page: txnPageFixture({ items: [], totalItems: 0 }), filters: { range: "all" } });
-    expect(screen.getByText("No transactions yet.")).toBeInTheDocument();
+    expect(screen.getByText("No transactions yet")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show all time" })).toBeNull();
-  });
-
-  it("edit button is a real box with a visible focus ring", () => {
-    expect(cssText).toMatch(/button\.editBtn:focus-visible[^{]*\{[^}]*outline:[^}]*var\(--ink\)/);
-    expect(cssText).not.toMatch(/\.editBtn \{[^}]*display: contents/);
   });
 });

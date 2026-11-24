@@ -25,11 +25,12 @@ interface Props {
   label: string;
   value: string;
   onChange(v: string): void;
+  className?: string;
 }
 
-export function SearchField({ label, value, onChange }: Props) {
+export function SearchField({ label, value, onChange, className }: Props) {
   return (
-    <div className={styles.search}>
+    <div className={className ? `${styles.search} ${className}` : styles.search}>
       <Search size={16} aria-hidden="true" className={styles.searchIcon} />
       <input
         type="search"

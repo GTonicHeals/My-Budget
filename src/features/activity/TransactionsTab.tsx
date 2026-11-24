@@ -8,20 +8,16 @@ import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { formatMediumDate } from "../../ui/dates";
 import { formatMoney } from "../../ui/format";
 import { useToast } from "../../ui/Toast";
-import { effectiveRange, followsMonth, nextSort, PAGE_SIZE, parseFilters, toTxnQuery, writeFilters, type TxnFilters } from "./filters";
+import { effectiveRange, followsMonth, PAGE_SIZE, parseFilters, toTxnQuery, writeFilters, type TxnFilters } from "./filters";
 import { LedgerSwitcher } from "./LedgerSwitcher";
 import { resolveLedgerOwner } from "./ledger";
 import { ingestNotes } from "./notes";
 import { Toolbar } from "./Toolbar";
 import { TransactionSheet } from "./TransactionSheet";
-import { TxnList } from "./TxnList";
+import { rowName, TxnList } from "./TxnList";
 import styles from "./TransactionsTab.module.css";
 
 const GENERIC_ERROR = "Something went wrong. Please try again.";
-
-function rowName(row: TransactionRow): string {
-  return row.description || row.merchant || (row.kind === "Income" ? "Income" : "Expense");
-}
 
 function LoadError({ onRetry }: { onRetry(): void }) {
   return (
@@ -45,10 +41,8 @@ const SKELETON_PROPS = {
   filters: parseFilters(new URLSearchParams()),
   categories: [],
   monthLabel: "",
-  onSort: () => {},
   onPage: () => {},
   onEdit: () => {},
-  onDelete: () => {},
   onClearFilters: () => {},
   onShowAllTime: () => {},
 };
@@ -165,8 +159,17 @@ function Ledger({ settings }: { settings: SettingsState }) {
 
   return (
     <div className={styles.stack}>
-      <LedgerSwitcher owners={settings.owners} activeOwnerId={ownerId ?? ""} onChange={switchLedger} hidden={!!settings.joint && settings.owners.every((o) => o.isSelf)} />
-      <Toolbar filters={filters} categories={categories} monthLabel={monthLabel} onChange={update} onClearAll={clearAll} />
+      <Toolbar
+        filters={filters}
+        categories={categories}
+        monthLabel={monthLabel}
+        onChange={update}
+        onClearAll={clearAll}
+        ledgerActive={ownerId !== null}
+        ledger={
+          <LedgerSwitcher owners={settings.owners} activeOwnerId={ownerId ?? ""} onChange={switchLedger} hidden={!!settings.joint && settings.owners.every((o) => o.isSelf)} />
+        }
+      />
       {showError ? (
         <LoadError onRetry={() => void txnQ.refetch()} />
       ) : (
@@ -176,15 +179,23 @@ function Ledger({ settings }: { settings: SettingsState }) {
           filters={filters}
           categories={categories}
           monthLabel={monthLabel}
-          onSort={(col) => update(nextSort(filters, col))}
           onPage={(page) => update({ page })}
           onEdit={(row) => setSheet({ editing: row })}
-          onDelete={setToDelete}
           onClearFilters={clearAll}
           onShowAllTime={() => update({ from: "", to: "", range: "all" })}
         />
       )}
-      <TransactionSheet open={sheet !== null} editing={sheet?.editing ?? null} ledger={owner} settings={settings} onClose={() => setSheet(null)} />
+      <TransactionSheet
+        open={sheet !== null}
+        editing={sheet?.editing ?? null}
+        ledger={owner}
+        settings={settings}
+        onClose={() => setSheet(null)}
+        onDelete={(row) => {
+          setSheet(null);
+          setToDelete(row);
+        }}
+      />
       <ConfirmDialog
         open={toDelete !== null}
         title="Delete transaction?"

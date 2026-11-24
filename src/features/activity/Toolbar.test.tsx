@@ -1,5 +1,6 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import type { ReactNode } from "react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Toolbar } from "./Toolbar";
 import { parseFilters, type TxnFilters } from "./filters";
@@ -134,4 +135,101 @@ test("a trailing space survives the parent echoing the trimmed value", () => {
   expect(onChange).toHaveBeenCalledWith({ search: "milk" });
   rerender(<Toolbar filters={base({ search: "milk" })} categories={categoriesFixture()} monthLabel="November 2026" onChange={onChange} onClearAll={onClearAll} />);
   expect(input).toHaveValue("milk ");
+});
+
+test("desktop: sort select emits sort and dir", async () => {
+  const user = userEvent.setup();
+  const { onChange } = setup();
+  await user.selectOptions(screen.getByLabelText("Sort"), "Amount:desc");
+  expect(onChange).toHaveBeenCalledWith({ sort: "Amount", dir: "desc" });
+  await user.selectOptions(screen.getByLabelText("Sort"), "Description:asc");
+  expect(onChange).toHaveBeenLastCalledWith({ sort: "Description", dir: "asc" });
+});
+
+test("desktop: ledger slot renders inline and there is no Filter button", () => {
+  render(
+    <Toolbar filters={base()} categories={categoriesFixture()} monthLabel="November 2026" onChange={vi.fn()} onClearAll={vi.fn()} ledger={<select aria-label="Whose ledger"><option>Mine</option></select>} />,
+  );
+  expect(screen.getByLabelText("Whose ledger")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /^Filter/ })).toBeNull();
+});
+
+describe("phone", () => {
+  const realMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = ((q: string) => ({
+      matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {},
+      addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+
+  function phone(filters: TxnFilters = base(), extra: { ledger?: ReactNode; ledgerActive?: boolean } = {}) {
+    const onChange = vi.fn();
+    const onClearAll = vi.fn();
+    render(
+      <Toolbar filters={filters} categories={categoriesFixture()} monthLabel="November 2026" onChange={onChange} onClearAll={onClearAll} {...extra} />,
+    );
+    return { onChange, onClearAll };
+  }
+
+  test("toolbar is a search field plus one Filter button; controls live in the sheet", async () => {
+    const user = userEvent.setup();
+    phone();
+    expect(screen.getByLabelText("Search transactions")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Filter by category")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Kind" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    const dialog = await screen.findByRole("dialog", { name: "Filter" });
+    expect(within(dialog).getByLabelText("Filter by category")).toBeInTheDocument();
+    expect(within(dialog).getByRole("group", { name: "Kind" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Last 90 days" })).toBeInTheDocument();
+  });
+
+  test("the badge counts non-default filters (type, category, date range, ledger), not search", () => {
+    phone(base({ search: "x" }));
+    expect(screen.getByRole("button", { name: "Filter" })).toBeInTheDocument();
+    cleanup();
+    phone(base({ kind: "Income", categoryId: 3, range: "90" }), { ledgerActive: true });
+    expect(screen.getByRole("button", { name: "Filter, 4 active" })).toHaveTextContent("4");
+    cleanup();
+    phone(base({ from: "2026-11-01" }));
+    expect(screen.getByRole("button", { name: "Filter, 1 active" })).toBeInTheDocument();
+  });
+
+  test("sheet edits the same filters", async () => {
+    const user = userEvent.setup();
+    const { onChange } = phone();
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    const dialog = await screen.findByRole("dialog", { name: "Filter" });
+    await user.click(within(dialog).getByRole("button", { name: "Income" }));
+    expect(onChange).toHaveBeenCalledWith({ kind: "Income" });
+    await user.selectOptions(within(dialog).getByLabelText("Filter by category"), "Groceries");
+    expect(onChange).toHaveBeenCalledWith({ categoryId: 3 });
+    await user.click(within(dialog).getByRole("button", { name: "Last 30 days" }));
+    expect(onChange).toHaveBeenLastCalledWith({ range: "30", from: "", to: "" });
+  });
+
+  test("ledger control appears in the sheet only when provided", async () => {
+    const user = userEvent.setup();
+    phone(base(), { ledger: <select aria-label="Whose ledger"><option>Mine</option></select> });
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    const dialog = await screen.findByRole("dialog", { name: "Filter" });
+    expect(within(dialog).getByLabelText("Whose ledger")).toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    cleanup();
+    phone();
+    await user.click(screen.getByRole("button", { name: "Filter" }));
+    expect(screen.queryByLabelText("Whose ledger")).toBeNull();
+  });
+
+  test("Reset clears type, category and date but not search", async () => {
+    const user = userEvent.setup();
+    const { onChange } = phone(base({ kind: "Income", search: "x" }));
+    await user.click(screen.getByRole("button", { name: /^Filter/ }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Filter" })).getByRole("button", { name: "Reset" }));
+    expect(onChange).toHaveBeenCalledWith({ kind: null, categoryId: null, from: "", to: "", range: null });
+  });
 });

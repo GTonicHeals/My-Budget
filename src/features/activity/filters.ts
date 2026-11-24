@@ -73,11 +73,6 @@ export function writeFilters(p: URLSearchParams, patch: Partial<TxnFilters>): UR
   return out;
 }
 
-export function nextSort(f: TxnFilters, col: SortColumn): { sort: SortColumn; dir: SortDir } {
-  if (f.sort === col) return { sort: col, dir: f.dir === "asc" ? "desc" : "asc" };
-  return { sort: col, dir: defaultDir(col) };
-}
-
 export const hasExplicitRange = (f: TxnFilters): boolean => !!(f.from || f.to || f.range);
 export const searchesAllTime = (f: TxnFilters): boolean => !!f.search && !hasExplicitRange(f);
 export const followsMonth = (f: TxnFilters): boolean => !hasExplicitRange(f) && !f.search;

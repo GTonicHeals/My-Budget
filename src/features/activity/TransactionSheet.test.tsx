@@ -323,3 +323,17 @@ describe("TransactionSheet", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 });
+
+describe("TransactionSheet delete", () => {
+  test("Delete is offered only when editing and hands the row to the caller", async () => {
+    const onDelete = vi.fn();
+    const row = txnPageFixture().items[4];
+    const { unmount } = renderWithProviders(<TransactionSheet open editing={row} ledger={SELF_OWNER} settings={settingsFixture()} onClose={() => {}} onDelete={onDelete} />);
+    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(onDelete).toHaveBeenCalledWith(row);
+    unmount();
+    renderWithProviders(<TransactionSheet open editing={null} ledger={SELF_OWNER} settings={settingsFixture()} onClose={() => {}} onDelete={onDelete} />);
+    await screen.findByRole("dialog", { name: "Add transaction" });
+    expect(screen.queryByRole("button", { name: "Delete" })).toBeNull();
+  });
+});

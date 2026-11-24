@@ -39,27 +39,35 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("RecurringTab", () => {
-  test("KPIs", async () => {
+  test("stat row has no captions", async () => {
     setup();
-    expect(await screen.findByText("$5,416.67")).toBeInTheDocument();
-    expect(screen.getByText("$380.00")).toBeInTheDocument();
-    expect(screen.getByText("schedules running")).toBeInTheDocument();
-    expect(screen.getByText("Nov 19")).toBeInTheDocument();
-    expect(screen.getAllByText("overdue")).toHaveLength(2);
-    expect(screen.getByText("4 items")).toBeInTheDocument();
+    const stats = await screen.findByRole("region", { name: "Recurring totals" });
+    expect(within(stats).getByText("$5,416.67")).toBeInTheDocument();
+    expect(within(stats).getByText("$380")).toBeInTheDocument();
+    expect(within(stats).getByText("Nov 19")).toBeInTheDocument();
+    expect(screen.queryByText("schedules running")).toBeNull();
+    expect(screen.queryByText("scheduled income")).toBeNull();
+    expect(screen.getByText("4")).toBeInTheDocument();
   });
 
   test("rows", async () => {
     setup();
     await screen.findByText("Salary");
-    expect(screen.getByText("Bi-weekly")).toBeInTheDocument();
     expect(screen.getByText("+$2,500.00")).toBeInTheDocument();
-    expect(screen.getByText("Rainy day: 10%")).toBeInTheDocument();
-    expect(screen.getByText("Car loan: $50.00")).toBeInTheDocument();
-    const row = screen.getByText("Streaming").closest("li")!;
-    expect(within(row).getByText("Dec 5, 2026")).toBeInTheDocument();
+    expect(screen.getByText(/Bi-weekly · .* · Rainy day: 10%/)).toBeInTheDocument();
+    expect(screen.getByText(/Car loan: \$50\.00/)).toBeInTheDocument();
+    expect(screen.getAllByText(/overdue/)).toHaveLength(1);
+    const row = screen.getByRole("button", { name: "Edit Streaming" }).closest("[data-inactive]")!;
+    expect(within(row as HTMLElement).getByText(/Dec 5/)).toBeInTheDocument();
     expect(row).toHaveAttribute("data-inactive", "true");
-    expect(within(row).queryByText(/in \d+ days|overdue|today|tomorrow/)).toBeNull();
+    expect(within(row as HTMLElement).queryByText(/overdue/)).toBeNull();
+  });
+
+  test("no explanatory copy", async () => {
+    setup();
+    await screen.findByText("Salary");
+    expect(screen.queryByText("Due entries are added automatically")).toBeNull();
+    expect(screen.queryByText("Monthly inflow")).toBeNull();
   });
 
   test("toggle posts isActive false for Internet and refetches", async () => {
@@ -82,7 +90,8 @@ describe("RecurringTab", () => {
   test("delete confirms, sends DELETE, toasts", async () => {
     const user = userEvent.setup();
     setup();
-    await user.click(await screen.findByRole("button", { name: "Delete Internet" }));
+    await user.click(await screen.findByRole("button", { name: "Edit Internet" }));
+    await user.click(await screen.findByRole("button", { name: "Delete" }));
     expect(screen.getByText("Remove recurring item?")).toBeInTheDocument();
     expect(screen.getByText("Already-posted transactions stay in your ledger.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Remove" }));
@@ -90,11 +99,11 @@ describe("RecurringTab", () => {
     expect(await screen.findByText("Recurring item removed")).toBeInTheDocument();
   });
 
-  test("empty list shows copy and no count", async () => {
+  test("empty list shows the short empty state and no count or stats", async () => {
     server.use(http.get("/api/recurring", () => HttpResponse.json({ ...recurringFixture(), items: [] })));
     setup();
-    expect(await screen.findByText(/Nothing scheduled yet/)).toBeInTheDocument();
-    expect(screen.queryByText(/\d+ items?$/)).toBeNull();
+    expect(await screen.findByText("Nothing scheduled")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Recurring totals" })).toBeNull();
   });
 
   test("load error shows retry", async () => {

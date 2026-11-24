@@ -136,7 +136,8 @@ describe("TransactionsTab", () => {
   test("delete: confirm dialog shows the row, DELETE /api/transactions/105, toast 'Transaction deleted', list refetches", async () => {
     setup("/money/activity?m=2026-11");
     await screen.findByText("Milk");
-    await userEvent.click(screen.getByRole("button", { name: "Delete Milk" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Milk" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText("Delete transaction?")).toBeInTheDocument();
     expect(
@@ -154,7 +155,8 @@ describe("TransactionsTab", () => {
   test("joint delete uses the joint copy and ?ownerId=u3", async () => {
     setup("/money/activity?owner=u3&m=2026-11");
     await screen.findByText("Milk");
-    await userEvent.click(screen.getByRole("button", { name: "Delete Milk" }));
+    await userEvent.click(screen.getByRole("button", { name: "Edit Milk" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(
       within(dialog).getByText("This permanently removes it from the joint budget's ledger and can't be undone."),
@@ -185,7 +187,8 @@ describe("TransactionsTab", () => {
       }),
     );
     setup("/money/activity?page=2&m=2026-11");
-    await userEvent.click(await screen.findByRole("button", { name: "Delete Milk" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Milk" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Delete" }));
     await userEvent.click(await screen.findByRole("button", { name: "Delete transaction" }));
     await waitFor(() => expect(last().get("page")).toBe("1"));
     expect(loc()).toContain("page=1");

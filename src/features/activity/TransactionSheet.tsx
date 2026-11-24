@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import { ApiError } from "../../api/client";
 import { useCategories, useSaveTransaction } from "../../api/queries";
 import type { BudgetOwner, CategoryKind, SettingsState, TransactionRow } from "../../api/types";
+import { Button } from "../../ui/Button";
 import field from "../../ui/Field.module.css";
 import { todayIso } from "../../ui/dates";
 import { formatMoney } from "../../ui/format";
@@ -18,9 +19,11 @@ interface Props {
   ledger: BudgetOwner | undefined;
   settings: SettingsState | undefined;
   onClose(): void;
+  /** Offered when editing; the caller confirms and deletes. */
+  onDelete?(row: TransactionRow): void;
 }
 
-export function TransactionSheet({ open, editing, ledger, settings, onClose }: Props) {
+export function TransactionSheet({ open, editing, ledger, settings, onClose, onDelete }: Props) {
   const suggestionsOpen = useRef(false);
   return (
     <Sheet
@@ -38,6 +41,7 @@ export function TransactionSheet({ open, editing, ledger, settings, onClose }: P
         ledger={ledger}
         settings={settings}
         onClose={onClose}
+        onDelete={onDelete}
         suggestionsOpen={suggestionsOpen}
       />
     </Sheet>
@@ -49,6 +53,7 @@ function TransactionForm({
   ledger,
   settings,
   onClose,
+  onDelete,
   suggestionsOpen,
 }: Omit<Props, "open"> & { suggestionsOpen: { current: boolean } }) {
   const toast = useToast();
@@ -284,6 +289,11 @@ function TransactionForm({
       </div>
 
       <div className={field.actions}>
+        {editing && onDelete ? (
+          <Button variant="danger" className={styles.del} onClick={() => onDelete(editing)}>
+            Delete
+          </Button>
+        ) : null}
         <button type="button" className={field.ghost} onClick={onClose}>
           Cancel
         </button>

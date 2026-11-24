@@ -8,16 +8,18 @@ interface Props {
   filters: TxnFilters;
   monthLabel: string;
   onChange: (patch: Partial<TxnFilters>) => void;
+  /** No border or padding, for use inside a sheet. */
+  bare?: boolean;
 }
 
 const PRESETS: RangePreset[] = ["30", "90", "year", "all"];
 
-export function DatePanel({ id, filters, monthLabel, onChange }: Props) {
+export function DatePanel({ id, filters, monthLabel, onChange, bare }: Props) {
   const uid = useId();
   const active = activePreset(filters);
   const btn = (on: boolean) => `${field.segBtn} ${styles.preset} ${on ? field.segOn : ""}`;
   return (
-    <div id={id} className={styles.panel}>
+    <div id={id} className={bare ? `${styles.panel} ${styles.bare}` : styles.panel}>
       <div className={styles.presets}>
         <button type="button" className={btn(active === "month")} aria-pressed={active === "month"} onClick={() => onChange({ range: null, from: "", to: "" })}>
           {monthLabel}
