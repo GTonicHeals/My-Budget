@@ -43,37 +43,45 @@ afterEach(() => {
 });
 
 describe("AccountsPage", () => {
-  test("KPIs, savings cards, shared and checking breakdown", async () => {
+  test("net worth hero, rows, lifetime breakdown and shared", async () => {
     setup();
     renderWithProviders(<AccountsPage />, { route: "/money/accounts" });
-    const kpis = await screen.findByRole("region", { name: "Account totals" });
-    expect(within(kpis).getByText("Net worth")).toBeInTheDocument();
-    expect(within(kpis).getByText("−$17,930.00")).toBeInTheDocument();
-    expect(within(kpis).getByText("after $26,400.00 debt")).toBeInTheDocument();
+    const hero = await screen.findByRole("region", { name: "Net worth" });
+    expect(within(hero).getByText("−$17,930")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Accounts", level: 1 })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Savings goals" })).toBeInTheDocument();
-    expect(within(screen.getByRole("heading", { name: "Savings goals" }).parentElement as HTMLElement).getByText("3 goals")).toBeInTheDocument();
-    expect(screen.getByText("42% of $10,000.00 target")).toBeInTheDocument();
-    expect(screen.getAllByText("Open-ended").length).toBeGreaterThan(0);
-    const bars = screen.getAllByRole("progressbar");
-    expect(bars.some((b) => b.getAttribute("aria-label") === "Emergency fund progress")).toBe(true);
-    expect(screen.getByRole("heading", { name: "Shared with me" })).toBeInTheDocument();
-    expect(screen.getByText("not in total assets")).toBeInTheDocument();
-    expect(screen.getAllByText("Shared")).toHaveLength(2);
+    expect(screen.getByText("$2,450.00")).toBeInTheDocument();
+    const savings = screen.getByRole("link", { name: /Savings/ });
+    expect(savings).toHaveAttribute("href", "/money/goals");
+    expect(savings).toHaveTextContent("3 goals");
+    expect(savings).toHaveTextContent("$6,020.00");
+    const debts = screen.getByRole("link", { name: /Debts/ });
+    expect(debts).toHaveAttribute("href", "/money/debts");
+    expect(debts).toHaveTextContent("−$26,400.00");
     expect(screen.getByText("Lifetime income")).toBeInTheDocument();
     expect(screen.getByText("$12,600.00")).toBeInTheDocument();
     expect(screen.getByText("Lifetime expenses")).toBeInTheDocument();
     expect(screen.getByText("$9,400.00")).toBeInTheDocument();
     expect(screen.getByText("Net to savings")).toBeInTheDocument();
     expect(screen.getByText("$750.00")).toBeInTheDocument();
-    expect(screen.getByText("Lifetime income − expenses − transfers to savings")).toBeInTheDocument();
+    expect(screen.queryByText(/Lifetime income . expenses/)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Shared with me" })).toBeInTheDocument();
+    expect(screen.queryByText("not in total assets")).not.toBeInTheDocument();
+  });
+
+  test("hero keeps cents when the value has them and hides Debts when none", async () => {
+    setup({ ...accountsFixture(), netWorthMinor: 123456, debtTotalMinor: 0 });
+    renderWithProviders(<AccountsPage />, { route: "/money/accounts" });
+    expect(await screen.findByText("$1,234.56")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Debts/ })).not.toBeInTheDocument();
   });
 
   test("reconcile checking posts and refreshes accounts", async () => {
     const { calls, gets } = setup();
     const u = userEvent.setup();
     renderWithProviders(<AccountsPage />, { route: "/money/accounts" });
-    await u.click(await screen.findByRole("button", { name: "Reconcile checking" }));
+    const rec = await screen.findByRole("button", { name: "Reconcile checking" });
+    expect(rec).toHaveTextContent("Reconcile");
+    await u.click(rec);
     const input = await screen.findByLabelText("Actual balance");
     expect(input).toHaveDisplayValue("2450.00");
     await u.clear(input);
@@ -90,18 +98,18 @@ describe("AccountsPage", () => {
   test("brand-new account", async () => {
     setup(emptyAccountsFixture());
     const { container } = renderWithProviders(<AccountsPage />, { route: "/money/accounts" });
-    expect(await screen.findByText("No savings goals yet.")).toBeInTheDocument();
-    expect(screen.getByText("no debts")).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Net worth" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Debts/ })).not.toBeInTheDocument();
     expect(screen.queryByText("Shared with me")).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/NaN|Infinity/);
   });
 
-  test("overdrawn checking shows a minus and over tone", async () => {
+  test("checking balance is plain ink, even when positive or overdrawn", async () => {
     setup({ ...accountsFixture(), checkingMinor: -1200 });
     renderWithProviders(<AccountsPage />, { route: "/money/accounts" });
-    const card = (await screen.findByRole("heading", { name: "Checking" })).closest("section") as HTMLElement;
-    const big = within(card).getByText("−$12.00");
-    expect(big.className).toMatch(/over/);
+    const bal = await screen.findByText("−$12.00");
+    expect(bal.className).not.toMatch(/pos|over/);
+    expect(bal.className).toMatch(/ink/);
   });
 
   test("500 shows the error and Retry refetches", async () => {
@@ -110,14 +118,14 @@ describe("AccountsPage", () => {
     renderWithProviders(<AccountsPage />, { route: "/money/accounts" });
     expect(await screen.findByText("Couldn't load your accounts.")).toBeInTheDocument();
     await u.click(screen.getByRole("button", { name: "Retry" }));
-    expect(await screen.findByRole("heading", { name: "Savings goals" })).toBeInTheDocument();
+    expect(await screen.findByRole("region", { name: "Net worth" })).toBeInTheDocument();
     expect(gets()).toBe(2);
   });
 
   test("only calls the accounts endpoints", async () => {
     const { calls } = setup();
     renderWithProviders(<AccountsPage />, { route: "/money/accounts" });
-    await screen.findByRole("heading", { name: "Savings goals" });
+    await screen.findByRole("region", { name: "Net worth" });
     expect(calls.every((c) => c.path.startsWith("/api/accounts") || c.path.startsWith("/api/antiforgery") || c.path === "/api/settings")).toBe(true);
   });
 });

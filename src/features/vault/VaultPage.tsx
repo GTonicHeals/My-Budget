@@ -3,7 +3,10 @@ import { useRef, useState } from "react";
 import { isAuthRedirect } from "../../api/client";
 import type { VaultEntry } from "../../api/types";
 import { useDeleteVaultEntry, useVault } from "../../api/vaultQueries";
+import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
+import { EmptyState } from "../../ui/EmptyState";
+import { PageHeader } from "../../ui/PageHeader";
 import { showMutationError } from "../../ui/mutationError";
 import { SearchField, usePageQuery } from "../../ui/SearchField";
 import { useToast } from "../../ui/Toast";
@@ -75,26 +78,34 @@ export function VaultPage() {
   }
 
   const visible = entries ? filterVault(entries, q) : [];
-  const addButton = (
-    <button type="button" className={`${styles.btn} ${styles.primary} pm-tap`} onClick={() => setSheet({ kind: "add" })}>
-      <Plus size={16} aria-hidden="true" /> Add account
-    </button>
-  );
+  const hasEntries = !!entries && entries.length > 0;
+  const add = () => setSheet({ kind: "add" });
 
   return (
     <div className={styles.page}>
-      <div className={styles.head}>
-        <h1 className={styles.heading}>Vault</h1>
-        <p className={styles.sub}>
-          <Lock size={14} aria-hidden="true" /> Encrypted at rest
-        </p>
-      </div>
+      <PageHeader
+        title="Vault"
+        action={
+          <div className={styles.headActions}>
+            <span className={styles.lock}>
+              <Lock size={14} aria-hidden="true" /> Encrypted
+            </span>
+            {hasEntries && (
+              <Button size="sm" icon={<Plus size={16} />} onClick={add}>
+                Add account
+              </Button>
+            )}
+          </div>
+        }
+      >
+        {(hasEntries || q) && <SearchField label="Search vault" value={q} onChange={setQ} />}
+      </PageHeader>
       {failed ? (
         <div className={styles.error} role="alert">
           <p>Couldn't load your vault.</p>
-          <button type="button" className={`${styles.retry} pm-tap`} onClick={() => void vault.refetch()}>
+          <Button variant="secondary" size="sm" onClick={() => void vault.refetch()}>
             Retry
-          </button>
+          </Button>
         </div>
       ) : !entries ? (
         <div className={styles.grid} aria-busy="true">
@@ -104,19 +115,10 @@ export function VaultPage() {
         </div>
       ) : (
         <>
-          <div className={styles.toolbar}>
-            {addButton}
-            <SearchField label="Search vault" value={q} onChange={setQ} />
-          </div>
           {entries.length === 0 ? (
-            <div className={styles.empty}>
-              <p>Your vault is empty — add an account to keep its details encrypted and handy.</p>
-              {addButton}
-            </div>
+            <EmptyState title="Vault is empty" action={<Button icon={<Plus size={16} />} onClick={add}>Add account</Button>} />
           ) : visible.length === 0 ? (
-            <div className={styles.empty}>
-              <p>No entry matches "{q}".</p>
-            </div>
+            <EmptyState title={`No entry matches "${q}".`} />
           ) : (
             <div className={styles.grid}>
               {visible.map((e) => (

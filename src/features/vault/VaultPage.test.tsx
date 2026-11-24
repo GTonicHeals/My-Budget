@@ -54,7 +54,8 @@ describe("VaultPage", () => {
     renderPage();
     expect(await screen.findAllByRole("article")).toHaveLength(3);
     expect(screen.getByRole("heading", { name: "Vault", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText("Encrypted at rest")).toBeInTheDocument();
+    expect(screen.getByText("Encrypted")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Add account" })).toHaveLength(1);
     expect(within(card("Home account")).getByText("•••• 6789")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain("123456789");
     expect(document.body.textContent).not.toContain("Billing on the 15th");
@@ -110,13 +111,13 @@ describe("VaultPage", () => {
     expect(screen.getByText('No entry matches "zzz".')).toBeInTheDocument();
   });
 
-  test("empty vault", async () => {
+  test("empty vault shows one Add account and no search", async () => {
     setup([]);
     renderPage();
-    expect(
-      await screen.findByText("Your vault is empty — add an account to keep its details encrypted and handy."),
-    ).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: "Add account" }).length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByText("Vault is empty")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Add account" })).toHaveLength(1);
+    expect(screen.queryByLabelText("Search vault")).not.toBeInTheDocument();
+    expect(screen.getByText("Encrypted")).toBeInTheDocument();
   });
 
   test("add flow refreshes the list", async () => {
