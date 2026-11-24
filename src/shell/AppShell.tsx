@@ -18,6 +18,7 @@ import {
   signOut,
   type NavItem,
 } from "./nav";
+import { Button } from "../ui/Button";
 import s from "./AppShell.module.css";
 
 /** Opens the add sheet. On the Transactions tab it keeps the current owner, month and filters. */
@@ -86,7 +87,7 @@ function DesktopShell({ children }: { children: ReactNode }) {
         </nav>
         {showMonth && <MonthPicker />}
         <NotificationBell />
-        <button className={s.pill} onClick={openAdd}>+ Add</button>
+        <Button variant="primary" size="md" icon={<Plus size={16} />} onClick={openAdd}>Add</Button>
       </header>
       <main className={s.main}>{children}</main>
     </>
@@ -104,11 +105,13 @@ function PhoneShell({ children }: { children: ReactNode }) {
     <>
       <header className={s.phoneTop}>
         <Link to={href("/")} className={s.wordmark}>Budget</Link>
-        {showsMonthPicker(pathname) && <MonthPicker short />}
-        <NotificationBell />
+        <div className={s.phoneActions}>
+          {showsMonthPicker(pathname) && <MonthPicker short />}
+          <button type="button" className={`${s.iconBtn} pm-tap`} aria-label="Add transaction" onClick={openAdd}><Plus size={22} /></button>
+          <NotificationBell />
+        </div>
       </header>
       <main className={s.phoneMain}>{children}</main>
-      <button className={s.fab} aria-label="Add transaction" onClick={openAdd}><Plus size={22} /></button>
       <Dialog.Root open={sheet} onOpenChange={setSheet}>
       <nav className={s.bottom} aria-label="Primary">
         {PHONE_NAV.map((n) =>

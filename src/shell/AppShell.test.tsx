@@ -30,6 +30,14 @@ describe("AppShell desktop", () => {
     expect(links).toEqual(["Home", "Activity", "Budgets", "Analyze", "Goals"]);
   });
 
+  it("renders Add as a primary Button with a Plus icon", () => {
+    renderWithProviders(<App />);
+    const add = screen.getByRole("button", { name: "Add" });
+    expect(add.className).toMatch(/primary/);
+    expect(add.className).toMatch(/md/);
+    expect(add.querySelector("svg")).not.toBeNull();
+  });
+
   it("opens the More menu", async () => {
     renderWithProviders(<App />);
     await userEvent.click(screen.getByRole("button", { name: /More/ }));
@@ -92,6 +100,22 @@ describe("AppShell phone", () => {
     expect(screen.getByRole("button", { name: "Add transaction" })).toBeInTheDocument();
   });
 
+  it("puts Add in the header, not a floating button", () => {
+    mockPhone(true);
+    const { container } = renderWithProviders(<App />);
+    const add = screen.getByRole("button", { name: "Add transaction" });
+    expect(add.closest("header")).not.toBeNull();
+    expect(add).toHaveClass("pm-tap");
+    expect(container.querySelector('[class*="fab"]')).toBeNull();
+  });
+
+  it("header Add opens the add sheet", async () => {
+    mockPhone(true);
+    renderWithProviders(<App />);
+    await userEvent.click(screen.getByRole("button", { name: "Add transaction" }));
+    expect(screen.getByRole("link", { name: "Activity" })).toHaveAttribute("aria-current", "page");
+  });
+
   it.each(["/money/debts", "/money/goals", "/money/settings"])("marks More active on %s", (route) => {
     server.use(
       http.get("/api/savings", () => HttpResponse.json(emptySavingsFixture())),
@@ -145,7 +169,7 @@ describe("AppShell month", () => {
     await userEvent.click(screen.getByRole("link", { name: "Budgets" }));
     expect(screen.getByText("March 2026")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Budgets" })).toHaveAttribute("href", "/money/budgets?m=2026-03");
-    await userEvent.click(screen.getByRole("button", { name: "+ Add" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(screen.getByText("March 2026")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Activity" })).toHaveAttribute("aria-current", "page");
   });
@@ -178,7 +202,7 @@ describe("AppShell month", () => {
       { route: "/money/activity?owner=u3&m=2026-11&kind=Income" },
     );
     await screen.findByText("Weekly shop");
-    await userEvent.click(screen.getByRole("button", { name: "+ Add" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
     const dialog = await screen.findByRole("dialog", { name: "Add transaction" });
     expect(within(dialog).getByLabelText("Budget")).toHaveValue("u3");
     const loc = screen.getByTestId("loc").textContent ?? "";
