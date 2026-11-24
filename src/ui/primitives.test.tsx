@@ -117,13 +117,22 @@ describe("PageHeader and Section", () => {
     expect(screen.getByRole("button", { name: "Add" })).toBeInTheDocument();
     expect(screen.getByText("controls")).toBeInTheDocument();
   });
+  test("Section heading name excludes the count", () => {
+    render(
+      <Section title="Essentials" count={3}>
+        <p>body</p>
+      </Section>,
+    );
+    expect(screen.getByRole("heading", { name: "Essentials" })).toBeInTheDocument();
+  });
+
   test("Section has h2, count and action", () => {
     render(
       <Section title="Essentials" count={3} action={<Button size="sm">Copy</Button>}>
         <p>body</p>
       </Section>,
     );
-    expect(screen.getByRole("heading", { level: 2, name: /essentials/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Essentials" })).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
   });

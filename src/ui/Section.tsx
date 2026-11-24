@@ -19,10 +19,10 @@ export function Section({
       {title || action ? (
         <div className={styles.head}>
           {title ? (
-            <h2 className={styles.title}>
-              {title}
+            <div className={styles.titleRow}>
+              <h2 className={styles.title}>{title}</h2>
               {count !== undefined ? <span className={`${styles.count} num`}>{count}</span> : null}
-            </h2>
+            </div>
           ) : (
             <span />
           )}
