@@ -119,7 +119,7 @@ describe("HomePage", () => {
     await waitFor(() => expect(screen.queryByText("Spending by month")).not.toBeInTheDocument());
     expect(screen.queryByText("Upcoming bills")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Raise budget to/ })).not.toBeInTheDocument();
-    expect(screen.getByText(/read-only/)).toBeInTheDocument();
+    expect(screen.getByText("Read-only")).toBeInTheDocument();
   });
 
   it("uses the default owner from settings", async () => {

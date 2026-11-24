@@ -73,7 +73,7 @@ describe("NotificationBell", () => {
     renderWithProviders(<NotificationBell />);
     await userEvent.click(await screen.findByRole("button", { name: "Notifications" }));
     expect(
-      await screen.findByText("Nothing new. When your partner changes the plan, it shows up here."),
+      await screen.findByText("Nothing new"),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Mark all read" })).toBeDisabled();
   });

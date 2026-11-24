@@ -113,9 +113,8 @@ describe("ReconcileSheet", () => {
     const sent = setup();
     const u = userEvent.setup();
     renderWithProviders(<Harness target={debt} />);
-    const hint = screen.getByText(/Currently tracked:/);
-    expect(hint).toHaveTextContent("$8,400.00");
-    expect(hint).toHaveTextContent("we adjust the debt");
+    const hint = screen.getByText(/^Tracked/);
+    expect(hint).toHaveTextContent("Tracked $8,400.00");
     await u.click(screen.getByRole("button", { name: "Reconcile" }));
     expect(await screen.findByText("Debt reconciled")).toBeInTheDocument();
     expect(sent).toEqual([{ url: "/api/debts/1/reconcile", body: { actualBalance: 8400, date: "2026-11-21" } }]);

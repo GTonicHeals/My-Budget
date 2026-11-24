@@ -58,7 +58,7 @@ export function NotificationBell() {
           </button>
         </div>
         {items.length === 0 ? (
-          <p className={s.empty}>Nothing new. When your partner changes the plan, it shows up here.</p>
+          <p className={s.empty}>Nothing new</p>
         ) : (
           <ul className={s.list}>
             {items.map((n) => (

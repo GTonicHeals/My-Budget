@@ -13,8 +13,7 @@ interface Props {
   onAction(a: VaultAction, e: VaultEntry): void;
 }
 
-const LOCKED_NOTE =
-  "Can’t be decrypted — its encryption key is no longer available. Re-enter the details to restore it, or delete this entry.";
+const LOCKED_NOTE = "Key unavailable. Re-enter the details or delete.";
 
 function fieldText(e: VaultEntry, f: VaultField, revealed: boolean): string {
   const value = e[f] ?? "";

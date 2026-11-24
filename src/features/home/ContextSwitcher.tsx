@@ -35,7 +35,7 @@ export function ContextSwitcher({ owners, activeOwnerId, onChange, readOnlyNote 
           );
         })}
       </div>
-      {readOnly && readOnlyNote && <p className={styles.note}>Viewing a shared budget · read-only.</p>}
+      {readOnly && readOnlyNote && <p className={styles.note}>Read-only</p>}
     </div>
   );
 }

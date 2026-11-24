@@ -123,7 +123,7 @@ describe("BudgetsPage", () => {
     await userEvent.click(screen.getByRole("button", { name: "Jo" }));
     await waitFor(() => expect(reportRequests.some((p) => p.get("ownerId") === "u3")).toBe(true));
     expect(loc()).toContain("owner=u3");
-    expect(screen.queryByText("Viewing a shared budget · read-only.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Read-only")).not.toBeInTheDocument();
   });
 
   test("non-self owner hides the sub-tabs; /budgets/categories?owner=u2 lands on /budgets?owner=u2", async () => {

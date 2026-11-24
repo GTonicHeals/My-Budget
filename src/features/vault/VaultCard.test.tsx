@@ -84,9 +84,7 @@ describe("VaultCard", () => {
     const { onAction } = setup(e3, true);
     expect(screen.getByLabelText("Can’t be decrypted")).toBeInTheDocument();
     expect(
-      screen.getByText(
-        "Can’t be decrypted — its encryption key is no longer available. Re-enter the details to restore it, or delete this entry.",
-      ),
+      screen.getByText("Key unavailable. Re-enter the details or delete."),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reveal secrets" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Hide secrets" })).not.toBeInTheDocument();

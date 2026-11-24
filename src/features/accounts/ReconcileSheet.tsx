@@ -14,12 +14,6 @@ interface Props {
   onClose(): void;
 }
 
-const KIND_HINT = {
-  checking: "Enter the balance your bank actually shows — we post a one-line true-up for the difference.",
-  savings: "Enter the goal's real balance — we post a true-up entry for the difference.",
-  debt: "Enter the balance your statement actually shows — we adjust the debt and log the change.",
-} as const;
-
 const DONE = { checking: "Checking reconciled", savings: "Goal reconciled", debt: "Debt reconciled" } as const;
 
 export function ReconcileSheet({ target, onClose }: Props) {
@@ -87,8 +81,7 @@ function ReconcileForm({ target, onClose }: { target: ReconcileTarget; onClose()
         allowNegative={target.kind === "checking"}
         hint={
           <span className={styles.hint}>
-            Currently tracked: <strong>{formatMoney(target.currentMinor, { sign: target.currentMinor < 0 })}</strong>
-            . {KIND_HINT[target.kind]}
+            Tracked <strong>{formatMoney(target.currentMinor, { sign: target.currentMinor < 0 })}</strong>
           </span>
         }
       />
