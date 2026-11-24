@@ -1,0 +1,22 @@
+.item { border-bottom: 1px solid var(--line); min-width: 0; }
+.item:last-child { border-bottom: 0; }
+.row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 0; margin: 0; border: 0; background: none; font: 400 var(--t-body) var(--font-ui); color: var(--ink); text-align: left; text-decoration: none; min-width: 0; }
+.interactive { cursor: pointer; }
+.interactive:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 8px; }
+.leading { flex: none; display: inline-flex; align-items: center; }
+.body { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.title, .secondary { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.title { font-size: var(--t-body); color: var(--ink); }
+.secondary { font-size: var(--t-small); color: var(--ink-2); }
+.trailing { flex: none; font-weight: 500; font-size: var(--t-body); white-space: nowrap; }
+.ink { color: var(--ink); }
+.muted { color: var(--ink-2); }
+.warn { color: var(--warn); }
+.over { color: var(--over); }
+.pos { color: var(--pos); }
+.chevron { flex: none; color: var(--ink-2); }
+.progress { padding: 0 0 10px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+@media (hover: hover) {
+  .interactive:hover { background: var(--fill); }
+}

@@ -1,0 +1,3 @@
+.empty { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 16px; text-align: center; }
+.icon { color: var(--ink-2); display: inline-flex; }
+.title { font: 400 var(--t-body) var(--font-ui); color: var(--ink-2); }

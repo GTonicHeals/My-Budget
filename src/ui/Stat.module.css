@@ -1,0 +1,10 @@
+.row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-bottom: var(--gap-section); }
+.stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.label { font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
+.value { font: 500 22px var(--font-ui); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.warn { color: var(--warn); }
+.over { color: var(--over); }
+.pos { color: var(--pos); }
+@media (max-width: 639px) {
+  .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -23,6 +23,13 @@
   --cat-8: #8a6b2f;
   --cat-9: #a8392b;
   --cat-10: #5b7553;
+  --group: var(--card);
+  --t-h1: 28px;
+  --t-hero: 40px;
+  --t-section: 17px;
+  --t-body: 15px;
+  --t-small: 13px;
+  --gap-section: 32px;
   --radius-card: 14px;
   --radius-pill: 999px;
   --font-ui: "Jost", "Futura PT", system-ui, sans-serif;
@@ -53,4 +60,21 @@
   --cat-8: #b8985a;
   --cat-9: #d4604f;
   --cat-10: #82a07a;
+}
+
+/* Type scale + spacing (theme independent). */
+:root {
+  --t-h1: 28px;
+  --t-hero: 40px;
+  --t-section: 17px;
+  --t-body: 15px;
+  --t-small: 13px;
+  --gap-section: 32px;
+}
+@media (min-width: 640px) {
+  :root {
+    --t-h1: 34px;
+    --t-hero: 48px;
+    --gap-section: 40px;
+  }
 }

@@ -1,0 +1,5 @@
+.header { display: flex; flex-direction: column; gap: 12px; margin-bottom: var(--gap-section); }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.title { margin: 0; min-width: 0; font: 400 var(--t-h1) / 1.15 var(--font-head); color: var(--ink); overflow-wrap: anywhere; }
+.action { flex: none; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

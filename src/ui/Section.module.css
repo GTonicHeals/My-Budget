@@ -1,0 +1,5 @@
+.section { margin-bottom: var(--gap-section); min-width: 0; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.title { margin: 0; font: 600 var(--t-section) var(--font-ui); color: var(--ink); }
+.count { margin-left: 8px; font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
+.action { flex: none; }
