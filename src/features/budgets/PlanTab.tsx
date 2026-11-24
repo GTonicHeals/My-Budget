@@ -329,7 +329,6 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
                   variant="ghost"
                   size="sm"
                   icon={<Copy size={16} />}
-                  title={`Fill categories without a budget this month from ${prev}`}
                   disabled={copyPrev.isPending}
                   onClick={() => void copyPrevious()}
                 >

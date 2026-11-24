@@ -28,15 +28,16 @@ export function PaceCard({ pace, trend }: { pace: MonthPace; trend: ReportTrendP
           <div className={styles.big}>
             <span className={styles.bigLabel}>{v.label}</span>
             <span className={`${styles.bigValue} num`}>{formatMoney(v.bigMinor, { cents: "auto" })}</span>
-            <span className={styles.sub}>
-              {v.sub}
-              {v.notes.map((n) => (
-                <span key={n.text}>
-                  {" · "}
-                  <span className={n.tone === "bad" ? styles.bad : styles.ok}>{n.text}</span>
-                </span>
-              ))}
-            </span>
+            {v.notes.length > 0 && (
+              <span className={styles.sub}>
+                {v.notes.map((n, i) => (
+                  <span key={n.text}>
+                    {i > 0 && " · "}
+                    <span className={n.tone === "bad" ? styles.bad : undefined}>{n.text}</span>
+                  </span>
+                ))}
+              </span>
+            )}
           </div>
           <div
             className={styles.track}

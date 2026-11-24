@@ -5,7 +5,6 @@
 .bigValue { font: 500 32px var(--font-ui); color: var(--ink); }
 .sub { font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
 .bad { color: var(--over); }
-.ok { color: var(--pos); }
 .track { position: relative; height: 12px; border-radius: 6px; background: var(--line); margin-bottom: 16px; }
 .projected, .spent { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 6px; }
 .projected { background: color-mix(in srgb, var(--ink) 18%, transparent); }

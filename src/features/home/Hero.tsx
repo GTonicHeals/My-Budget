@@ -1,3 +1,4 @@
+import { WARN_SHARE } from "../../api/budgetStatus";
 import type { BudgetMonth } from "../../api/types";
 import { formatMoney, plural } from "../../ui/format";
 import { Button } from "../../ui/Button";
@@ -22,7 +23,7 @@ export function Hero({ month, timing, readOnly, onSetUpBudgets }: HeroProps) {
   const unbudgeted = month.unbudgetedSpentMinor || 0;
   const hasBudget = budgeted > 0;
   const over = hasBudget && left < 0;
-  const warn = hasBudget && !over && spent / budgeted >= 0.9;
+  const warn = hasBudget && !over && spent / budgeted >= WARN_SHARE;
 
   let tail = "";
   if (timing.isCurrent && left > 0 && timing.daysLeft >= 1) {

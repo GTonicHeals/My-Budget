@@ -1,4 +1,2 @@
 .seg { padding: 8px 0; }
-.seg > div { display: flex; width: 100%; }
-.seg > div > button { flex: 1; min-height: 40px; }
 .choices { display: flex; flex-direction: column; }

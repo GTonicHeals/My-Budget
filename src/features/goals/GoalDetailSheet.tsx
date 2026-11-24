@@ -7,7 +7,7 @@ import { ProgressBar } from "../../ui/ProgressBar";
 import { Section } from "../../ui/Section";
 import { Sheet } from "../../ui/Sheet";
 import { contributionRow, goalView } from "./goals";
-import styles from "./GoalDetailSheet.module.css";
+import styles from "../../ui/DetailSheet.module.css";
 
 export type GoalAction = "deposit" | "withdraw" | "edit" | "reconcile" | "archive";
 

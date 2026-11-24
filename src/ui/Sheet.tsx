@@ -43,7 +43,7 @@ export function Sheet({ open, onClose, title, children, onEscapeKeyDown }: Sheet
         >
           <header className={styles.head}>
             <Dialog.Title className={styles.title}>{title}</Dialog.Title>
-            <Dialog.Close className={styles.close} aria-label="Close">
+            <Dialog.Close className={`${styles.close} pm-tap`} aria-label="Close">
               <X size={18} aria-hidden="true" />
             </Dialog.Close>
           </header>

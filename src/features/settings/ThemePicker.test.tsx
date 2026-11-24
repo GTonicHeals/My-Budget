@@ -99,6 +99,15 @@ describe("ThemePicker", () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  test("classic sheet stays open when the save fails", async () => {
+    const { assign } = setup("BudgetDark", () => HttpResponse.json({ detail: "Unknown theme." }, { status: 400 }));
+    const dialog = await openClassic();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Midnight" }));
+    expect(await screen.findByText("Unknown theme.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   test("no taglines, no game words", async () => {
     const { container } = setup("BudgetDark");
     await seg("Dark");

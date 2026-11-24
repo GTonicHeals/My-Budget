@@ -454,7 +454,7 @@ describe("PlanTab", () => {
     setup();
     await loaded();
     const copy = screen.getByRole("button", { name: "Copy October" });
-    expect(copy).toHaveAttribute("title", "Fill categories without a budget this month from October");
+    expect(copy).not.toHaveAttribute("title");
     await userEvent.click(copy);
     await waitFor(() => expect(copy).toBeDisabled());
     await userEvent.click(copy);

@@ -61,7 +61,7 @@ describe("CategoriesTab", () => {
     expect(screen.queryByRole("list", { name: "Groups" })).not.toBeInTheDocument();
     for (const [name, count] of [["Essentials", "2"], ["Lifestyle", "1"], ["Goals", "1"], ["Income", "1"]] as const) {
       const h = screen.getByRole("heading", { name });
-      expect(h.parentElement).toHaveTextContent(new RegExp(`${name}\s*${count}`));
+      expect(h.parentElement).toHaveTextContent(new RegExp(String.raw`^${name}\s*${count}$`));
     }
     expect(within(section("Essentials")).getByRole("button", { name: "Groceries" })).toBeInTheDocument();
     expect(within(section("Essentials")).getByRole("button", { name: "Transport" })).toBeInTheDocument();

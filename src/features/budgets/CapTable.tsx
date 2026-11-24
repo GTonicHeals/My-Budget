@@ -52,10 +52,12 @@ export function CapTable({ rows, allRows, drafts, onOpen }: Props) {
           <CapRow key={r.categoryId} row={r} draft={drafts[r.categoryId] ?? draftOf(r)} onOpen={onOpen} />
         ))}
       </div>
-      <p data-testid="cap-total" className={styles.total}>
-        <span>Total</span>
-        <span className="num">{`${money(total.spentMinor)} of ${money(total.budgetMinor)}`}</span>
-      </p>
+      {total.budgetMinor > 0 && (
+        <p data-testid="cap-total" className={styles.total}>
+          <span>Total</span>
+          <span className="num">{`${money(total.spentMinor)} of ${money(total.budgetMinor)}`}</span>
+        </p>
+      )}
     </div>
   );
 }

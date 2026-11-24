@@ -1,3 +1,4 @@
+import { WARN_SHARE } from "../../api/budgetStatus";
 import type { BudgetReportRow } from "../../api/types";
 import { monthName } from "../../ui/dates";
 import { formatMoney, plural } from "../../ui/format";
@@ -38,8 +39,6 @@ export function isChanged(r: BudgetReportRow, d: CapDraft): boolean {
 
 export type CapStatus = "good" | "warn" | "over" | "none";
 
-/** Spent share of the cap at which a row turns amber. */
-export const WARN_SHARE = 0.8;
 
 export function capStatus(spentMinor: number, effMinor: number): CapStatus {
   if (effMinor <= 0) return "none";

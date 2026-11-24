@@ -53,7 +53,7 @@ export function AccountsPage() {
             )}
           </div>
           <Section
-            title="Checking"
+            title="Lifetime"
             action={
               <Button variant="secondary" size="sm" icon={<Scale size={16} />} aria-label="Reconcile checking" onClick={() => setReconcile(true)}>
                 Reconcile
@@ -61,8 +61,8 @@ export function AccountsPage() {
             }
           >
             <div className={styles.group}>
-              <ListRow title="Lifetime income" trailing={formatMoney(state.lifetimeIncomeMinor)} />
-              <ListRow title="Lifetime expenses" trailing={formatMoney(state.lifetimeExpenseMinor)} />
+              <ListRow title="Income" trailing={formatMoney(state.lifetimeIncomeMinor)} />
+              <ListRow title="Expenses" trailing={formatMoney(state.lifetimeExpenseMinor)} />
               <ListRow title="Net to savings" trailing={formatMoney(state.netToSavingsMinor)} />
             </div>
           </Section>

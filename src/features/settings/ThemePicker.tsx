@@ -26,24 +26,27 @@ export function ThemePicker() {
   const [classicOpen, setClassicOpen] = useState(false);
   const current = settings.data?.theme;
 
-  async function pick(choice: ThemeChoice) {
-    if (choice === current || setTheme.isPending) return;
+  /** Saves the choice; resolves true when it is (or already was) the saved theme. */
+  async function pick(choice: ThemeChoice): Promise<boolean> {
+    if (choice === current) return true;
+    if (setTheme.isPending) return false;
     try {
       await setTheme.mutateAsync(choice);
+      return true;
     } catch (err) {
       showMutationError(toast, err, "save the theme");
+      return false;
     }
   }
 
   async function pickClassic(choice: ThemeChoice) {
-    await pick(choice);
-    setClassicOpen(false);
+    if (await pick(choice)) setClassicOpen(false);
   }
 
   return (
     <>
       <div className={styles.seg}>
-        <Segmented label="Appearance" options={MODES} value={current ?? "BudgetLight"} onChange={(v) => void pick(v)} />
+        <Segmented label="Appearance" fullWidth options={MODES} value={current ?? "BudgetLight"} onChange={(v) => void pick(v)} />
       </div>
       <ListRow title="Switch to classic app" chevron onClick={() => setClassicOpen(true)} />
       <Sheet open={classicOpen} onClose={() => setClassicOpen(false)} title="Classic app">

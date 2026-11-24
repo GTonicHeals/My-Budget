@@ -15,7 +15,10 @@
 .over { color: var(--over); }
 .pos { color: var(--pos); }
 .chevron { flex: none; color: var(--ink-2); }
-.progress { padding: 0 0 10px; }
+.progress { padding: 0 0 14px; }
+/* The track is the visual separator: no divider underneath, and the bar hugs the row content. */
+.hasProgress { border-bottom: 0; }
+.hasProgress .row { padding-bottom: 4px; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
 @media (hover: hover) {
   .interactive:hover { background: var(--fill); }

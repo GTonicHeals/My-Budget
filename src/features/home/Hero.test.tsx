@@ -1,6 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { emptyMonthFixture, monthFixture } from "../../test/fixtures";
+import { WARN_SHARE } from "../../api/budgetStatus";
 import { formatMoney } from "../../ui/format";
 import { Hero } from "./Hero";
 import { monthTiming } from "./timing";
@@ -45,6 +46,16 @@ describe("Hero", () => {
     const m = { ...monthFixture(), budgetedMinor: 100000, spentMinor: 95000, leftToSpendMinor: 5000 };
     render(hero(m));
     expect(screen.getByText("At risk").className).toMatch(/warn/);
+  });
+
+  it("warns at the same share as the budget rows (WARN_SHARE)", () => {
+    const at = { ...monthFixture(), budgetedMinor: 100000, spentMinor: 100000 * WARN_SHARE, leftToSpendMinor: 100000 * (1 - WARN_SHARE) };
+    const { unmount } = render(hero(at));
+    expect(screen.getByText("At risk")).toBeInTheDocument();
+    unmount();
+    const below = { ...at, spentMinor: at.spentMinor - 100, leftToSpendMinor: at.leftToSpendMinor + 100 };
+    render(hero(below));
+    expect(screen.queryByText("At risk")).toBeNull();
   });
 
   it("renders an over status word and negative figure when over", () => {

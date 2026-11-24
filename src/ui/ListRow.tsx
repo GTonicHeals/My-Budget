@@ -80,7 +80,7 @@ export function ListRow({
     );
   }
   return (
-    <div className={styles.item}>
+    <div className={progress ? `${styles.item} ${styles.hasProgress}` : styles.item}>
       {line}
       {progress ? <div className={styles.progress}>{progress}</div> : null}
     </div>

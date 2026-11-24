@@ -37,15 +37,22 @@ describe("SummaryCards", () => {
     renderWithProviders(<PaceCard pace={d.pace} trend={d.trend} />, { route: ROUTE });
     expect(screen.getByRole("heading", { level: 2, name: "This month" })).toBeInTheDocument();
     expect(screen.getByText("Day 21 of 30 · 9 days left")).toBeInTheDocument();
-    expect(screen.getByText("Projected month-end")).toBeInTheDocument();
+    expect(screen.getByText("Projected")).toBeInTheDocument();
+    expect(screen.queryByText(/spent so far|projected yet/)).not.toBeInTheDocument();
     expect(screen.getByText("$1,710")).toBeInTheDocument();
     expect(screen.getByText(/\$110\.00 over budget/)).toBeInTheDocument();
     expect(screen.getByText(/\$335\.00 over your usual/)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Spent $1,384.00, projected $1,710.00" })).toBeInTheDocument();
     expect(screen.queryByText("Spent")).not.toBeInTheDocument();
-    expect(screen.queryByText("Projected")).not.toBeInTheDocument();
     expect(screen.queryByText("Budget $1,600.00")).not.toBeInTheDocument();
     expect(screen.queryByText("Usual $1,375.00")).not.toBeInTheDocument();
+  });
+
+  it("under budget is plain text; only over is toned", () => {
+    const d = reportsFixture(6);
+    renderWithProviders(<PaceCard pace={{ ...d.pace, budgetedMinor: 200000 }} trend={d.trend} />, { route: ROUTE });
+    expect(screen.getByText("$290.00 under budget").className).toBe("");
+    expect(screen.getByText("$335.00 over your usual").className).toMatch(/bad/);
   });
 
   it("pace rows link to Activity for the window; only warn/over rows show a status", () => {

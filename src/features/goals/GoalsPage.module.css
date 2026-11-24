@@ -5,3 +5,7 @@
 .error p { margin: 0; font: 400 15px var(--font-ui); color: var(--ink); }
 .skeletonStats { height: 84px; margin-bottom: var(--gap-section); border-radius: var(--radius-card); background: var(--line); opacity: 0.5; }
 .skeletonList { height: 240px; border-radius: var(--radius-card); background: var(--line); opacity: 0.5; }
+.srOnly {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

@@ -58,9 +58,9 @@ describe("pace", () => {
   test("pace view", () => {
     const v = paceView(d.pace);
     expect(v.hint).toBe("Day 21 of 30 \u00b7 9 days left");
-    expect(v.label).toBe("Projected month-end");
+    expect(v.label).toBe("Projected");
     expect(v.bigMinor).toBe(171000);
-    expect(v.sub).toBe("$1,384.00 spent so far");
+    expect(v).not.toHaveProperty("sub");
     expect(v.empty).toBe(false);
     expect(v.notes).toEqual([
       { text: "$110.00 over budget", tone: "bad" },
@@ -70,8 +70,7 @@ describe("pace", () => {
 
   test("pace view: flat, last day, young and empty", () => {
     const flat = paceView({ ...d.pace, projectedMinor: d.pace.spentMinor });
-    expect(flat.label).toBe("Month-end so far");
-    expect(flat.sub).toBe("no further spending projected yet");
+    expect(flat.label).toBe("Projected");
     const last = paceView({ ...d.pace, dayOfMonth: 30 });
     expect(last.hint).toBe("Day 30 of 30");
     expect(last.label).toBe("Month-end");

@@ -7,7 +7,8 @@
 .switch input:checked { background: var(--ink); border-color: var(--ink); }
 .switch input:checked::after { transform: translateX(20px); background: var(--surface); }
 .switch input:focus-visible, .select:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.select { max-width: 50vw; min-height: 44px; padding: 0 4px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); font: 400 16px var(--font-ui); text-align: right; text-align-last: right; cursor: pointer; }
+/* Narrow enough that the row title (e.g. "New transactions") never truncates at 390px; long options ellipsise. */
+.select { max-width: 36vw; overflow: hidden; text-overflow: ellipsis; min-height: 44px; padding: 0 4px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-2); font: 400 16px var(--font-ui); text-align: right; text-align-last: right; cursor: pointer; }
 .avatar { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); color: var(--ink); font: 600 13px var(--font-ui); }
 .danger { color: var(--over); }
 .skeleton { height: 96px; border-radius: 14px; background: var(--fill); }

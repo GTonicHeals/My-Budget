@@ -1,5 +1,5 @@
 import { ArrowLeftRight, Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { isAuthRedirect } from "../../api/client";
 import { useArchiveGoal, useDeleteGoal, useRestoreGoal, useSavings } from "../../api/balanceQueries";
 import type { ReconcileTarget } from "../../api/balanceQueries";
@@ -22,6 +22,8 @@ import { archiveGoalMessage, canTransfer, deleteGoalMessage, filterByName, goalS
 import { TransferSheet } from "./TransferSheet";
 import styles from "./GoalsPage.module.css";
 
+const NO_TRANSFER = "Nothing to transfer";
+
 /** Search earns its place only on a long list; a `?q=` already in the URL stays visible so it can be cleared. */
 const SEARCH_MIN = 8;
 
@@ -39,6 +41,7 @@ export function GoalsPage() {
   const [detailId, setDetailId] = useState<number | null>(null);
   const [sheet, setSheet] = useState<GoalSheetMode | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
+  const noTransferId = useId();
   const [reconcile, setReconcile] = useState<ReconcileTarget | null>(null);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   // Keep the last confirm so the dialog copy doesn't flip while it closes.
@@ -110,9 +113,22 @@ export function GoalsPage() {
         action={
           state && !empty ? (
             <div className={styles.headActions}>
-              <Button variant="secondary" size="sm" icon={<ArrowLeftRight size={16} />} disabled={!canTransfer(state)} onClick={() => setTransferOpen(true)}>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<ArrowLeftRight size={16} />}
+                disabled={!canTransfer(state)}
+                title={canTransfer(state) ? undefined : NO_TRANSFER}
+                aria-describedby={canTransfer(state) ? undefined : noTransferId}
+                onClick={() => setTransferOpen(true)}
+              >
                 Transfer
               </Button>
+              {!canTransfer(state) && (
+                <span id={noTransferId} className={styles.srOnly}>
+                  {NO_TRANSFER}
+                </span>
+              )}
               {newGoal}
             </div>
           ) : undefined

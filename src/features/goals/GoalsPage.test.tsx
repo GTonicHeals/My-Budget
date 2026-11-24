@@ -101,8 +101,19 @@ describe("GoalsPage", () => {
     expect(screen.getByRole("heading", { name: "Goals", level: 1 })).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "New goal" })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Transfer" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Transfer" })).not.toHaveAttribute("title");
     expect(screen.queryByText(/Checking pool/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Search goals")).not.toBeInTheDocument();
+  });
+
+  test("Transfer disabled with nothing to move says why", async () => {
+    const s = savingsFixture();
+    setup({ ...s, checkingMinor: 0, destinations: s.destinations.slice(0, 1) });
+    renderPage();
+    const transfer = await screen.findByRole("button", { name: "Transfer" });
+    expect(transfer).toBeDisabled();
+    expect(transfer).toHaveAttribute("title", "Nothing to transfer");
+    expect(transfer).toHaveAccessibleDescription("Nothing to transfer");
   });
 
   test("search appears only above 8 goals, filters by name and writes ?q=", async () => {

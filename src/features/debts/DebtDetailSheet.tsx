@@ -6,7 +6,7 @@ import { HistoryList } from "../../ui/HistoryList";
 import { ProgressBar } from "../../ui/ProgressBar";
 import { Section } from "../../ui/Section";
 import { Sheet } from "../../ui/Sheet";
-import styles from "../goals/GoalDetailSheet.module.css";
+import styles from "../../ui/DetailSheet.module.css";
 import { debtView, paymentRow } from "./debts";
 
 export type DebtAction = "pay" | "edit" | "reconcile" | "archive";

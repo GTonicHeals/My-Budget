@@ -79,4 +79,17 @@ describe("CapTable", () => {
     expect(foot.getByText("Total")).toBeInTheDocument();
     expect(foot.getByText("$847 of $900")).toBeInTheDocument();
   });
+
+  it("no total line when nothing is budgeted", () => {
+    const all = budgetReportFixture().rows.map((r) => ({
+      ...r,
+      limitMinor: null,
+      templateLimitMinor: null,
+      carryOverMinor: 0,
+      carryOverEnabled: false,
+      defaultBudgetMinor: 0,
+    }));
+    setup({ all });
+    expect(screen.queryByTestId("cap-total")).not.toBeInTheDocument();
+  });
 });

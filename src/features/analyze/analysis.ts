@@ -66,7 +66,6 @@ export interface PaceView {
   empty: boolean;
   label: string;
   bigMinor: number;
-  sub: string;
   notes: PaceNote[];
   spentPct: number;
   projectedPct: number;
@@ -82,7 +81,6 @@ function diffNote(projected: number, target: number, noun: string): PaceNote {
 
 export function paceView(p: MonthPace): PaceView {
   const left = p.daysInMonth - p.dayOfMonth;
-  const flat = left > 0 && p.projectedMinor <= p.spentMinor;
   const usual = p.usualMinor ?? 0;
   const notes: PaceNote[] = [];
   if (p.budgetedMinor > 0) notes.push(diffNote(p.projectedMinor, p.budgetedMinor, "budget"));
@@ -93,9 +91,8 @@ export function paceView(p: MonthPace): PaceView {
     hint:
       `Day ${p.dayOfMonth} of ${p.daysInMonth}` + (left > 0 ? ` · ${left} ${plural(left, "day", "days")} left` : ""),
     empty: !p.spentMinor && !p.usualMinor && !p.budgetedMinor,
-    label: left <= 0 ? "Month-end" : flat ? "Month-end so far" : "Projected month-end",
+    label: left <= 0 ? "Month-end" : "Projected",
     bigMinor: p.projectedMinor,
-    sub: flat ? "no further spending projected yet" : `${formatMoney(p.spentMinor)} spent so far`,
     notes,
     spentPct: pct(p.spentMinor),
     projectedPct: pct(p.projectedMinor),

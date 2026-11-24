@@ -57,9 +57,13 @@ describe("AccountsPage", () => {
     const debts = screen.getByRole("link", { name: /Debts/ });
     expect(debts).toHaveAttribute("href", "/money/debts");
     expect(debts).toHaveTextContent("−$26,400.00");
-    expect(screen.getByText("Lifetime income")).toBeInTheDocument();
+    const lifetime = screen.getByRole("heading", { name: "Lifetime" });
+    expect(screen.queryByRole("heading", { name: "Checking" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("Checking")).toHaveLength(1);
+    expect(lifetime).toBeInTheDocument();
+    expect(screen.getByText("Income")).toBeInTheDocument();
     expect(screen.getByText("$12,600.00")).toBeInTheDocument();
-    expect(screen.getByText("Lifetime expenses")).toBeInTheDocument();
+    expect(screen.getByText("Expenses")).toBeInTheDocument();
     expect(screen.getByText("$9,400.00")).toBeInTheDocument();
     expect(screen.getByText("Net to savings")).toBeInTheDocument();
     expect(screen.getByText("$750.00")).toBeInTheDocument();

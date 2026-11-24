@@ -129,7 +129,9 @@ describe("CategorySheet", () => {
     expect(screen.getByRole("heading", { name: "Edit category" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Income" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Essentials" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Archive" })).toBeInTheDocument();
+    const archive = screen.getByRole("button", { name: "Archive" });
+    expect(archive.className).toMatch(/\bdanger\b/);
+    expect(archive.className).toMatch(/\barchive\b/);
     expect(screen.getByLabelText("Name")).toHaveValue("Groceries");
     expect(screen.getByRole("button", { name: "Colour #2a78d6" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("switch")).toHaveAttribute("aria-checked", "true");

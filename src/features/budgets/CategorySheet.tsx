@@ -2,6 +2,7 @@ import { useId, useRef, useState, type FormEvent } from "react";
 import { ApiError } from "../../api/client";
 import { useCreateCategory, useSetCategoryGroup, useUpdateCategory } from "../../api/queries";
 import type { BudgetGroup, CategoryAdmin, CategoryKind } from "../../api/types";
+import { Button } from "../../ui/Button";
 import field from "../../ui/Field.module.css";
 import { Sheet } from "../../ui/Sheet";
 import { useToast } from "../../ui/Toast";
@@ -194,9 +195,9 @@ function CategoryForm({ editing, onClose, onArchive }: Omit<Props, "open">) {
 
       <div className={field.actions}>
         {editing && onArchive && (
-          <button type="button" className={field.ghost} onClick={() => onArchive(editing)}>
+          <Button variant="danger" className={styles.archive} onClick={() => onArchive(editing)}>
             Archive
-          </button>
+          </Button>
         )}
         <button type="button" className={field.ghost} onClick={onClose}>
           Cancel

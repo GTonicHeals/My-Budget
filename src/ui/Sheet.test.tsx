@@ -17,6 +17,12 @@ function Harness() {
 }
 
 describe("Sheet", () => {
+  it("close button has a 44px tap target", async () => {
+    render(<Harness />);
+    await userEvent.click(screen.getByRole("button", { name: "Groceries" }));
+    expect(await screen.findByRole("button", { name: "Close" })).toHaveClass("pm-tap");
+  });
+
   it("returns focus to the opener when closed with the close button", async () => {
     render(<Harness />);
     const opener = screen.getByRole("button", { name: "Groceries" });

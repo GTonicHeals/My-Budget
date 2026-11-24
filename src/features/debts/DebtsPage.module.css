@@ -1,5 +1,4 @@
 .page { width: 100%; max-width: 1040px; margin: 0 auto; padding: 16px 0 48px; }
-.headActions { display: flex; align-items: center; gap: 8px; }
 .group { margin-bottom: var(--gap-section); }
 .error { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--card); }
 .error p { margin: 0; font: 400 15px var(--font-ui); color: var(--ink); }

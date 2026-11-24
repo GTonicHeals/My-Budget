@@ -12,14 +12,17 @@ export function Segmented<T extends string | number>({
   options,
   value,
   onChange,
+  fullWidth,
 }: {
   label: string;
   options: readonly Option<T>[];
   value: T;
   onChange: (v: T) => void;
+  /** Stretch to the container with equal-width segments. */
+  fullWidth?: boolean;
 }) {
   return (
-    <div role="group" aria-label={label} className={styles.group}>
+    <div role="group" aria-label={label} className={fullWidth ? `${styles.group} ${styles.full}` : styles.group}>
       {options.map((o) => (
         <button
           key={o.value}

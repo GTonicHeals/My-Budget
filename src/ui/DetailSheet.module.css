@@ -1,3 +1,4 @@
+/* Shared layout for read-mostly detail sheets (Goals, Debts): headline figure, actions, manage links. */
 .body { display: flex; flex-direction: column; gap: 16px; }
 .top { display: flex; flex-direction: column; gap: 4px; }
 .amount { font-size: 28px; line-height: 1.1; color: var(--ink); }

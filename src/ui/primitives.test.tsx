@@ -55,6 +55,18 @@ describe("ListRow", () => {
     expect(screen.getByRole("link", { name: "Password" })).toHaveAttribute("href", "/Account/Manage/ChangePassword");
   });
 
+  test("a row with progress drops its divider so the bar is the only rule", () => {
+    const { container } = render(
+      <>
+        <ListRow title="Dining" progress={<ProgressBar pct={0} label="Dining" />} />
+        <ListRow title="Gifts" />
+      </>,
+    );
+    const items = container.querySelectorAll(":scope > div");
+    expect(items[0].className).toMatch(/\bhasProgress\b/);
+    expect(items[1].className).not.toMatch(/hasProgress/);
+  });
+
   test("Swatch is aria-hidden", () => {
     const { container } = render(<Swatch color="#c2502c" />);
     expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
@@ -169,5 +181,10 @@ describe("Segmented", () => {
     expect(within(group).getByRole("button", { name: "3 months" })).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(within(group).getByRole("button", { name: "3 months" }));
     expect(onChange).toHaveBeenCalledWith(3);
+  });
+
+  test("fullWidth stretches the group", () => {
+    render(<Segmented label="Mode" value="a" onChange={() => {}} fullWidth options={[{ value: "a", label: "A" }]} />);
+    expect(screen.getByRole("group", { name: "Mode" }).className).toMatch(/\bfull\b/);
   });
 });
