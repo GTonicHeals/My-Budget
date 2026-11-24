@@ -1,9 +1,8 @@
-import { Search, X } from "lucide-react";
 import { Navigate, NavLink, useNavigate, useSearchParams } from "react-router";
-import { useSettings } from "../../api/queries";
+import { useAllCategories, useBudgetReport, useSettings } from "../../api/queries";
 import { useMonth } from "../../shell/MonthContext";
-import { monthName } from "../../ui/dates";
-import field from "../../ui/Field.module.css";
+import { PageHeader } from "../../ui/PageHeader";
+import { SearchField } from "../../ui/SearchField";
 import { resolveLedgerOwner } from "../activity/ledger";
 import { ContextSwitcher } from "../home/ContextSwitcher";
 import { JointLabel } from "../home/JointLabel";
@@ -89,45 +88,31 @@ export function BudgetsPage({ tab }: Props) {
     );
   }
 
-  const subtitle =
-    tab === "plan"
-      ? `${monthName(month)} ${year} · Monthly budgets · spending vs. plan, with optional roll-over`
-      : "Manage categories · group, create, recolour & archive";
-
   return (
     <div className={styles.page}>
-      <div className={styles.head}>
-        <h1 className={styles.heading}>Budgets</h1>
-        <p className={styles.sub}>{subtitle}</p>
-      </div>
-      <JointLabel joint={settings.data?.joint ?? null} />
-      <ContextSwitcher owners={owners} activeOwnerId={owner?.ownerId ?? null} onChange={changeOwner} readOnlyNote={false} hidden={!!settings.data?.joint && owners.every((o) => o.isSelf)} />
-      {isSelf && (
-        <nav className={styles.tabs} aria-label="Budgets sections">
-          <NavLink to={href(`/budgets${qs([])}`)} end className={`pm-tap ${styles.tab}`}>
-            Plan
-          </NavLink>
-          <NavLink to={href(`/budgets/categories${qs([])}`)} className={`pm-tap ${styles.tab}`}>
-            Categories
-          </NavLink>
-        </nav>
-      )}
-      <div className={styles.search}>
-        <Search size={16} aria-hidden="true" className={styles.searchIcon} />
-        <input
-          type="search"
-          className={`${field.control} ${styles.searchInput}`}
-          aria-label="Search categories"
-          placeholder="Search categories"
-          value={q}
-          onChange={(e) => setSearch(e.target.value)}
-        />
-        {q && (
-          <button type="button" className={styles.searchClear} aria-label="Clear search" onClick={() => setSearch("")}>
-            <X size={16} aria-hidden="true" />
-          </button>
-        )}
-      </div>
+      <PageHeader title="Budgets">
+        <div className={styles.controls}>
+          <JointLabel joint={settings.data?.joint ?? null} />
+          <ContextSwitcher owners={owners} activeOwnerId={owner?.ownerId ?? null} onChange={changeOwner} readOnlyNote={false} hidden={!!settings.data?.joint && owners.every((o) => o.isSelf)} />
+          <div className={styles.tabRow}>
+            {isSelf && (
+              <nav className={styles.tabs} aria-label="Budgets sections">
+                <NavLink to={href(`/budgets${qs([])}`)} end className={`pm-tap ${styles.tab}`}>
+                  Plan
+                </NavLink>
+                <NavLink to={href(`/budgets/categories${qs([])}`)} className={`pm-tap ${styles.tab}`}>
+                  Categories
+                </NavLink>
+              </nav>
+            )}
+            {tab === "plan" ? (
+              <PlanSearch year={year} month={month} ownerId={isSelf ? null : owner.ownerId} q={q} onChange={setSearch} />
+            ) : (
+              <CategoriesSearch q={q} onChange={setSearch} />
+            )}
+          </div>
+        </div>
+      </PageHeader>
       {tab === "plan" ? (
         <PlanTab owner={owner} search={q} onNewCategory={() => navigate(href(`/budgets/categories${qs(["new=1"])}`))} />
       ) : (
@@ -135,4 +120,29 @@ export function BudgetsPage({ tab }: Props) {
       )}
     </div>
   );
+}
+
+/** Search earns its place only on a long list; a `?q=` already in the URL stays visible so it can be cleared. */
+const SEARCH_MIN = 13;
+
+interface SearchProps {
+  q: string;
+  onChange(v: string): void;
+}
+
+function SearchIfMany({ count, q, onChange }: SearchProps & { count: number }) {
+  if (count < SEARCH_MIN && !q) return null;
+  return <SearchField label="Search categories" value={q} onChange={onChange} />;
+}
+
+/** Counts the plan's rows from the same (shared, cached) report query PlanTab renders. */
+function PlanSearch({ year, month, ownerId, ...rest }: SearchProps & { year: number; month: number; ownerId: string | null }) {
+  const report = useBudgetReport(year, month, ownerId);
+  return <SearchIfMany count={report.data?.rows.length ?? 0} {...rest} />;
+}
+
+/** Counts active categories from the same (shared, cached) query CategoriesTab renders. */
+function CategoriesSearch(props: SearchProps) {
+  const all = useAllCategories();
+  return <SearchIfMany count={all.data?.filter((c) => !c.isArchived).length ?? 0} {...props} />;
 }

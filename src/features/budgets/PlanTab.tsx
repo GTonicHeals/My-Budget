@@ -13,10 +13,14 @@ import {
 } from "../../api/queries";
 import type { BudgetOwner, BudgetReport, BudgetReportRow } from "../../api/types";
 import { useMonth } from "../../shell/MonthContext";
+import { Button } from "../../ui/Button";
 import { monthName } from "../../ui/dates";
+import { EmptyState } from "../../ui/EmptyState";
 import { formatMoney, plural } from "../../ui/format";
+import { Section } from "../../ui/Section";
 import { useToast } from "../../ui/Toast";
 import { monthTiming } from "../home/timing";
+import { CapSheet } from "./CapSheet";
 import { CapSummary } from "./CapSummary";
 import { CapTable } from "./CapTable";
 import { LockBanner } from "./LockBanner";
@@ -48,6 +52,26 @@ function sameDraft(a: CapDraft, b: CapDraft): boolean {
   return a.limit === b.limit && a.carry === b.carry;
 }
 
+function SaveLine({ status }: { status: SaveStatus }) {
+  return (
+    <p role="status" aria-live="polite" className={`${styles.status} ${status === "error" ? styles.statusError : ""}`}>
+      {status === "saving" && (
+        <>
+          <Loader2 size={14} aria-hidden="true" className={styles.spin} />
+          Saving…
+        </>
+      )}
+      {status === "saved" && (
+        <>
+          <Check size={14} aria-hidden="true" />
+          All changes saved
+        </>
+      )}
+      {status === "error" && "Couldn't save. Edit to retry."}
+    </p>
+  );
+}
+
 export function PlanTab({ owner, search, onNewCategory }: Props) {
   const { year, month } = useMonth();
   const toast = useToast();
@@ -77,9 +101,12 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
   scopeRef.current = scope;
   const [draftScope, setDraftScope] = useState(scope);
   const [status, setStatus] = useState<SaveStatus>("idle");
+  /** The category whose budget sheet is open. */
+  const [openId, setOpenId] = useState<number | null>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   if (draftScope !== scope) {
     setDraftScope(scope);
+    setOpenId(null);
     setDrafts({});
     draftsRef.current = {};
     requeued.current.clear();
@@ -125,7 +152,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
 
   async function commit(id: number, override?: CapDraft) {
     const r = rowById(id);
-    if (!r) return;
+    if (!r || !canEdit) return;
     if (inFlight.current.has(id)) {
       requeued.current.add(id);
       return;
@@ -182,7 +209,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
 
   function onCarry(id: number, carry: boolean) {
     const r = rowById(id);
-    if (!r) return;
+    if (!r || !canEdit) return;
     const d = { ...draftFor(r), carry };
     updateDrafts((prev) => ({ ...prev, [id]: d }));
     void commit(id, d);
@@ -190,7 +217,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
 
   async function pin(id: number) {
     const r = rowById(id);
-    if (!r || pinning.current) return;
+    if (!r || !canEdit || pinning.current) return;
     pinning.current = true;
     const d = draftFor(r);
     const amountMinor = limitMinorOf(d);
@@ -220,7 +247,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
       toast.success(
         copied > 0
           ? `Copied ${copied} ${plural(copied, "budget", "budgets")} from ${prev}`
-          : `Nothing new to copy from ${prev} — those categories already have budgets this month`,
+          : `Nothing new to copy from ${prev}`,
       );
     } catch (err) {
       reportError(err, "copy budgets");
@@ -247,14 +274,14 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
       return (
         <div className={styles.error} role="alert">
           <p>Couldn't load budgets.</p>
-          <button type="button" className={`${styles.retry} pm-tap`} onClick={() => void reportQ.refetch()}>
+          <Button variant="secondary" size="sm" onClick={() => void reportQ.refetch()}>
             Retry
-          </button>
+          </Button>
         </div>
       );
     }
     return (
-      <div className={styles.stack} aria-busy="true">
+      <div aria-busy="true">
         <div className={styles.skeleton} style={{ height: 112 }} aria-hidden="true" />
         <div className={styles.skeleton} style={{ height: 320 }} aria-hidden="true" />
       </div>
@@ -267,90 +294,71 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
   const lock = lockQ.data;
   const showLock = isSelf && canEdit && lock && lock.year === year && lock.month === month;
   const prev = prevMonthName(month);
+  const openRow = openId === null ? null : (allRows.find((r) => r.categoryId === openId) ?? null);
 
   return (
-    <div className={styles.stack}>
+    <div>
       {!canEdit && (
         <p className={styles.notice}>
           <Info size={16} aria-hidden="true" className={styles.noticeIcon} />
           <span>
-            You're viewing <strong>{owner?.label ?? "this budget"}</strong> as a viewer — budgets are read-only.
+            Viewing <strong>{owner?.label ?? "this budget"}</strong> · read-only
           </span>
         </p>
       )}
       {showLock && <LockBanner lock={lock} busy={setLock.isPending} onToggle={(l) => void toggleLock(l)} />}
-      <section className={styles.card} aria-labelledby="pm-plan-heading">
-        <div className={styles.head}>
-          <h2 id="pm-plan-heading" className={styles.title}>Monthly budget</h2>
-          {canEdit && allRows.length > 0 && (
-            <div className={styles.toolbar}>
-              <button
-                type="button"
-                className={`${styles.ghost} pm-tap`}
-                title={`Fill categories without a budget this month from ${prev}`}
-                disabled={copyPrev.isPending}
-                onClick={() => void copyPrevious()}
-              >
-                <Copy size={16} aria-hidden="true" />
-                Copy {prev}
-              </button>
-            </div>
-          )}
-        </div>
-        {allRows.length === 0 ? (
-          <div className={styles.empty}>
-            <p>No expense categories yet — add your first category to start budgeting.</p>
-            {isSelf && canEdit && (
-              <button type="button" className={`${styles.primary} pm-tap`} onClick={onNewCategory}>
-                <Plus size={16} aria-hidden="true" />
+      {allRows.length === 0 ? (
+        <EmptyState
+          title="No categories yet"
+          action={
+            isSelf && canEdit ? (
+              <Button icon={<Plus size={16} />} onClick={onNewCategory}>
                 New category
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            <CapSummary summary={planSummary(allRows, drafts)} timing={monthTiming(year, month, new Date())} month={month} />
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <>
+          <CapSummary summary={planSummary(allRows, drafts)} timing={monthTiming(year, month, new Date())} />
+          <Section
+            title="Monthly budget"
+            action={
+              canEdit ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<Copy size={16} />}
+                  title={`Fill categories without a budget this month from ${prev}`}
+                  disabled={copyPrev.isPending}
+                  onClick={() => void copyPrevious()}
+                >
+                  Copy {prev}
+                </Button>
+              ) : undefined
+            }
+          >
             {rows.length === 0 ? (
-              <p className={styles.empty}>No categories match "{search.trim()}".</p>
+              <p className={styles.noMatch}>No categories match "{search.trim()}".</p>
             ) : (
-              <CapTable
-                rows={rows}
-                allRows={allRows}
-                drafts={drafts}
-                canEdit={canEdit}
-                pinBusy={setDefault.isPending}
-                onDraft={(id, d) => updateDrafts((p) => ({ ...p, [id]: d }))}
-                onCommit={(id) => void commit(id)}
-                onCarry={onCarry}
-                onPin={(id) => void pin(id)}
-              />
+              <CapTable rows={rows} allRows={allRows} drafts={drafts} onOpen={setOpenId} />
             )}
-          </>
-        )}
-        {canEdit && (
-          <div className={styles.foot}>
-            <p className={styles.note}>
-              Changes save automatically. Pin a budget to repeat it every month; turn on Carry to roll unspent money (or
-              overspending) into next month.
-            </p>
-            <p role="status" aria-live="polite" className={`${styles.status} ${status === "error" ? styles.statusError : ""}`}>
-              {status === "saving" && (
-                <>
-                  <Loader2 size={14} aria-hidden="true" className={styles.spin} />
-                  Saving…
-                </>
-              )}
-              {status === "saved" && (
-                <>
-                  <Check size={14} aria-hidden="true" />
-                  All changes saved
-                </>
-              )}
-              {status === "error" && "Couldn't save — change it again to retry"}
-            </p>
-          </div>
-        )}
-      </section>
+            {canEdit && <SaveLine status={status} />}
+          </Section>
+        </>
+      )}
+      <CapSheet
+        row={openRow}
+        draft={openRow ? (drafts[openRow.categoryId] ?? draftOf(openRow)) : null}
+        canEdit={canEdit}
+        pinBusy={setDefault.isPending}
+        status={canEdit ? <SaveLine status={status} /> : undefined}
+        onDraft={(id, d) => updateDrafts((p) => ({ ...p, [id]: d }))}
+        onCommit={(id) => void commit(id)}
+        onCarry={onCarry}
+        onPin={(id) => void pin(id)}
+        onClose={() => setOpenId(null)}
+      />
     </div>
   );
 }

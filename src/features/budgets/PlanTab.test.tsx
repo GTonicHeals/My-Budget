@@ -44,11 +44,10 @@ function setup({
   return { ...utils, onNewCategory };
 }
 
-const rowOf = (id: number) => {
-  const el = document.querySelector<HTMLElement>(`[data-cap="${id}"]`);
-  if (!el) throw new Error(`no row ${id}`);
-  return within(el);
-};
+/** A plan row's button; `hidden` finds it behind an open sheet. */
+const rowBtn = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`), hidden: true });
+/** A row's item: its button plus the progress area under it. */
+const rowOf = (name: string) => within(rowBtn(name).parentElement!);
 /** The plan's own status line (Radix toasts also use role="status"). */
 const statusLine = () => {
   const el = document.querySelector<HTMLElement>('p[role="status"]');
@@ -56,6 +55,25 @@ const statusLine = () => {
   return el;
 };
 const input = (name: string) => screen.getByLabelText(`${name} budget`) as HTMLInputElement;
+const loaded = () => screen.findByRole("heading", { name: "Monthly budget" });
+const sheet = () => within(screen.getByRole("dialog"));
+async function open(name: string) {
+  await userEvent.click(rowBtn(name));
+  await screen.findByRole("dialog", { name });
+}
+async function close() {
+  await userEvent.keyboard("{Escape}");
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+}
+/** Opens the row's sheet and types a new budget (without leaving the field). */
+async function retype(name: string, value: string) {
+  if (!screen.queryByRole("dialog", { name })) {
+    if (screen.queryByRole("dialog")) await close();
+    await open(name);
+  }
+  await userEvent.clear(input(name));
+  await userEvent.type(input(name), value);
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -99,51 +117,59 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("PlanTab", () => {
-  test("loads ?year=2026&month=11 without ownerId and shows the meter, table and note", async () => {
+  test("loads ?year=2026&month=11 without ownerId and shows the summary, rows and status line; no explanatory copy", async () => {
     setup();
-    expect(await screen.findByRole("table", { name: "Monthly budgets" })).toBeInTheDocument();
+    await loaded();
     const q = reportRequests[0];
     expect(q.get("year")).toBe("2026");
     expect(q.get("month")).toBe("11");
     expect(q.has("ownerId")).toBe(false);
     expect(screen.getByRole("region", { name: "Month summary" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Monthly budget" })).toBeInTheDocument();
-    expect(
-      screen.getByText(
-        "Changes save automatically. Pin a budget to repeat it every month; turn on Carry to roll unspent money (or overspending) into next month.",
-      ),
-    ).toBeInTheDocument();
+    expect(rowBtn("Groceries")).toBeInTheDocument();
+    expect(document.querySelector("input")).toBeNull();
+    expect(document.querySelector('[aria-label="Legend"]')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Changes save automatically|Pin = |Carry = /);
     expect(statusLine()).toBeInTheDocument();
   });
 
-  test("typing 700 for Groceries and blurring posts { categoryId: 3, year: 2026, month: 11, limit: 700, enableCarryOver: false, ownerId: null }; status 'All changes saved'", async () => {
+  test("tapping a row opens its sheet; typing 700 for Groceries and blurring posts { categoryId: 3, year: 2026, month: 11, limit: 700, enableCarryOver: false, ownerId: null }; status 'All changes saved'", async () => {
     setup();
-    await screen.findByRole("table");
-    await userEvent.clear(input("Groceries"));
-    await userEvent.type(input("Groceries"), "700");
+    await loaded();
+    await retype("Groceries", "700");
     await userEvent.tab();
     await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
     expect(caps).toEqual([{ categoryId: 3, year: 2026, month: 11, limit: 700, enableCarryOver: false, ownerId: null }]);
     expect(input("Groceries").value).toBe("700");
+    expect(rowOf("Groceries").getByText("$412 of $700")).toBeInTheDocument();
   });
 
-  test("tabbing through Transport (from default) without typing posts nothing", async () => {
+  test("tabbing through Transport (from default) without typing, then closing, posts nothing", async () => {
     setup();
-    await screen.findByRole("table");
+    await loaded();
+    await open("Transport");
     await userEvent.click(input("Transport"));
     await userEvent.tab();
     await userEvent.click(input("Transport"));
     await userEvent.keyboard("{Enter}");
+    await close();
     await new Promise((r) => setTimeout(r, 50));
     expect(caps).toEqual([]);
     expect(statusLine()).toHaveTextContent("");
   });
 
+  test("closing the sheet with an edited field saves it", async () => {
+    setup();
+    await loaded();
+    await retype("Groceries", "650");
+    await close();
+    await waitFor(() => expect(caps).toHaveLength(1));
+    expect(caps[0]).toMatchObject({ categoryId: 3, limit: 650 });
+  });
+
   test("'-5' reverts the Dining input to 250 and posts nothing", async () => {
     setup();
-    await screen.findByRole("table");
-    await userEvent.clear(input("Dining"));
-    await userEvent.type(input("Dining"), "-5");
+    await loaded();
+    await retype("Dining", "-5");
     await userEvent.tab();
     expect(input("Dining").value).toBe("250");
     await new Promise((r) => setTimeout(r, 50));
@@ -161,11 +187,9 @@ describe("PlanTab", () => {
       }),
     );
     setup();
-    await screen.findByRole("table");
-    await userEvent.clear(input("Groceries"));
-    await userEvent.type(input("Groceries"), "700");
-    await userEvent.clear(input("Dining")); // blurs Groceries -> save starts
-    await userEvent.type(input("Dining"), "3");
+    await loaded();
+    await retype("Groceries", "700");
+    await retype("Dining", "3"); // closing Groceries' sheet -> save starts
     await waitFor(() => expect(statusLine()).toHaveTextContent("Saving…"));
     // The server now reports Groceries at $700.
     report = () => {
@@ -179,7 +203,7 @@ describe("PlanTab", () => {
     await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
     await waitFor(() => expect(reportRequests.length).toBe(2));
     expect(input("Dining").value).toBe("3");
-    expect(input("Groceries").value).toBe("700");
+    expect(rowOf("Groceries").getByText("$412 of $700")).toBeInTheDocument();
     expect(caps).toHaveLength(1);
   });
 
@@ -200,13 +224,11 @@ describe("PlanTab", () => {
     test("re-typed value", async () => {
       const release = holdFirstCap();
       setup();
-      await screen.findByRole("table");
-      await userEvent.clear(input("Groceries"));
-      await userEvent.type(input("Groceries"), "700");
+      await loaded();
+      await retype("Groceries", "700");
       await userEvent.tab();
       await waitFor(() => expect(caps).toHaveLength(1));
-      await userEvent.clear(input("Groceries"));
-      await userEvent.type(input("Groceries"), "800");
+      await retype("Groceries", "800");
       await userEvent.tab();
       release();
       await waitFor(() => expect(caps).toHaveLength(2));
@@ -218,32 +240,32 @@ describe("PlanTab", () => {
     test("Carry toggled", async () => {
       const release = holdFirstCap();
       setup();
-      await screen.findByRole("table");
-      await userEvent.clear(input("Groceries"));
-      await userEvent.type(input("Groceries"), "700");
+      await loaded();
+      await retype("Groceries", "700");
       await userEvent.tab();
       await waitFor(() => expect(caps).toHaveLength(1));
-      await userEvent.click(rowOf(3).getByRole("switch"));
+      await userEvent.click(sheet().getByRole("switch", { name: "Roll over leftover" }));
       release();
       await waitFor(() => expect(caps).toHaveLength(2));
       expect(caps[1]).toEqual({ categoryId: 3, year: 2026, month: 11, limit: 700, enableCarryOver: true, ownerId: null });
       await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
-      expect(rowOf(3).getByRole("switch")).toHaveAttribute("aria-checked", "true");
+      expect(sheet().getByRole("switch", { name: "Roll over leftover" })).toHaveAttribute("aria-checked", "true");
     });
 
     test("switching month mid-save, then editing the same row, posts the new month", async () => {
       const release = holdFirstCap();
       setup();
-      await screen.findByRole("table");
-      await userEvent.clear(input("Groceries"));
-      await userEvent.type(input("Groceries"), "700");
+      await loaded();
+      await retype("Groceries", "700");
       await userEvent.tab();
       await waitFor(() => expect(caps).toHaveLength(1));
+      await close();
       await userEvent.click(screen.getByRole("button", { name: "test-next-month" }));
       await waitFor(() => expect(reportRequests.some((q) => q.get("month") === "12")).toBe(true));
+      await screen.findByRole("button", { name: /^Groceries/ });
+      await open("Groceries");
       await waitFor(() => expect(input("Groceries").value).toBe("600"));
-      await userEvent.clear(input("Groceries"));
-      await userEvent.type(input("Groceries"), "900");
+      await retype("Groceries", "900");
       await userEvent.tab();
       release();
       await waitFor(() => expect(caps).toHaveLength(2));
@@ -255,14 +277,13 @@ describe("PlanTab", () => {
     test("an edit requeued in November is not posted after switching to December", async () => {
       const release = holdFirstCap();
       setup();
-      await screen.findByRole("table");
-      await userEvent.clear(input("Groceries"));
-      await userEvent.type(input("Groceries"), "700");
+      await loaded();
+      await retype("Groceries", "700");
       await userEvent.tab();
       await waitFor(() => expect(caps).toHaveLength(1));
-      await userEvent.clear(input("Groceries"));
-      await userEvent.type(input("Groceries"), "800");
+      await retype("Groceries", "800");
       await userEvent.tab(); // requeued in November
+      await close();
       await userEvent.click(screen.getByRole("button", { name: "test-next-month" }));
       await waitFor(() => expect(reportRequests.some((q) => q.get("month") === "12")).toBe(true));
       release();
@@ -274,9 +295,8 @@ describe("PlanTab", () => {
     test("re-typed back to the value being saved posts once", async () => {
       const release = holdFirstCap();
       setup();
-      await screen.findByRole("table");
-      await userEvent.clear(input("Groceries"));
-      await userEvent.type(input("Groceries"), "700");
+      await loaded();
+      await retype("Groceries", "700");
       await userEvent.tab();
       await waitFor(() => expect(caps).toHaveLength(1));
       await userEvent.click(input("Groceries"));
@@ -305,12 +325,10 @@ describe("PlanTab", () => {
     test("with two rows saving, the first finishing does not show 'All changes saved'", async () => {
       const releases = holdCaps();
       setup();
-      await screen.findByRole("table");
-      await userEvent.clear(input("Groceries"));
-      await userEvent.type(input("Groceries"), "700");
+      await loaded();
+      await retype("Groceries", "700");
       await userEvent.tab();
-      await userEvent.clear(input("Dining"));
-      await userEvent.type(input("Dining"), "300");
+      await retype("Dining", "300");
       await userEvent.tab();
       await waitFor(() => expect(caps).toHaveLength(2));
       releases[3]();
@@ -321,13 +339,21 @@ describe("PlanTab", () => {
       await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
     });
 
+    test("the sheet shows the same status while it is open", async () => {
+      setup();
+      await loaded();
+      await retype("Groceries", "700");
+      await userEvent.tab();
+      await waitFor(() => expect(sheet().getByText("All changes saved")).toBeInTheDocument());
+    });
+
     test("status resets to idle when the month changes", async () => {
       setup();
-      await screen.findByRole("table");
-      await userEvent.clear(input("Groceries"));
-      await userEvent.type(input("Groceries"), "700");
+      await loaded();
+      await retype("Groceries", "700");
       await userEvent.tab();
       await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
+      await close();
       await userEvent.click(screen.getByRole("button", { name: "test-next-month" }));
       await waitFor(() => expect(statusLine()).not.toHaveTextContent("All changes saved"));
     });
@@ -343,11 +369,11 @@ describe("PlanTab", () => {
         }),
       );
       setup();
-      await screen.findByRole("table");
-      await userEvent.clear(input("Groceries"));
-      await userEvent.type(input("Groceries"), "700");
+      await loaded();
+      await retype("Groceries", "700");
       await userEvent.tab();
       await waitFor(() => expect(caps).toHaveLength(1));
+      await close();
       await userEvent.click(screen.getByRole("button", { name: "test-next-month" }));
       await waitFor(() => expect(reportRequests.some((q) => q.get("month") === "12")).toBe(true));
       releases[3]();
@@ -358,34 +384,37 @@ describe("PlanTab", () => {
 
   test("toggling Carry on Groceries posts enableCarryOver true", async () => {
     setup();
-    await screen.findByRole("table");
-    await userEvent.click(rowOf(3).getByRole("switch"));
+    await loaded();
+    await open("Groceries");
+    await userEvent.click(sheet().getByRole("switch", { name: "Roll over leftover" }));
     await waitFor(() => expect(caps).toHaveLength(1));
     expect(caps[0]).toEqual({ categoryId: 3, year: 2026, month: 11, limit: 600, enableCarryOver: true, ownerId: null });
     await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
-    expect(rowOf(3).getByRole("switch")).toHaveAttribute("aria-checked", "true");
+    expect(sheet().getByRole("switch", { name: "Roll over leftover" })).toHaveAttribute("aria-checked", "true");
   });
 
-  test("save 400 'Budget can't be negative.' toasts verbatim and shows 'Couldn't save — change it again to retry'", async () => {
+  test("save 400 'Budget can't be negative.' toasts verbatim and shows 'Couldn't save'", async () => {
     server.use(
       http.post("/api/budget/cap", () =>
         HttpResponse.json({ title: "Bad Request", detail: "Budget can't be negative." }, { status: 400 }),
       ),
     );
     setup();
-    await screen.findByRole("table");
-    await userEvent.clear(input("Groceries"));
-    await userEvent.type(input("Groceries"), "700");
+    await loaded();
+    await retype("Groceries", "700");
     await userEvent.tab();
     expect(await screen.findByText("Budget can't be negative.")).toBeInTheDocument();
-    expect(statusLine()).toHaveTextContent("Couldn't save — change it again to retry");
+    expect(statusLine()).toHaveTextContent("Couldn't save. Edit to retry.");
     expect(input("Groceries").value).toBe("700");
   });
 
   test("pin Transport clears the default: posts amount 0, toast 'Cleared the default'", async () => {
     setup();
-    await screen.findByRole("table");
-    await userEvent.click(rowOf(4).getByRole("button", { name: /is this category's default/ }));
+    await loaded();
+    await open("Transport");
+    const pin = sheet().getByRole("switch", { name: "Repeat every month" });
+    expect(pin).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(pin);
     expect(await screen.findByText("Cleared the default")).toBeInTheDocument();
     expect(defaults).toEqual([{ categoryId: 4, amount: 0, enableCarryOver: false, ownerId: null }]);
   });
@@ -401,8 +430,9 @@ describe("PlanTab", () => {
       }),
     );
     setup();
-    await screen.findByRole("table");
-    const pin = rowOf(3).getByRole("button", { name: /Pin \$600\.00/ });
+    await loaded();
+    await open("Groceries");
+    const pin = sheet().getByRole("switch", { name: "Repeat every month" });
     await userEvent.click(pin);
     await waitFor(() => expect(pin).toBeDisabled());
     await userEvent.click(pin);
@@ -422,7 +452,7 @@ describe("PlanTab", () => {
       }),
     );
     setup();
-    await screen.findByRole("table");
+    await loaded();
     const copy = screen.getByRole("button", { name: "Copy October" });
     expect(copy).toHaveAttribute("title", "Fill categories without a budget this month from October");
     await userEvent.click(copy);
@@ -434,19 +464,17 @@ describe("PlanTab", () => {
     await waitFor(() => expect(copy).toBeEnabled());
   });
 
-  test("copied 0 -> 'Nothing new to copy from October — those categories already have budgets this month'", async () => {
+  test("copied 0 -> 'Nothing new to copy from October'", async () => {
     server.use(http.post("/api/budget/copy-previous", () => HttpResponse.json({ copied: 0 })));
     setup();
-    await screen.findByRole("table");
+    await loaded();
     await userEvent.click(screen.getByRole("button", { name: "Copy October" }));
-    expect(
-      await screen.findByText("Nothing new to copy from October — those categories already have budgets this month"),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("Nothing new to copy from October")).toBeInTheDocument();
   });
 
   test("lock banner shows only at ?m=2026-12; Lock it in posts { lock: true } and toasts 'Locked in December'", async () => {
     const first = setup();
-    await screen.findByRole("table");
+    await loaded();
     await waitFor(() => expect(lockGets).toBe(1));
     expect(screen.queryByRole("region", { name: "Next month plan" })).not.toBeInTheDocument();
     first.unmount();
@@ -459,30 +487,47 @@ describe("PlanTab", () => {
     expect(within(banner).getByRole("button", { name: "Unlock" })).toBeInTheDocument();
   });
 
-  test("viewer (owner OTHER_OWNER, canEdit false): notice names Sam, inputs disabled, no Copy, no pin, no /budget/lock request", async () => {
+  test("viewer (owner OTHER_OWNER, canEdit false): notice names Sam, sheet controls disabled, no Copy, zero mutations", async () => {
+    const mutations: string[] = [];
+    server.use(
+      http.all("/api/*", ({ request }) => {
+        if (request.method !== "GET") mutations.push(`${request.method} ${new URL(request.url).pathname}`);
+      }),
+    );
     report = () => budgetReportFixture({ canEdit: false });
     setup({ owner: OTHER_OWNER });
-    await screen.findByRole("table");
+    await loaded();
     expect(reportRequests[0].get("ownerId")).toBe("u2");
-    const notice = screen.getByText(/as a viewer — budgets are read-only\./);
-    expect(notice).toHaveTextContent("You're viewing Sam as a viewer — budgets are read-only.");
+    const notice = screen.getByText(/read-only$/);
+    expect(notice).toHaveTextContent("Viewing Sam · read-only");
     expect(within(notice).getByText("Sam").tagName).toBe("STRONG");
-    expect(input("Groceries")).toBeDisabled();
-    expect(rowOf(3).getByRole("switch")).toBeDisabled();
     expect(screen.queryByRole("button", { name: /^Copy/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Pin|default/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Changes save automatically/)).not.toBeInTheDocument();
-    expect(document.querySelector("p[role=\"status\"]")).not.toBeInTheDocument();
+    expect(document.querySelector('p[role="status"]')).not.toBeInTheDocument();
+
+    for (const name of ["Groceries", "Transport", "Dining"]) {
+      await open(name);
+      expect(input(name)).toBeDisabled();
+      const switches = sheet().getAllByRole("switch");
+      expect(switches).toHaveLength(2);
+      for (const sw of switches) {
+        expect(sw).toBeDisabled();
+        await userEvent.click(sw);
+      }
+      await userEvent.type(input(name), "9{Enter}");
+      await close();
+    }
     await new Promise((r) => setTimeout(r, 50));
+    expect(mutations).toEqual([]);
+    expect(caps).toEqual([]);
+    expect(defaults).toEqual([]);
     expect(lockGets).toBe(0);
   });
 
   test("editor (JOINT_OWNER): request has ownerId=u3 and a save posts ownerId 'u3'", async () => {
     setup({ owner: JOINT_OWNER });
-    await screen.findByRole("table");
+    await loaded();
     expect(reportRequests[0].get("ownerId")).toBe("u3");
-    await userEvent.clear(input("Groceries"));
-    await userEvent.type(input("Groceries"), "700");
+    await retype("Groceries", "700");
     await userEvent.tab();
     await waitFor(() => expect(caps).toHaveLength(1));
     expect(caps[0].ownerId).toBe("u3");
@@ -490,12 +535,12 @@ describe("PlanTab", () => {
     expect(lockGets).toBe(0);
   });
 
-  test("search 'gro' shows only Groceries but the footer still totals $847.00; 'zzz' shows 'No categories match \"zzz\".'", async () => {
+  test("search 'gro' shows only Groceries but the total still reads $847 of $900; 'zzz' shows 'No categories match \"zzz\".'", async () => {
     const first = setup({ search: "gro" });
-    await screen.findByRole("table");
-    expect(screen.getByLabelText("Groceries budget")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Dining budget")).not.toBeInTheDocument();
-    expect(within(screen.getByTestId("cap-total")).getByText("$847.00")).toBeInTheDocument();
+    await loaded();
+    expect(rowBtn("Groceries")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Dining/ })).not.toBeInTheDocument();
+    expect(within(screen.getByTestId("cap-total")).getByText("$847 of $900")).toBeInTheDocument();
     first.unmount();
 
     setup({ search: "zzz" });
@@ -503,12 +548,10 @@ describe("PlanTab", () => {
     expect(screen.getByRole("region", { name: "Month summary" })).toBeInTheDocument();
   });
 
-  test("no rows: empty copy and New category calls onNewCategory", async () => {
+  test("no rows: empty state and New category calls onNewCategory", async () => {
     report = () => budgetReportFixture({ rows: [] });
     const { onNewCategory } = setup();
-    expect(
-      await screen.findByText("No expense categories yet — add your first category to start budgeting."),
-    ).toBeInTheDocument();
+    expect(await screen.findByText("No categories yet")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Month summary" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Copy/ })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "New category" }));
@@ -530,7 +573,7 @@ describe("PlanTab", () => {
       setup();
       expect(await screen.findByText("Couldn't load budgets.")).toBeInTheDocument();
       await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-      expect(await screen.findByRole("table")).toBeInTheDocument();
+      expect(await loaded()).toBeInTheDocument();
       expect(calls).toBe(2);
     } finally {
       spy.mockRestore();

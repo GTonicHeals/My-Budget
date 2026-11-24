@@ -49,6 +49,13 @@ function setup(
   );
 }
 const loc = () => screen.getByTestId("loc").textContent;
+const findRow = (name: string) => screen.findByRole("button", { name: new RegExp(`^${name}`) });
+/** The fixture's five rows plus eight more: enough to show the search field. */
+function thirteenRows() {
+  const base = budgetReportFixture().rows;
+  const extra = Array.from({ length: 8 }, (_, i) => ({ ...base[4], categoryId: 100 + i, categoryName: `Extra ${i + 1}` }));
+  return [...base, ...extra];
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -58,12 +65,12 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("BudgetsPage", () => {
-  test("/money/budgets?m=2026-11 shows heading, subtitle, Plan tab current and the cap table", async () => {
+  test("/money/budgets?m=2026-11 shows the heading without a subtitle, Plan tab current and the plan rows", async () => {
     setup("/money/budgets?m=2026-11");
     expect(await screen.findByRole("heading", { level: 1, name: "Budgets" })).toBeInTheDocument();
-    expect(await screen.findByText("November 2026 · Monthly budgets · spending vs. plan, with optional roll-over")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Plan" })).toHaveAttribute("aria-current", "page");
-    expect(await screen.findByLabelText("Groceries budget")).toBeInTheDocument();
+    expect(await findRow("Groceries")).toBeInTheDocument();
+    expect(screen.queryByText(/Monthly budgets · spending|with optional roll-over/)).not.toBeInTheDocument();
   });
 
   test("joint user sees the joint label (spec 11)", async () => {
@@ -78,24 +85,41 @@ describe("BudgetsPage", () => {
     await userEvent.click(await screen.findByRole("link", { name: "Categories" }));
     expect(loc()).toBe("/budgets/categories?m=2026-11");
     expect(await screen.findByTitle("Groceries")).toBeInTheDocument();
-    expect(screen.getByText("Manage categories · group, create, recolour & archive")).toBeInTheDocument();
+    expect(screen.queryByText(/Manage categories/)).not.toBeInTheDocument();
   });
 
-  test("search writes ?q=gro and filters; Clear search removes q", async () => {
+  test("search is hidden with 12 or fewer categories", async () => {
     setup("/money/budgets?m=2026-11");
-    await screen.findByLabelText("Groceries budget");
+    await findRow("Groceries");
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "Categories" }));
+    expect(await screen.findByTitle("Groceries")).toBeInTheDocument();
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+  });
+
+  test("with more than 12 categories, search writes ?q=gro and filters; Clear search removes q", async () => {
+    setup("/money/budgets?m=2026-11", [SELF_OWNER], { rows: thirteenRows() });
+    await findRow("Groceries");
     await userEvent.type(screen.getByRole("searchbox", { name: "Search categories" }), "gro");
     expect(loc()).toContain("q=gro");
-    await waitFor(() => expect(screen.queryByLabelText("Dining budget")).not.toBeInTheDocument());
-    expect(screen.getByLabelText("Groceries budget")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^Dining/ })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /^Groceries/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
     expect(loc()).not.toContain("q=");
-    expect(await screen.findByLabelText("Dining budget")).toBeInTheDocument();
+    expect(await findRow("Dining")).toBeInTheDocument();
+  });
+
+  test("a ?q= from the URL keeps the search visible so it can be cleared", async () => {
+    setup("/money/budgets?m=2026-11&q=gro");
+    await findRow("Groceries");
+    expect(screen.getByRole("searchbox", { name: "Search categories" })).toHaveValue("gro");
+    await userEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(await findRow("Dining")).toBeInTheDocument();
   });
 
   test("owners [SELF, JOINT]: chips show; picking Jo requests ownerId=u3 and shows no read-only note", async () => {
     setup("/money/budgets?m=2026-11", [SELF_OWNER, JOINT_OWNER]);
-    await screen.findByLabelText("Groceries budget");
+    await findRow("Groceries");
     await userEvent.click(screen.getByRole("button", { name: "Jo" }));
     await waitFor(() => expect(reportRequests.some((p) => p.get("ownerId") === "u3")).toBe(true));
     expect(loc()).toContain("owner=u3");
@@ -104,18 +128,19 @@ describe("BudgetsPage", () => {
 
   test("non-self owner hides the sub-tabs; /budgets/categories?owner=u2 lands on /budgets?owner=u2", async () => {
     setup("/money/budgets/categories?owner=u2&m=2026-11", [SELF_OWNER, OTHER_OWNER]);
-    await screen.findByLabelText("Groceries budget");
+    await findRow("Groceries");
     expect(loc()).toContain("/budgets?");
     expect(loc()).not.toContain("/categories");
     expect(loc()).toContain("owner=u2");
     expect(screen.queryByRole("link", { name: "Categories" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Plan" })).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Groceries budget")).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: /^Groceries/ }));
+    expect(await screen.findByLabelText("Groceries budget")).toBeDisabled();
   });
 
   test("non-self owner on Categories keeps ?q= when redirecting to Plan", async () => {
     setup("/money/budgets/categories?owner=u2&q=gro&m=2026-11", [SELF_OWNER, OTHER_OWNER]);
-    await screen.findByLabelText("Groceries budget");
+    await findRow("Groceries");
     expect(loc()).not.toContain("/categories");
     expect(loc()).toContain("owner=u2");
     expect(loc()).toContain("q=gro");

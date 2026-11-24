@@ -8,32 +8,34 @@ import { planSummary } from "./plan";
 const timing = monthTiming(2026, 11, new Date(2026, 10, 21));
 
 describe("CapSummary", () => {
-  test("meter for November", () => {
+  test("hero: spent of budget, a bar, left and per day; no percent figure, no 'On track'", () => {
     const s = planSummary(budgetReportFixture().rows, {});
-    render(<CapSummary summary={s} timing={timing} month={11} />);
-    expect(screen.getByText("Spent so far this month")).toBeInTheDocument();
-    expect(screen.getByText("$847.00")).toBeInTheDocument();
-    expect(screen.getByText("of $900.00 planned")).toBeInTheDocument();
-    expect(screen.getByText("94%")).toBeInTheDocument();
-    expect(screen.getByText("$53.00 left \u00b7 about $5.30/day")).toBeInTheDocument();
-    expect(screen.getByText("1 category over")).toBeInTheDocument();
-    const un = screen.getByText("1 unbudgeted");
-    expect(un).toHaveAttribute("title", "$45.00 spent with no budget set");
+    render(<CapSummary summary={s} timing={timing} />);
+    const region = screen.getByRole("region", { name: "Month summary" });
+    expect(screen.getByText("Spent")).toBeInTheDocument();
+    expect(screen.getByTestId("cap-hero")).toHaveTextContent("$847 of $900");
+    expect(screen.getByRole("progressbar", { name: "Spent of budget" })).toHaveAttribute("aria-valuenow", "94");
+    expect(screen.getByText("$53 left · $5/day")).toBeInTheDocument();
+    expect(screen.getByText("1 category over").className).toMatch(/over/);
+    expect(screen.getByText("$45 unbudgeted")).toBeInTheDocument();
+    expect(region.textContent).not.toMatch(/%/);
     expect(screen.queryByText("On track")).not.toBeInTheDocument();
   });
 
-  test("meter with no caps", () => {
+  test("no caps: no bar, no 'of', 'No budgets yet'", () => {
     const rows = budgetReportFixture().rows.map((r) => ({ ...r, templateLimitMinor: null, limitMinor: null, carryOverEnabled: false, spentMinor: 0 }));
-    render(<CapSummary summary={planSummary(rows, {})} timing={timing} month={11} />);
-    expect(screen.getByText("no budget set yet")).toBeInTheDocument();
-    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
-    expect(screen.queryByText("On track")).not.toBeInTheDocument();
+    render(<CapSummary summary={planSummary(rows, {})} timing={timing} />);
+    expect(screen.getByTestId("cap-hero")).toHaveTextContent(/^\$0$/);
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    expect(screen.getByText("No budgets yet")).toBeInTheDocument();
   });
 
-  test("shows On track when nothing is over or unbudgeted", () => {
+  test("nothing over or unbudgeted shows no status text", () => {
     const rows = budgetReportFixture().rows.filter((r) => r.categoryId === 3);
-    render(<CapSummary summary={planSummary(rows, {})} timing={timing} month={11} />);
-    expect(screen.getByText("On track")).toBeInTheDocument();
+    render(<CapSummary summary={planSummary(rows, {})} timing={timing} />);
+    expect(screen.getByText("$188 left · $19/day")).toBeInTheDocument();
+    expect(screen.queryByText("On track")).not.toBeInTheDocument();
     expect(screen.queryByText(/over$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/unbudgeted/)).not.toBeInTheDocument();
   });
 });

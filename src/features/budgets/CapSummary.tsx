@@ -1,44 +1,40 @@
 import { formatMoney, plural } from "../../ui/format";
+import { ProgressBar } from "../../ui/ProgressBar";
 import type { MonthTiming } from "../home/timing";
 import styles from "./CapSummary.module.css";
-import { remainingLabel, summaryLabel, type PlanSummary } from "./plan";
+import { remainingLabel, type PlanSummary } from "./plan";
 
 interface Props {
   summary: PlanSummary;
   timing: MonthTiming;
-  month: number;
 }
 
-export function CapSummary({ summary: s, timing, month }: Props) {
+const money = (minor: number) => formatMoney(minor, { cents: "auto" });
+
+export function CapSummary({ summary: s, timing }: Props) {
   const hasBudget = s.budgetMinor > 0;
-  const onTrack = hasBudget && s.overCount === 0 && s.unbudgetedCount === 0;
+  const tone = s.status === "good" ? "ink" : s.status;
   return (
-    <section className={styles.card} aria-label="Month summary">
-      <div className={styles.label}>{summaryLabel(timing, month)}</div>
-      <div className={styles.top}>
-        <span className={styles.big}>{formatMoney(s.spentMinor)}</span>
-        <span className={styles.of}>{hasBudget ? `of ${formatMoney(s.budgetMinor)} planned` : "no budget set yet"}</span>
-        {hasBudget && <span className={styles.pct}>{s.pctRounded}%</span>}
-      </div>
-      {hasBudget && (
-        <div className={styles.bar} aria-hidden="true">
-          <span className={`${styles.fill} ${styles[s.status]}`} style={{ width: `${s.pct}%` }} />
-        </div>
-      )}
-      <div className={styles.foot}>
-        <span>{remainingLabel(s, timing)}</span>
+    <section className={styles.hero} aria-label="Month summary">
+      <p className={styles.label}>Spent</p>
+      <p className={styles.figure} data-testid="cap-hero">
+        <span className={`${styles.big} num`}>{money(s.spentMinor)}</span>
+        {hasBudget && <span className={`${styles.of} num`}> of {money(s.budgetMinor)}</span>}
+      </p>
+      {hasBudget && <ProgressBar pct={s.pct} tone={tone} label="Spent of budget" />}
+      <p className={`${styles.foot} num`}>
+        {hasBudget ? (
+          <span className={s.remainingMinor < 0 ? styles.over : undefined}>{remainingLabel(s, timing)}</span>
+        ) : (
+          <span>No budgets yet</span>
+        )}
         {s.overCount > 0 && (
-          <span className={`${styles.chip} ${styles.chipOver}`}>
+          <span className={styles.over}>
             {s.overCount} {plural(s.overCount, "category", "categories")} over
           </span>
         )}
-        {s.unbudgetedCount > 0 && (
-          <span className={styles.chip} title={`${formatMoney(s.unbudgetedMinor)} spent with no budget set`}>
-            {s.unbudgetedCount} unbudgeted
-          </span>
-        )}
-        {onTrack && <span className={`${styles.chip} ${styles.chipGood}`}>On track</span>}
-      </div>
+        {s.unbudgetedMinor > 0 && <span>{money(s.unbudgetedMinor)} unbudgeted</span>}
+      </p>
     </section>
   );
 }

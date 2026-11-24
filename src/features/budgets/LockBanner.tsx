@@ -1,5 +1,6 @@
 import { Lock, LockOpen } from "lucide-react";
 import type { NextMonthLock } from "../../api/types";
+import { Button } from "../../ui/Button";
 import { monthName } from "../../ui/dates";
 import styles from "./LockBanner.module.css";
 
@@ -14,19 +15,11 @@ export function LockBanner({ lock, busy, onToggle }: Props) {
   const Icon = lock.locked ? Lock : LockOpen;
   return (
     <section className={styles.banner} aria-label="Next month plan">
-      <Icon size={20} aria-hidden="true" className={styles.icon} />
-      <div className={styles.text}>
-        <strong>{lock.locked ? `${month} is locked in` : `Lock in your ${month} plan`}</strong>
-        <span>{lock.locked ? "You can still tweak your plan." : "Mark next month as planned. You can still change budgets after."}</span>
-      </div>
-      <button
-        type="button"
-        className={`pm-tap ${lock.locked ? styles.ghost : styles.primary}`}
-        disabled={busy}
-        onClick={() => onToggle(!lock.locked)}
-      >
+      <Icon size={18} aria-hidden="true" className={styles.icon} />
+      <span className={styles.text}>{lock.locked ? `${month} locked in` : `${month} plan`}</span>
+      <Button variant={lock.locked ? "secondary" : "primary"} size="sm" disabled={busy} onClick={() => onToggle(!lock.locked)}>
         {lock.locked ? "Unlock" : "Lock it in"}
-      </button>
+      </Button>
     </section>
   );
 }

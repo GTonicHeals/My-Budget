@@ -8,8 +8,8 @@ describe("LockBanner", () => {
   test("unlocked offers Lock it in", async () => {
     const onToggle = vi.fn();
     render(<LockBanner lock={lockFixture()} busy={false} onToggle={onToggle} />);
-    expect(screen.getByText("Lock in your December plan")).toBeInTheDocument();
-    expect(screen.getByText("Mark next month as planned. You can still change budgets after.")).toBeInTheDocument();
+    expect(screen.getByText("December plan")).toBeInTheDocument();
+    expect(screen.queryByText(/You can still/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Lock it in" }));
     expect(onToggle).toHaveBeenCalledWith(true);
     expect(document.body.textContent).not.toMatch(/reward|charge/i);
@@ -18,8 +18,8 @@ describe("LockBanner", () => {
   test("locked offers Unlock; busy disables it", async () => {
     const onToggle = vi.fn();
     const { rerender } = render(<LockBanner lock={lockFixture({ locked: true })} busy={false} onToggle={onToggle} />);
-    expect(screen.getByText("December is locked in")).toBeInTheDocument();
-    expect(screen.getByText("You can still tweak your plan.")).toBeInTheDocument();
+    expect(screen.getByText("December locked in")).toBeInTheDocument();
+    expect(screen.queryByText(/You can still/)).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Unlock" }));
     expect(onToggle).toHaveBeenCalledWith(false);
     rerender(<LockBanner lock={lockFixture({ locked: true })} busy onToggle={onToggle} />);

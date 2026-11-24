@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MoneyField } from "./MoneyField";
 
 function Harness(props: { allowNegative?: boolean }) {
@@ -29,5 +29,19 @@ describe("MoneyField", () => {
   it("allowNegative uses a text keyboard so a minus key exists", () => {
     render(<Harness allowNegative />);
     expect(screen.getByLabelText(/Target/)).toHaveAttribute("inputmode", "text");
+  });
+  it("passes aria-label, disabled, blur and key handlers to the input", async () => {
+    const onBlur = vi.fn();
+    const onKeyDown = vi.fn();
+    const { rerender } = render(
+      <MoneyField id="b" label="Budget" aria-label="Rent budget" value="5" onChange={() => {}} onBlur={onBlur} onKeyDown={onKeyDown} />,
+    );
+    const input = screen.getByLabelText("Rent budget");
+    await userEvent.type(input, "{Enter}");
+    expect(onKeyDown).toHaveBeenCalled();
+    await userEvent.tab();
+    expect(onBlur).toHaveBeenCalledTimes(1);
+    rerender(<MoneyField id="b" label="Budget" aria-label="Rent budget" value="5" onChange={() => {}} disabled />);
+    expect(screen.getByLabelText("Rent budget")).toBeDisabled();
   });
 });

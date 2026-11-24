@@ -47,36 +47,40 @@ export function capStatus(spentMinor: number, effMinor: number): CapStatus {
   return spentMinor / effMinor >= WARN_SHARE ? "warn" : "good";
 }
 
-const WARN_PCT = `${Math.round(WARN_SHARE * 100)}%`;
+const money = (minor: number) => formatMoney(minor, { cents: "auto" });
 
-export const STATUS_LABEL: Record<CapStatus, { short: string; long: string }> = {
-  good: { short: "On track", long: `On track: under ${WARN_PCT} of the budget spent` },
-  warn: { short: `${WARN_PCT}+ spent`, long: `Getting close: ${WARN_PCT} or more of the budget spent` },
-  over: { short: "Over", long: "Over budget" },
-  none: { short: "No budget", long: "No budget set for this month" },
-};
-
-/** Footer remaining: same sign glyph and tone rules as a row's remainingCell. */
-export function totalRemainingCell(budgetMinor: number, remainingMinor: number): { tone: "good" | "zero" | "over" | "none"; text: string } {
-  const text = remainingMinor < 0 ? MINUS + formatMoney(-remainingMinor) : formatMoney(remainingMinor);
-  if (budgetMinor <= 0) return { tone: "none", text };
-  return { tone: remainingMinor < 0 ? "over" : remainingMinor === 0 ? "zero" : "good", text };
+export interface RowView {
+  hasBudget: boolean;
+  /** "$188 left", "$100 over", or a dash without a budget. */
+  remaining: string;
+  /** Colour only when close to (warn) or past (over) the cap. */
+  tone: "ink" | "warn" | "over";
+  /** "$412 of $600"; without a budget "$45 spent" or "No budget". */
+  spentOf: string;
+  /** Spent share of the cap, capped at 100. */
+  pct: number;
 }
 
-export function remainingCell(
-  r: BudgetReportRow,
-  d: CapDraft,
-): { tone: "good" | "zero" | "over" | "unbudgeted" | "none"; text: string } {
+export function rowView(r: BudgetReportRow, d: CapDraft): RowView {
   const eff = effectiveMinor(r, d);
   if (eff > 0 || limitMinorOf(d) > 0) {
     const rem = eff - r.spentMinor;
+    const st = capStatus(r.spentMinor, eff);
     return {
-      tone: rem < 0 ? "over" : rem === 0 ? "zero" : "good",
-      text: rem < 0 ? MINUS + formatMoney(-rem) : formatMoney(rem),
+      hasBudget: true,
+      remaining: rem < 0 ? `${money(-rem)} over` : `${money(rem)} left`,
+      tone: rem < 0 ? "over" : st === "warn" ? "warn" : "ink",
+      spentOf: `${money(r.spentMinor)} of ${money(eff)}`,
+      pct: progressPct(r, d),
     };
   }
-  if (r.spentMinor > 0) return { tone: "unbudgeted", text: "No budget" };
-  return { tone: "none", text: "\u2014" };
+  return {
+    hasBudget: false,
+    remaining: "—",
+    tone: "ink",
+    spentOf: r.spentMinor > 0 ? `${money(r.spentMinor)} spent` : "No budget",
+    pct: 0,
+  };
 }
 
 export function progressPct(r: BudgetReportRow, d: CapDraft): number {
@@ -84,53 +88,35 @@ export function progressPct(r: BudgetReportRow, d: CapDraft): number {
   return eff > 0 ? Math.min(100, (r.spentMinor / eff) * 100) : 0;
 }
 
-export function rowTags(r: BudgetReportRow): string[] {
-  const tags: string[] = [];
-  if (r.isFromDefault && (r.templateLimitMinor ?? 0) > 0) tags.push("from default");
-  if (r.carryOverEnabled && r.carryOverMinor !== 0) {
-    tags.push(`${r.carryOverMinor > 0 ? "+" : MINUS}${formatMoney(Math.abs(r.carryOverMinor))} rolled over`);
-  }
-  return tags;
+/** "+$230 rolled over" while carry is on and something rolled over; otherwise null. */
+export function rolledOverText(r: BudgetReportRow, d: CapDraft): string | null {
+  if (!d.carry || r.carryOverMinor === 0) return null;
+  return `${r.carryOverMinor > 0 ? "+" : MINUS}${money(Math.abs(r.carryOverMinor))} rolled over`;
 }
 
 export function isPinned(r: BudgetReportRow, d: CapDraft): boolean {
   return r.defaultBudgetMinor > 0 && r.defaultBudgetMinor === limitMinorOf(d);
 }
 
-export function pinLabel(r: BudgetReportRow, d: CapDraft): string {
-  if (isPinned(r, d)) {
-    return `${formatMoney(r.defaultBudgetMinor)} is this category's default for future months. Click to clear it.`;
-  }
-  const amt = limitMinorOf(d);
-  if (amt > 0) return `Pin ${formatMoney(amt)} as the monthly default for future months.`;
-  return "Enter a budget, then pin it as the default for future months.";
-}
-
-export const CARRY_LABEL = "Carry: roll this month's unspent money (or overspending) into next month's budget";
-
 export interface WeeklyLine {
   leftText: string;
   tone: "good" | "zero" | "over";
   ofText: string;
   basis: string;
-  planTitle: string;
   pace: "on" | "ahead" | null;
 }
 
 export function weeklyLine(r: BudgetReportRow): WeeklyLine | null {
   if (!r.showWeekly || r.perWeekMinor == null || r.weekAllowanceMinor == null) return null;
   const left = r.weekAllowanceMinor - r.weekSpentMinor;
-  const limit = formatMoney(r.limitMinor ?? 0);
-  const perWeek = formatMoney(r.perWeekMinor);
   return {
-    leftText: left < 0 ? `${formatMoney(-left)} over` : left === 0 ? `${formatMoney(0)} left` : `${formatMoney(left)} left`,
+    leftText: left < 0 ? `${money(-left)} over` : `${money(left)} left`,
     tone: left < 0 ? "over" : left === 0 ? "zero" : "good",
-    ofText: `of ${formatMoney(r.weekAllowanceMinor)}`,
+    ofText: `of ${money(r.weekAllowanceMinor)}`,
     basis:
       r.weekStartLeftMinor != null && r.weekStartDaysLeft
-        ? `from ${formatMoney(r.weekStartLeftMinor)} left over ${r.weekStartDaysLeft} ${plural(r.weekStartDaysLeft, "day", "days")}`
-        : `${limit}/mo \u2248 ${perWeek}/wk`,
-    planTitle: `Plan: ${limit}/mo \u2248 ${perWeek}/wk. Each week gets an even share of what\u2019s left of the month.`,
+        ? `from ${money(r.weekStartLeftMinor)} left over ${r.weekStartDaysLeft} ${plural(r.weekStartDaysLeft, "day", "days")}`
+        : `${money(r.limitMinor ?? 0)}/mo \u2248 ${money(r.perWeekMinor)}/wk`,
     pace: r.aheadOfPace == null ? null : r.aheadOfPace ? "ahead" : "on",
   };
 }
@@ -141,10 +127,9 @@ export interface PlanSummary {
   remainingMinor: number;
   /** Spent share of the budget, capped at 100. */
   pct: number;
-  pctRounded: number;
   status: "good" | "warn" | "over";
   overCount: number;
-  unbudgetedCount: number;
+  /** Spent in categories without a budget this month. */
   unbudgetedMinor: number;
 }
 
@@ -152,7 +137,6 @@ export function planSummary(rows: BudgetReportRow[], drafts: Record<number, CapD
   let spent = 0;
   let budget = 0;
   let overCount = 0;
-  let unbudgetedCount = 0;
   let unbudgetedMinor = 0;
   for (const r of rows) {
     const d = drafts[r.categoryId] ?? draftOf(r);
@@ -160,10 +144,7 @@ export function planSummary(rows: BudgetReportRow[], drafts: Record<number, CapD
     spent += r.spentMinor;
     budget += eff;
     if (capStatus(r.spentMinor, eff) === "over") overCount++;
-    if (limitMinorOf(d) === 0 && r.spentMinor > 0) {
-      unbudgetedCount++;
-      unbudgetedMinor += r.spentMinor;
-    }
+    if (limitMinorOf(d) === 0 && r.spentMinor > 0) unbudgetedMinor += r.spentMinor;
   }
   const pct = budget > 0 ? Math.min(100, (spent / budget) * 100) : 0;
   return {
@@ -171,26 +152,19 @@ export function planSummary(rows: BudgetReportRow[], drafts: Record<number, CapD
     budgetMinor: budget,
     remainingMinor: budget - spent,
     pct,
-    pctRounded: Math.round(pct),
     status: spent > budget ? "over" : pct >= WARN_SHARE * 100 ? "warn" : "good",
     overCount,
-    unbudgetedCount,
     unbudgetedMinor,
   };
 }
 
-export function summaryLabel(t: MonthTiming, month: number): string {
-  if (t.isCurrent) return "Spent so far this month";
-  if (t.isPast) return `Spent in ${monthName(month)}`;
-  return "Spent so far";
-}
-
+/** "$53 left · $5/day" during the month; "$53 left" otherwise; "$12.50 over" past the budget. */
 export function remainingLabel(s: PlanSummary, t: MonthTiming): string {
   const rem = s.remainingMinor;
-  if (rem < 0) return `${formatMoney(-rem)} over`;
-  const base = `${formatMoney(rem)} left`;
+  if (rem < 0) return `${money(-rem)} over`;
+  const base = `${money(rem)} left`;
   if (t.isCurrent && rem > 0 && t.daysLeft > 0) {
-    return `${base} \u00b7 about ${formatMoney(Math.floor(rem / t.daysLeft))}/day`;
+    return `${base} · ${formatMoney(Math.floor(rem / t.daysLeft), { cents: false })}/day`;
   }
   return base;
 }

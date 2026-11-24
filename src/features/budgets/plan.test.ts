@@ -9,14 +9,12 @@ import {
   isPinned,
   limitMinorOf,
   parseLimit,
-  pinLabel,
   planSummary,
   prevMonthName,
   progressPct,
-  remainingCell,
   remainingLabel,
-  rowTags,
-  summaryLabel,
+  rolledOverText,
+  rowView,
   weeklyLine,
   type CapDraft,
 } from "./plan";
@@ -71,65 +69,60 @@ describe("status", () => {
   });
 });
 
-describe("remaining cells", () => {
-  test("remaining cells", () => {
-    expect(remainingCell(groceries, draftOf(groceries))).toEqual({ tone: "good", text: "$188.00" });
-    expect(remainingCell(dining, draftOf(dining))).toEqual({ tone: "over", text: "\u2212$100.00" });
-    expect(remainingCell(clothing, draftOf(clothing))).toEqual({ tone: "unbudgeted", text: "No budget" });
-    expect(remainingCell(gifts, draftOf(gifts))).toEqual({ tone: "none", text: "\u2014" });
+describe("row view", () => {
+  const view = (r: typeof groceries, d: CapDraft = draftOf(r)) => rowView(r, d);
+
+  test("remaining reads left/over with auto cents; tone only on warn and over", () => {
+    expect(view(groceries)).toMatchObject({ hasBudget: true, remaining: "$188 left", tone: "ink", spentOf: "$412 of $600" });
+    expect(view(transport)).toMatchObject({ remaining: "$10 left", tone: "warn", spentOf: "$90 of $100" });
+    expect(view(dining)).toMatchObject({ remaining: "$100 over", tone: "over", spentOf: "$300 of $200" });
   });
 
-  test("typing 50 for Clothing makes it planned: remaining '$5.00'", () => {
-    const d: CapDraft = { limit: "50", carry: false };
-    expect(remainingCell(clothing, d)).toEqual({ tone: "good", text: "$5.00" });
+  test("no budget shows a dash; secondary is the spend or 'No budget'", () => {
+    expect(view(clothing)).toMatchObject({ hasBudget: false, remaining: "—", tone: "ink", spentOf: "$45 spent" });
+    expect(view(gifts)).toMatchObject({ hasBudget: false, remaining: "—", spentOf: "No budget" });
   });
 
-  test("exactly zero left is the zero tone", () => {
-    expect(remainingCell(clothing, { limit: "45", carry: false })).toEqual({ tone: "zero", text: "$0.00" });
+  test("typing 50 for Clothing makes it planned: '$5 left', warn", () => {
+    expect(view(clothing, { limit: "50", carry: false })).toMatchObject({ hasBudget: true, remaining: "$5 left", tone: "warn" });
+  });
+
+  test("cents show only when the amount has them", () => {
+    expect(view(groceries, { limit: "600.5", carry: false }).spentOf).toBe("$412 of $600.50");
   });
 
   test("progress is capped at 100 and zero without a cap", () => {
     expect(progressPct(dining, draftOf(dining))).toBe(100);
     expect(progressPct(clothing, draftOf(clothing))).toBe(0);
     expect(progressPct(groceries, draftOf(groceries))).toBeCloseTo(68.67, 1);
+    expect(view(groceries).pct).toBeCloseTo(68.67, 1);
   });
 });
 
-describe("tags and pin", () => {
-  test("tags: Transport 'from default'; Dining '-$50.00 rolled over'", () => {
-    expect(rowTags(transport)).toEqual(["from default"]);
-    expect(rowTags(dining)).toEqual(["\u2212$50.00 rolled over"]);
-    expect(rowTags(groceries)).toEqual([]);
+describe("rolled over and pin", () => {
+  test("rolled over follows the carry draft and signs the amount", () => {
+    expect(rolledOverText(dining, draftOf(dining))).toBe("−$50 rolled over");
+    expect(rolledOverText({ ...dining, carryOverMinor: 23000 }, draftOf(dining))).toBe("+$230 rolled over");
+    expect(rolledOverText(dining, { ...draftOf(dining), carry: false })).toBeNull();
+    expect(rolledOverText(groceries, draftOf(groceries))).toBeNull();
   });
 
-  test("positive carry reads '+$x rolled over'", () => {
-    expect(rowTags({ ...dining, carryOverMinor: 1000 })).toEqual(["+$10.00 rolled over"]);
-  });
-
-  test("pin: Transport is pinned; typing 120 for it offers a new pin", () => {
+  test("pin: Transport is pinned; typing 120 for it is not", () => {
     expect(isPinned(transport, draftOf(transport))).toBe(true);
-    expect(pinLabel(transport, draftOf(transport))).toBe(
-      "$100.00 is this category's default for future months. Click to clear it.",
-    );
-    const d = { ...draftOf(transport), limit: "120" };
-    expect(isPinned(transport, d)).toBe(false);
-    expect(pinLabel(transport, d)).toBe("Pin $120.00 as the monthly default for future months.");
-    expect(pinLabel(clothing, draftOf(clothing))).toBe("Enter a budget, then pin it as the default for future months.");
+    expect(isPinned(transport, { ...draftOf(transport), limit: "120" })).toBe(false);
+    expect(isPinned(clothing, draftOf(clothing))).toBe(false);
   });
 });
 
 describe("weekly line", () => {
   test("weekly line for Groceries", () => {
-    expect(weeklyLine(groceries)).toMatchObject({
-      leftText: "$90.00 left",
+    expect(weeklyLine(groceries)).toEqual({
+      leftText: "$90 left",
       tone: "good",
-      ofText: "of $150.00",
+      ofText: "of $150",
       basis: "from $214.29 left over 10 days",
       pace: "on",
     });
-    expect(weeklyLine(groceries)!.planTitle).toBe(
-      "Plan: $600.00/mo \u2248 $138.46/wk. Each week gets an even share of what\u2019s left of the month.",
-    );
   });
 
   test("weekly line is null for rows without showWeekly", () => {
@@ -138,7 +131,7 @@ describe("weekly line", () => {
 
   test("over and fallback basis", () => {
     const w = weeklyLine({ ...groceries, weekSpentMinor: 16000, weekStartLeftMinor: null, aheadOfPace: true });
-    expect(w).toMatchObject({ leftText: "$10.00 over", tone: "over", basis: "$600.00/mo \u2248 $138.46/wk", pace: "ahead" });
+    expect(w).toMatchObject({ leftText: "$10 over", tone: "over", basis: "$600/mo ≈ $138.46/wk", pace: "ahead" });
   });
 });
 
@@ -150,23 +143,17 @@ describe("summary", () => {
       spentMinor: 84700,
       budgetMinor: 90000,
       remainingMinor: 5300,
-      pctRounded: 94,
       status: "warn",
       overCount: 1,
-      unbudgetedCount: 1,
       unbudgetedMinor: 4500,
     });
   });
 
-  test("labels", () => {
+  test("remaining label: left with a per-day pace this month, plain otherwise, over when negative", () => {
     const s = planSummary(rows, drafts);
-    const t = monthTiming(2026, 11, today);
-    expect(summaryLabel(t, 11)).toBe("Spent so far this month");
-    expect(remainingLabel(s, t)).toBe("$53.00 left \u00b7 about $5.30/day");
-    const oct = monthTiming(2026, 10, today);
-    expect(summaryLabel(oct, 10)).toBe("Spent in October");
-    expect(remainingLabel(s, oct)).toBe("$53.00 left");
-    expect(summaryLabel(monthTiming(2026, 12, today), 12)).toBe("Spent so far");
+    expect(remainingLabel(s, monthTiming(2026, 11, today))).toBe("$53 left \u00b7 $5/day");
+    expect(remainingLabel(s, monthTiming(2026, 10, today))).toBe("$53 left");
+    expect(remainingLabel({ ...s, remainingMinor: -1250 }, monthTiming(2026, 11, today))).toBe("$12.50 over");
   });
 
   test("prevMonthName wraps", () => {

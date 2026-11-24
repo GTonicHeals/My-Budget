@@ -1,0 +1,149 @@
+import { useId, type ReactNode } from "react";
+import type { BudgetReportRow } from "../../api/types";
+import { formatMoney } from "../../ui/format";
+import { MoneyField } from "../../ui/MoneyField";
+import { ProgressBar } from "../../ui/ProgressBar";
+import { Sheet } from "../../ui/Sheet";
+import styles from "./CapSheet.module.css";
+import { isPinned, limitMinorOf, rolledOverText, rowView, weeklyLine, type CapDraft } from "./plan";
+
+interface Props {
+  /** The row being edited; null keeps the sheet closed. */
+  row: BudgetReportRow | null;
+  draft: CapDraft | null;
+  canEdit: boolean;
+  pinBusy: boolean;
+  /** The plan's save status line, shown at the foot of the sheet. */
+  status?: ReactNode;
+  onDraft: (id: number, d: CapDraft) => void;
+  onCommit: (id: number) => void;
+  onCarry: (id: number, carry: boolean) => void;
+  onPin: (id: number) => void;
+  onClose: () => void;
+}
+
+const money = (minor: number) => formatMoney(minor, { cents: "auto" });
+
+function Switch({
+  label,
+  detail,
+  checked,
+  disabled,
+  onToggle,
+}: {
+  label: string;
+  detail?: string | null;
+  checked: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  const detailId = useId();
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      aria-describedby={detail ? detailId : undefined}
+      className={`${styles.switch} ${checked ? styles.on : ""}`}
+      disabled={disabled}
+      onClick={onToggle}
+    >
+      <span className={styles.switchText}>
+        <span className={styles.switchLabel}>{label}</span>
+        {detail && (
+          <span id={detailId} className={styles.switchDetail}>
+            {detail}
+          </span>
+        )}
+      </span>
+      <span className={styles.track} aria-hidden="true">
+        <span className={styles.knob} />
+      </span>
+    </button>
+  );
+}
+
+/** Edits one category's budget for the month: amount, repeat (pin) and roll-over (carry). */
+export function CapSheet({ row, draft, canEdit, pinBusy, status, onDraft, onCommit, onCarry, onPin, onClose }: Props) {
+  function close() {
+    // Leaving the sheet saves a typed amount, as leaving the field would.
+    if (row && canEdit) onCommit(row.categoryId);
+    onClose();
+  }
+  return (
+    <Sheet open={row !== null} onClose={close} title={row?.categoryName ?? ""}>
+      {row && draft && <Body row={row} d={draft} canEdit={canEdit} pinBusy={pinBusy} status={status} onDraft={onDraft} onCommit={onCommit} onCarry={onCarry} onPin={onPin} />}
+    </Sheet>
+  );
+}
+
+function Body({
+  row: r,
+  d,
+  canEdit,
+  pinBusy,
+  status,
+  onDraft,
+  onCommit,
+  onCarry,
+  onPin,
+}: Omit<Props, "row" | "draft" | "onClose"> & { row: BudgetReportRow; d: CapDraft }) {
+  const id = r.categoryId;
+  const v = rowView(r, d);
+  const wk = weeklyLine(r);
+  const pinned = isPinned(r, d);
+  const amount = limitMinorOf(d);
+  return (
+    <div className={styles.body}>
+      <MoneyField
+        id={`pm-cap-${id}`}
+        label="Budget"
+        aria-label={`${r.categoryName} budget`}
+        value={d.limit}
+        disabled={!canEdit}
+        onChange={(limit) => onDraft(id, { ...d, limit })}
+        onBlur={() => onCommit(id)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") onCommit(id);
+        }}
+      />
+      <div className={styles.spent}>
+        <p className={`${styles.spentLine} num`}>
+          <span>{v.spentOf}</span>
+          {v.hasBudget && <span className={v.tone === "ink" ? undefined : styles[v.tone]}>{v.remaining}</span>}
+        </p>
+        {v.hasBudget && <ProgressBar pct={v.pct} tone={v.tone} label={`${r.categoryName} spent`} />}
+      </div>
+      <div className={styles.switches}>
+        <Switch
+          label="Repeat every month"
+          detail={!pinned && r.defaultBudgetMinor > 0 ? `Default ${money(r.defaultBudgetMinor)}` : null}
+          checked={pinned}
+          // There is nothing to repeat without an amount (as with roll-over below).
+          disabled={!canEdit || pinBusy || amount === 0}
+          onToggle={() => onPin(id)}
+        />
+        <Switch
+          label="Roll over leftover"
+          detail={rolledOverText(r, d)}
+          checked={d.carry}
+          disabled={!canEdit || amount === 0}
+          onToggle={() => onCarry(id, !d.carry)}
+        />
+      </div>
+      {wk && (
+        <div className={styles.weekly} role="group" aria-label="This week">
+          <p className={styles.weeklyHead}>
+            <span>This week</span>
+            <span className={`num ${wk.tone === "over" ? styles.over : ""}`}>{wk.leftText}</span>
+          </p>
+          <p className={`${styles.weeklyDetail} num`}>
+            {`${wk.ofText} · ${wk.basis}${wk.pace ? ` · ${wk.pace === "ahead" ? "ahead of pace" : "on pace"}` : ""}`}
+          </p>
+        </div>
+      )}
+      {status}
+    </div>
+  );
+}

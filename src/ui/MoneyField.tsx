@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import field from "./Field.module.css";
 import styles from "./MoneyField.module.css";
 
@@ -12,9 +12,28 @@ interface Props {
   allowNegative?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
+  disabled?: boolean;
+  /** Overrides the visible label as the input's accessible name (should contain the label text). */
+  "aria-label"?: string;
+  onBlur?(): void;
+  onKeyDown?(e: KeyboardEvent<HTMLInputElement>): void;
 }
 
-export function MoneyField({ id, label, value, onChange, optional, hint, allowNegative, placeholder, autoFocus }: Props) {
+export function MoneyField({
+  id,
+  label,
+  value,
+  onChange,
+  optional,
+  hint,
+  allowNegative,
+  placeholder,
+  autoFocus,
+  disabled,
+  "aria-label": ariaLabel,
+  onBlur,
+  onKeyDown,
+}: Props) {
   return (
     <div className={field.field}>
       <label className={field.label} htmlFor={id}>
@@ -33,7 +52,11 @@ export function MoneyField({ id, label, value, onChange, optional, hint, allowNe
           value={value}
           placeholder={placeholder}
           autoFocus={autoFocus}
+          disabled={disabled}
+          aria-label={ariaLabel}
           onChange={(e) => onChange(e.target.value)}
+          onBlur={onBlur}
+          onKeyDown={onKeyDown}
         />
       </div>
       {hint && <p className={field.hint}>{hint}</p>}
