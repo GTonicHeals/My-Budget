@@ -1,2 +1,6 @@
 .total { font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
 .rows { display: flex; flex-direction: column; }
+.week { margin: 6px 0 0; font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
+.good { color: var(--ink-2); }
+.warn { color: var(--warn); }
+.over { color: var(--over); }

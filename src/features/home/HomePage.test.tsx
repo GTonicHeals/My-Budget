@@ -7,6 +7,7 @@ import {
   OTHER_OWNER,
   SELF_OWNER,
   billsFixture,
+  budgetReportFixture,
   emptyMonthFixture,
   emptyReportsFixture,
   monthFixture,
@@ -41,6 +42,7 @@ function setup(opts: Opts = {}) {
         opts.empty ? emptyReportsFixture() : reportsFixture(Number(new URL(request.url).searchParams.get("months"))),
       ),
     ),
+    http.get("/api/budget/report", () => HttpResponse.json(budgetReportFixture())),
     http.get("/api/budget/upcoming-bills", () => HttpResponse.json(opts.empty ? [] : billsFixture())),
     http.get("/api/transactions", () => HttpResponse.json({ items: [], total: 0, page: 1, pageSize: 100 })),
     http.get("/api/antiforgery/token", () => HttpResponse.json({ token: "t" })),
@@ -183,5 +185,10 @@ describe("HomePage", () => {
     expect(screen.queryByText("Spending by month")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Insight")).not.toBeInTheDocument();
     expect(container.textContent).not.toMatch(/NaN|Infinity|\$-0/);
+  });
+
+  it("shows this week's line under a Show weekly category", async () => {
+    setup();
+    expect(await screen.findByText("This week $60 of $150 · $90 left · on pace")).toBeInTheDocument();
   });
 });

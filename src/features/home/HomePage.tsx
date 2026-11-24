@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { BudgetMonth, BudgetOwner, SettingsJoint } from "../../api/types";
 import { ApiError, isAuthRedirect } from "../../api/client";
-import { useBudgetMonth, useSetCap, useSettings, useUpcomingBills } from "../../api/queries";
+import { useBudgetMonth, useBudgetReport, useSetCap, useSettings, useUpcomingBills } from "../../api/queries";
 import { useMonth } from "../../shell/MonthContext";
 import { formatMoney } from "../../ui/format";
 import { Button } from "../../ui/Button";
@@ -17,6 +17,7 @@ import { TrendCard } from "./TrendCard";
 import { UpcomingBills } from "./UpcomingBills";
 import { pickInsight } from "./insight";
 import { monthTiming } from "./timing";
+import { weekHints } from "./weekHint";
 import styles from "./HomePage.module.css";
 
 function Skeleton({ height }: { height: number }) {
@@ -79,6 +80,8 @@ function HomeContent({ owners, owner, joint, onChangeOwner }: ContentProps) {
   const readOnly = !isSelf;
   const ownerId = isSelf ? null : owner!.ownerId;
   const monthQ = useBudgetMonth(year, month, ownerId);
+  // Only the weekly lines come from the report; Home renders without them while it loads or if it fails.
+  const reportQ = useBudgetReport(year, month, ownerId);
   const bills = useUpcomingBills(isSelf);
   const [sheetId, setSheetId] = useState<number | null>(null);
   const raising = useRef(false);
@@ -147,7 +150,7 @@ function HomeContent({ owners, owner, joint, onChangeOwner }: ContentProps) {
             onView={setSheetId}
           />
         )}
-        <BudgetList month={data} onOpenCategory={setSheetId} />
+        <BudgetList month={data} onOpenCategory={setSheetId} weekHints={reportQ.data ? weekHints(reportQ.data.rows) : undefined} />
         {isSelf &&
           (bills.data ? <UpcomingBills bills={bills.data} addHref={href("/activity/recurring?add=1")} /> : bills.isPending ? <Skeleton height={120} /> : null)}
         <CategoryActivitySheet

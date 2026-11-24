@@ -36,4 +36,22 @@ describe("BudgetList", () => {
     setup();
     expect(screen.getByText(/\$70 over/).className).toMatch(/over/);
   });
+
+  it("shows the weekly line under a category that has one, in its tone", () => {
+    renderWithProviders(
+      <BudgetList
+        month={monthFixture()}
+        onOpenCategory={() => {}}
+        weekHints={new Map([[3, { text: "This week $800 of $233 · $567 over", tone: "over" as const }]])}
+      />,
+    );
+    const line = screen.getByText("This week $800 of $233 · $567 over");
+    expect(line.className).toMatch(/over/);
+    expect(screen.getAllByText(/^This week/)).toHaveLength(1);
+  });
+
+  it("no weekly line without hints", () => {
+    setup();
+    expect(screen.queryByText(/^This week/)).toBeNull();
+  });
 });
