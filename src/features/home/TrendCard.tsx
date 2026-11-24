@@ -12,18 +12,22 @@ const RANGES = [
   { label: "1Y", months: 12 },
 ] as const;
 
-/** Spending by month. Renders nothing when there is no trend to show (own data only, 2+ months with spend). */
+function spendMonths(data: { trend: unknown[]; categories: Parameters<typeof stackCategories>[0] }) {
+  const series = stackCategories(data.categories);
+  return data.trend.filter((_, i) => series.some((s) => (s.values[i] ?? 0) > 0)).length;
+}
+
+/** Spending by month. Hidden when even the widest window (1Y) has fewer than 2 months with spend. */
 export function TrendCard({ isSelf }: { isSelf: boolean }) {
   const [months, setMonths] = useState<3 | 6 | 12>(6);
   const { data, isError, error } = useReports(months);
+  const widest = useReports(12);
   if (!isSelf) return null;
   if (isError && !isAuthRedirect(error)) return <p className={styles.note}>Could not load spending.</p>;
-  if (!data) return null;
+  if (!data || !widest.data) return null;
+  if (spendMonths(widest.data) < 2) return null;
 
   const series = stackCategories(data.categories);
-  const monthsWithSpend = data.trend.filter((_, i) => series.some((s) => (s.values[i] ?? 0) > 0)).length;
-  if (monthsWithSpend < 2) return null;
-
   return (
     <Section
       title="Spending by month"

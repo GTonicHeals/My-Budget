@@ -5,4 +5,3 @@
 @media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }
 .error { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--card); }
 .error p { margin: 0; font: 400 15px var(--font-ui); color: var(--ink); }
-.retry { padding: 6px 14px; border: 0; border-radius: var(--radius-pill); background: var(--ink); color: var(--surface); font: 500 14px var(--font-ui); cursor: pointer; }

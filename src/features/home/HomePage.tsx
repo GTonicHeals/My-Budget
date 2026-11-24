@@ -5,6 +5,7 @@ import { ApiError, isAuthRedirect } from "../../api/client";
 import { useBudgetMonth, useSetCap, useSettings, useUpcomingBills } from "../../api/queries";
 import { useMonth } from "../../shell/MonthContext";
 import { formatMoney } from "../../ui/format";
+import { Button } from "../../ui/Button";
 import { useToast } from "../../ui/Toast";
 import { BudgetList } from "./BudgetList";
 import { CategoryActivitySheet } from "./CategoryActivitySheet";
@@ -123,9 +124,9 @@ function HomeContent({ owners, owner, joint, onChangeOwner }: ContentProps) {
     body = (
       <div className={styles.error} role="alert">
         <p>Couldn't load this month.</p>
-        <button type="button" className={styles.retry} onClick={() => void monthQ.refetch()}>
+        <Button variant="secondary" size="sm" onClick={() => void monthQ.refetch()}>
           Retry
-        </button>
+        </Button>
       </div>
     );
   } else {

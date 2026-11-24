@@ -65,6 +65,29 @@ describe("TrendCard", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
+  it("keeps the range chips when a narrow window has fewer than 2 spend months", async () => {
+    server.use(
+      http.get("/api/reports", ({ request }) => {
+        const n = Number(new URL(request.url).searchParams.get("months"));
+        const r = reportsFixture(n);
+        if (n !== 3) return HttpResponse.json(r);
+        const last = r.trend.length - 1;
+        return HttpResponse.json({
+          ...r,
+          categories: r.categories.map((c) => ({ ...c, monthlyMinor: c.monthlyMinor.map((v, i) => (i === last ? v : 0)) })),
+        });
+      }),
+    );
+    renderWithProviders(<TrendCard isSelf />);
+    await screen.findByText("Spending by month");
+    await userEvent.click(screen.getByRole("button", { name: "3M" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "3M" })).toHaveAttribute("aria-pressed", "true"));
+    expect(screen.getByText("Spending by month")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "6M" }));
+    expect(screen.getByRole("button", { name: "6M" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "1Y" })).toBeEnabled();
+  });
+
   it("renders nothing for a non-self owner", () => {
     track();
     const { container } = renderWithProviders(<TrendCard isSelf={false} />);
