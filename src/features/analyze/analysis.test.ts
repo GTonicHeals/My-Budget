@@ -63,8 +63,8 @@ describe("pace", () => {
     expect(v).not.toHaveProperty("sub");
     expect(v.empty).toBe(false);
     expect(v.notes).toEqual([
-      { text: "$110.00 over budget", tone: "bad" },
-      { text: "$335.00 over your usual", tone: "bad" },
+      { text: "$110 over budget", tone: "bad" },
+      { text: "$335 over your usual", tone: "bad" },
     ]);
   });
 
@@ -75,10 +75,10 @@ describe("pace", () => {
     expect(last.hint).toBe("Day 30 of 30");
     expect(last.label).toBe("Month-end");
     const young = paceView(youngReportsFixture().pace);
-    expect(young.notes.map((n) => n.text)).toEqual(["$110.00 over budget"]);
+    expect(young.notes.map((n) => n.text)).toEqual(["$110 over budget"]);
     expect(paceView(emptyReportsFixture().pace).empty).toBe(true);
     expect(paceView({ ...d.pace, dayOfMonth: 29 }).hint).toBe("Day 29 of 30 \u00b7 1 day left");
-    expect(paceView({ ...d.pace, budgetedMinor: 200000 }).notes[0]).toEqual({ text: "$290.00 under budget", tone: "ok" });
+    expect(paceView({ ...d.pace, budgetedMinor: 200000 }).notes[0]).toEqual({ text: "$290 under budget", tone: "ok" });
   });
 
   test("pace rows", () => {
@@ -87,8 +87,8 @@ describe("pace", () => {
     expect(rows[0]).toMatchObject({
       name: "Groceries",
       color: categoryColor(d.pace.categories[0].categoryId, d.pace.categories[0].colorHex),
-      spentText: "$412.00",
-      budgetText: "/ $600.00",
+      spentText: "$412",
+      budgetText: "/ $600",
       capPct: 100,
     });
     

@@ -49,27 +49,28 @@ describe("AccountsPage", () => {
     const hero = await screen.findByRole("region", { name: "Net worth" });
     expect(within(hero).getByText("−$17,930")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Accounts", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText("$2,450.00")).toBeInTheDocument();
+    expect(screen.getByText("$2,450")).toBeInTheDocument();
     const savings = screen.getByRole("link", { name: /Savings/ });
     expect(savings).toHaveAttribute("href", "/money/goals");
     expect(savings).toHaveTextContent("3 goals");
-    expect(savings).toHaveTextContent("$6,020.00");
+    expect(savings).toHaveTextContent("$6,020");
     const debts = screen.getByRole("link", { name: /Debts/ });
     expect(debts).toHaveAttribute("href", "/money/debts");
-    expect(debts).toHaveTextContent("−$26,400.00");
+    expect(debts).toHaveTextContent("−$26,400");
     const lifetime = screen.getByRole("heading", { name: "Lifetime" });
     expect(screen.queryByRole("heading", { name: "Checking" })).not.toBeInTheDocument();
     expect(screen.getAllByText("Checking")).toHaveLength(1);
     expect(lifetime).toBeInTheDocument();
     expect(screen.getByText("Income")).toBeInTheDocument();
-    expect(screen.getByText("$12,600.00")).toBeInTheDocument();
+    expect(screen.getByText("$12,600")).toBeInTheDocument();
     expect(screen.getByText("Expenses")).toBeInTheDocument();
-    expect(screen.getByText("$9,400.00")).toBeInTheDocument();
+    expect(screen.getByText("$9,400")).toBeInTheDocument();
     expect(screen.getByText("Net to savings")).toBeInTheDocument();
-    expect(screen.getByText("$750.00")).toBeInTheDocument();
+    expect(screen.getByText("$750")).toBeInTheDocument();
     expect(screen.queryByText(/Lifetime income . expenses/)).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Shared with me" })).toBeInTheDocument();
     expect(screen.queryByText("not in total assets")).not.toBeInTheDocument();
+    expect(screen.getAllByText("Not in net worth")).toHaveLength(1);
   });
 
   test("hero keeps cents when the value has them and hides Debts when none", async () => {
@@ -111,7 +112,7 @@ describe("AccountsPage", () => {
   test("checking balance is plain ink, even when positive or overdrawn", async () => {
     setup({ ...accountsFixture(), checkingMinor: -1200 });
     renderWithProviders(<AccountsPage />, { route: "/money/accounts" });
-    const bal = await screen.findByText("−$12.00");
+    const bal = await screen.findByText("−$12");
     expect(bal.className).not.toMatch(/pos|over/);
     expect(bal.className).toMatch(/ink/);
   });

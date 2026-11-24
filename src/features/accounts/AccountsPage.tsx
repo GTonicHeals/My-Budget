@@ -44,12 +44,12 @@ export function AccountsPage() {
             <ListRow
               title="Savings"
               secondary={`${state.owned.length} ${plural(state.owned.length, "goal", "goals")}`}
-              trailing={formatMoney(state.savingsTotalMinor)}
+              trailing={formatMoney(state.savingsTotalMinor, { cents: "auto" })}
               href="/goals"
               chevron
             />
             {state.debtTotalMinor > 0 && (
-              <ListRow title="Debts" trailing={`−${formatMoney(state.debtTotalMinor)}`} href="/debts" chevron />
+              <ListRow title="Debts" trailing={`−${formatMoney(state.debtTotalMinor, { cents: "auto" })}`} href="/debts" chevron />
             )}
           </div>
           <Section
@@ -61,16 +61,16 @@ export function AccountsPage() {
             }
           >
             <div className={styles.group}>
-              <ListRow title="Income" trailing={formatMoney(state.lifetimeIncomeMinor)} />
-              <ListRow title="Expenses" trailing={formatMoney(state.lifetimeExpenseMinor)} />
-              <ListRow title="Net to savings" trailing={formatMoney(state.netToSavingsMinor)} />
+              <ListRow title="Income" trailing={formatMoney(state.lifetimeIncomeMinor, { cents: "auto" })} />
+              <ListRow title="Expenses" trailing={formatMoney(state.lifetimeExpenseMinor, { cents: "auto" })} />
+              <ListRow title="Net to savings" trailing={formatMoney(state.netToSavingsMinor, { cents: "auto" })} />
             </div>
           </Section>
           {state.shared.length > 0 && (
-            <Section title="Shared with me" count={state.shared.length}>
+            <Section title="Shared with me" count={state.shared.length} action={<span>Not in net worth</span>}>
               <div className={styles.group}>
                 {state.shared.map((p) => (
-                  <ListRow key={p.id} title={p.name} trailing={formatMoney(p.balanceMinor)} />
+                  <ListRow key={p.id} title={p.name} trailing={formatMoney(p.balanceMinor, { cents: "auto" })} />
                 ))}
               </div>
             </Section>

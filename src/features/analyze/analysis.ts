@@ -75,8 +75,8 @@ export interface PaceView {
 function diffNote(projected: number, target: number, noun: string): PaceNote {
   const diff = projected - target;
   return diff > 0
-    ? { text: `${formatMoney(diff)} over ${noun}`, tone: "bad" }
-    : { text: `${formatMoney(Math.abs(diff))} under ${noun}`, tone: "ok" };
+    ? { text: `${formatMoney(diff, { cents: "auto" })} over ${noun}`, tone: "bad" }
+    : { text: `${formatMoney(Math.abs(diff), { cents: "auto" })} under ${noun}`, tone: "ok" };
 }
 
 export function paceView(p: MonthPace): PaceView {
@@ -130,8 +130,8 @@ export function paceRows(p: MonthPace): PaceRow[] {
       spentPct: (Math.min(c.spentMinor, max) / max) * 100,
       projectedPct: (Math.min(c.projectedMinor, max) / max) * 100,
       capPct: (c.budgetMinor / max) * 100,
-      spentText: formatMoney(c.spentMinor),
-      budgetText: `/ ${formatMoney(c.budgetMinor)}`,
+      spentText: formatMoney(c.spentMinor, { cents: "auto" }),
+      budgetText: `/ ${formatMoney(c.budgetMinor, { cents: "auto" })}`,
       flag: PACE_FLAG[c.status],
     };
   });
