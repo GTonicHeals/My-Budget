@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { describe, expect, test, vi } from "vitest";
@@ -7,6 +7,7 @@ import { EmptyState } from "./EmptyState";
 import { ListRow, Swatch } from "./ListRow";
 import { PageHeader } from "./PageHeader";
 import { ProgressBar } from "./ProgressBar";
+import { Segmented } from "./Segmented";
 import { Section } from "./Section";
 import { StatRow } from "./Stat";
 
@@ -141,5 +142,27 @@ describe("PageHeader and Section", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Essentials" })).toBeInTheDocument();
     expect(screen.getByText("3")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
+  });
+});
+
+describe("Segmented", () => {
+  test("marks the active option, labels the group and calls onChange", async () => {
+    const onChange = vi.fn();
+    render(
+      <Segmented
+        label="Range"
+        value={6}
+        onChange={onChange}
+        options={[
+          { value: 3, label: "3M", ariaLabel: "3 months" },
+          { value: 6, label: "6M", ariaLabel: "6 months" },
+        ]}
+      />,
+    );
+    const group = screen.getByRole("group", { name: "Range" });
+    expect(within(group).getByRole("button", { name: "6 months" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(group).getByRole("button", { name: "3 months" })).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(within(group).getByRole("button", { name: "3 months" }));
+    expect(onChange).toHaveBeenCalledWith(3);
   });
 });

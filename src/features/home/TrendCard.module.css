@@ -1,4 +1,1 @@
-.chips { display: flex; gap: 6px; }
-.chip { padding: 4px 12px; border: 0; border-radius: var(--radius-pill); background: var(--fill); color: var(--ink); font: 500 13px var(--font-ui); cursor: pointer; }
-.active { background: var(--ink); color: var(--surface); }
 .note { margin: 0 0 var(--gap-section); font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }

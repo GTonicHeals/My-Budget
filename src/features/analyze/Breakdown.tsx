@@ -4,13 +4,13 @@ import { formatMoney } from "../../ui/format";
 import { ListRow, Swatch } from "../../ui/ListRow";
 import { ProgressBar } from "../../ui/ProgressBar";
 import { Section } from "../../ui/Section";
+import { Segmented } from "../../ui/Segmented";
 import { categoryColor } from "../../ui/series";
 import { SplitBar } from "../../ui/SplitBar";
 import { StackedColumns } from "../../ui/StackedColumns";
 import { stackCategories } from "../home/stack";
 import { asOfMonthName, categoryHref, changeDelta, splitModel } from "./analysis";
 import { CashflowChart } from "./CashflowChart";
-import { Segmented } from "./Segmented";
 import styles from "./Breakdown.module.css";
 
 export type BreakdownView = "category" | "month";

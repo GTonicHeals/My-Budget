@@ -2,14 +2,15 @@ import { useState } from "react";
 import { isAuthRedirect } from "../../api/client";
 import { useReports } from "../../api/queries";
 import { Section } from "../../ui/Section";
+import { Segmented } from "../../ui/Segmented";
 import { StackedColumns } from "../../ui/StackedColumns";
 import { stackCategories } from "./stack";
 import styles from "./TrendCard.module.css";
 
 const RANGES = [
-  { label: "3M", months: 3 },
-  { label: "6M", months: 6 },
-  { label: "1Y", months: 12 },
+  { value: 3, label: "3M" },
+  { value: 6, label: "6M" },
+  { value: 12, label: "1Y" },
 ] as const;
 
 function spendMonths(data: { trend: unknown[]; categories: Parameters<typeof stackCategories>[0] }) {
@@ -33,19 +34,7 @@ export function TrendCard({ isSelf }: { isSelf: boolean }) {
     <Section
       title="Spending by month"
       action={
-        <div className={styles.chips} role="group" aria-label="Range">
-          {RANGES.map((r) => (
-            <button
-              key={r.label}
-              type="button"
-              className={`pm-tap ${styles.chip} ${r.months === months ? styles.active : ""}`}
-              aria-pressed={r.months === months}
-              onClick={() => setMonths(r.months)}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Range" options={RANGES} value={months} onChange={setMonths} />
       }
     >
       <StackedColumns labels={data.trend.map((t) => t.label)} series={series} ariaLabel="Spending by month, stacked by category" />

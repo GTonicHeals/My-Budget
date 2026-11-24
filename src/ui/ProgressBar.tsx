@@ -12,7 +12,7 @@ export function ProgressBar({
   pct: number;
   tone?: "ink" | "warn" | "over";
   marker?: number;
-  /** Fill colour override (e.g. a category colour); wins over tone. */
+  /** Fill colour override for category-identity share bars only; status bars use `tone`. */
   color?: string;
   label: string;
 }) {

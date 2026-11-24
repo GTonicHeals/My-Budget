@@ -87,7 +87,7 @@ export function paceView(p: MonthPace): PaceView {
   const notes: PaceNote[] = [];
   if (p.budgetedMinor > 0) notes.push(diffNote(p.projectedMinor, p.budgetedMinor, "budget"));
   if (usual > 0) notes.push(diffNote(p.projectedMinor, usual, "your usual"));
-  const scale = Math.max(p.projectedMinor, p.budgetedMinor, usual, p.spentMinor, 1) * 1.08;
+  const scale = Math.max(p.projectedMinor, p.budgetedMinor, p.spentMinor, 1) * 1.08;
   const pct = (v: number) => (v / scale) * 100;
   return {
     hint:

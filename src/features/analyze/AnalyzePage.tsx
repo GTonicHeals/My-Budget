@@ -3,10 +3,10 @@ import { isAuthRedirect } from "../../api/client";
 import { useReports } from "../../api/queries";
 import { Button } from "../../ui/Button";
 import { PageHeader } from "../../ui/PageHeader";
+import { Segmented } from "../../ui/Segmented";
 import { parseMonths, parseView } from "./analysis";
 import { Breakdown } from "./Breakdown";
 import { HabitsCard, MerchantsCard, SubscriptionsCard, WeekdayCard } from "./ListCards";
-import { Segmented } from "./Segmented";
 import { InsightsCard, KpiRow, PaceCard } from "./SummaryCards";
 import styles from "./AnalyzePage.module.css";
 
