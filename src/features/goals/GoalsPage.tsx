@@ -1,37 +1,42 @@
-import { ArrowLeftRight, Plus, Search, X } from "lucide-react";
-import { useId, useRef, useState } from "react";
-import { useSearchParams } from "react-router";
+import { ArrowLeftRight, Plus } from "lucide-react";
+import { useRef, useState } from "react";
 import { isAuthRedirect } from "../../api/client";
 import { useArchiveGoal, useDeleteGoal, useRestoreGoal, useSavings } from "../../api/balanceQueries";
 import type { ReconcileTarget } from "../../api/balanceQueries";
 import type { SavingsAccount } from "../../api/types";
 import { ArchivedDrawer } from "../../ui/ArchivedDrawer";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import field from "../../ui/Field.module.css";
-import { formatMoney } from "../../ui/format";
-import { KpiTiles } from "../../ui/KpiTiles";
+import { Button } from "../../ui/Button";
+import { EmptyState } from "../../ui/EmptyState";
+import { ListRow } from "../../ui/ListRow";
+import { PageHeader } from "../../ui/PageHeader";
+import { ProgressBar } from "../../ui/ProgressBar";
+import { SearchField, usePageQuery } from "../../ui/SearchField";
+import { StatRow } from "../../ui/Stat";
 import { showMutationError } from "../../ui/mutationError";
 import { useToast } from "../../ui/Toast";
 import { ReconcileSheet } from "../accounts/ReconcileSheet";
-import { GoalCard, type GoalAction } from "./GoalCard";
+import { GoalDetailSheet, type GoalAction } from "./GoalDetailSheet";
 import { GoalSheet, type GoalSheetMode } from "./GoalSheet";
-import { archiveGoalMessage, canTransfer, deleteGoalMessage, filterByName, goalKpis, transferBlocker } from "./goals";
+import { archiveGoalMessage, canTransfer, deleteGoalMessage, filterByName, goalStats, goalView } from "./goals";
 import { TransferSheet } from "./TransferSheet";
 import styles from "./GoalsPage.module.css";
+
+/** Search earns its place only on a long list; a `?q=` already in the URL stays visible so it can be cleared. */
+const SEARCH_MIN = 8;
 
 type Confirm = { kind: "archive"; goal: SavingsAccount } | { kind: "delete"; id: number; name: string };
 
 export function GoalsPage() {
-  const [params, setParams] = useSearchParams();
-  const q = params.get("q") ?? "";
+  const [q, setSearch] = usePageQuery();
   const savings = useSavings();
   const archive = useArchiveGoal();
   const restore = useRestoreGoal();
   const del = useDeleteGoal();
   const toast = useToast();
-  const blockerId = useId();
   const busy = useRef(false);
 
+  const [detailId, setDetailId] = useState<number | null>(null);
   const [sheet, setSheet] = useState<GoalSheetMode | null>(null);
   const [transferOpen, setTransferOpen] = useState(false);
   const [reconcile, setReconcile] = useState<ReconcileTarget | null>(null);
@@ -43,22 +48,11 @@ export function GoalsPage() {
   const [busyId, setBusyId] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
 
-  function setSearch(value: string) {
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p);
-        if (value) next.set("q", value);
-        else next.delete("q");
-        return next;
-      },
-      { replace: true },
-    );
-  }
-
   const state = savings.data;
   const failed = savings.isError && !isAuthRedirect(savings.error) && !state;
 
   function onAction(a: GoalAction, goal: SavingsAccount) {
+    setDetailId(null);
     if (a === "deposit" || a === "withdraw" || a === "edit") setSheet({ kind: a, goal });
     else if (a === "reconcile") setReconcile({ kind: "savings", id: goal.id, name: goal.name, currentMinor: goal.balanceMinor });
     else setConfirm({ kind: "archive", goal });
@@ -100,105 +94,96 @@ export function GoalsPage() {
     }
   }
 
-  const blocker = state ? transferBlocker(state) : null;
   const goals = state ? filterByName(state.accounts, q) : [];
+  const detail = state?.accounts.find((g) => g.id === detailId) ?? null;
+  const empty = !!state && state.accounts.length === 0;
+  const newGoal = (
+    <Button size="sm" icon={<Plus size={16} />} onClick={() => setSheet({ kind: "create" })}>
+      New goal
+    </Button>
+  );
 
   return (
     <div className={styles.page}>
-      <div className={styles.head}>
-        <h1 className={styles.heading}>Goals</h1>
-      </div>
+      <PageHeader
+        title="Goals"
+        action={
+          state && !empty ? (
+            <div className={styles.headActions}>
+              <Button variant="secondary" size="sm" icon={<ArrowLeftRight size={16} />} disabled={!canTransfer(state)} onClick={() => setTransferOpen(true)}>
+                Transfer
+              </Button>
+              {newGoal}
+            </div>
+          ) : undefined
+        }
+      >
+        {state && (state.accounts.length > SEARCH_MIN || q) && <SearchField label="Search goals" value={q} onChange={setSearch} />}
+      </PageHeader>
       {failed ? (
         <div className={styles.error} role="alert">
           <p>Couldn't load your goals.</p>
-          <button type="button" className={`${styles.retry} pm-tap`} onClick={() => void savings.refetch()}>
+          <Button variant="secondary" size="sm" onClick={() => void savings.refetch()}>
             Retry
-          </button>
+          </Button>
         </div>
       ) : !state ? (
-        <div className={styles.body} aria-busy="true">
-          <div className={styles.skeleton} style={{ height: 96 }} aria-hidden="true" />
-          <div className={styles.skeleton} style={{ height: 180 }} aria-hidden="true" />
-          <div className={styles.skeleton} style={{ height: 180 }} aria-hidden="true" />
+        <div aria-busy="true">
+          <div className={styles.skeletonStats} aria-hidden="true" />
+          <div className={styles.skeletonList} aria-hidden="true" />
         </div>
       ) : (
         <>
-          <div className={styles.toolbar}>
-            <button type="button" className={`${styles.btn} ${styles.primary} pm-tap`} onClick={() => setSheet({ kind: "create" })}>
-              <Plus size={16} aria-hidden="true" /> New goal
-            </button>
-            <button
-              type="button"
-              className={`${styles.btn} ${styles.soft} pm-tap`}
-              disabled={!canTransfer(state)}
-              aria-describedby={blocker ? blockerId : undefined}
-              onClick={() => setTransferOpen(true)}
-            >
-              <ArrowLeftRight size={16} aria-hidden="true" /> Transfer / allocate
-            </button>
-            <span className={styles.pool}>
-              Checking pool: <strong>{formatMoney(state.checkingMinor, { sign: state.checkingMinor < 0 })}</strong>
-            </span>
-            <div className={styles.search}>
-              <Search size={16} aria-hidden="true" className={styles.searchIcon} />
-              <input
-                type="search"
-                className={`${field.control} ${styles.searchInput}`}
-                aria-label="Search goals"
-                placeholder="Search goals"
-                value={q}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              {q && (
-                <button type="button" className={styles.searchClear} aria-label="Clear search" onClick={() => setSearch("")}>
-                  <X size={16} aria-hidden="true" />
-                </button>
+          {empty ? (
+            <EmptyState title="No goals yet" action={<Button icon={<Plus size={16} />} onClick={() => setSheet({ kind: "create" })}>New goal</Button>} />
+          ) : (
+            <>
+              <StatRow label="Goal totals" stats={goalStats(state)} />
+              {goals.length === 0 ? (
+                <EmptyState title="No match" />
+              ) : (
+                <div className={styles.group}>
+                  {goals.map((g) => {
+                    const v = goalView(g, state);
+                    const secondary = [v.targetText !== null ? `of ${v.targetText}` : null, ...v.tags].filter(Boolean).join(" · ");
+                    return (
+                      <ListRow
+                        key={g.id}
+                        title={g.name}
+                        secondary={secondary || undefined}
+                        trailing={v.balanceText}
+                        progress={v.hasTarget ? <ProgressBar pct={v.fillPct} label={`${g.name} progress`} /> : undefined}
+                        onClick={() => setDetailId(g.id)}
+                      />
+                    );
+                  })}
+                </div>
               )}
-            </div>
-          </div>
-          {blocker && (
-            <p id={blockerId} className={styles.blocker}>
-              {blocker}
-            </p>
+            </>
           )}
-          <div className={styles.body}>
-            <KpiTiles label="Goal totals" tiles={goalKpis(state)} />
-            {state.accounts.length === 0 ? (
-              <div className={styles.empty}>
-                <p>No savings goals yet — create one to start tracking.</p>
-                <button type="button" className={`${styles.btn} ${styles.primary} pm-tap`} onClick={() => setSheet({ kind: "create" })}>
-                  <Plus size={16} aria-hidden="true" /> New goal
-                </button>
-              </div>
-            ) : goals.length === 0 ? (
-              <div className={styles.empty}>
-                <p>No goal matches "{q}".</p>
-              </div>
-            ) : (
-              <div className={styles.grid}>
-                {goals.map((g) => (
-                  <GoalCard
-                    key={g.id}
-                    goal={g}
-                    state={state}
-                    onAction={onAction}
-                    onEditEntry={(goal, entry) => setSheet({ kind: "entry", goal, entry })}
-                  />
-                ))}
-              </div>
-            )}
-            <ArchivedDrawer
-              title="Archived goals"
-              items={state.archived}
-              busyId={busyId}
-              onRestore={(id) => void onRestore(id)}
-              onDelete={(id) => {
-                const g = state.archived.find((a) => a.id === id);
-                if (g) setConfirm({ kind: "delete", id, name: g.name });
-              }}
-            />
-          </div>
+          <ArchivedDrawer
+            title="Archived goals"
+            items={state.archived}
+            busyId={busyId}
+            onRestore={(id) => void onRestore(id)}
+            onDelete={(id) => {
+              const g = state.archived.find((a) => a.id === id);
+              if (g) setConfirm({ kind: "delete", id, name: g.name });
+            }}
+          />
           <TransferSheet open={transferOpen} state={state} onClose={() => setTransferOpen(false)} />
+          {state && (
+            <GoalDetailSheet
+              goal={detail}
+              state={state}
+              onAction={onAction}
+              onEditEntry={(goal, entry) => {
+                setDetailId(null);
+                setSheet({ kind: "entry", goal, entry });
+              }}
+              onClose={() => setDetailId(null)}
+            />
+          )}
         </>
       )}
       <GoalSheet mode={sheet} onClose={() => setSheet(null)} />

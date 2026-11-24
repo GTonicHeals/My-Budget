@@ -1,87 +1,49 @@
-import type { Debt, DebtMilestone, DebtPayment, DebtState } from "../../api/types";
+import type { Debt, DebtPayment, DebtState } from "../../api/types";
 import { formatShortDate, monthName, parseLocalDate } from "../../ui/dates";
-import { formatMoney, plural } from "../../ui/format";
+import { formatMoney } from "../../ui/format";
 import type { HistoryRow } from "../../ui/HistoryList";
-import type { Tile } from "../../ui/KpiTiles";
+import type { StatItem } from "../../ui/Stat";
 import { SOURCE_LABEL } from "../goals/goals";
 
 const MINUS = "\u2212";
 
-export function debtKpis(s: DebtState): Tile[] {
-  const owned = s.owned;
-  const owed = owned.reduce((n, d) => n + d.balanceMinor, 0);
-  const paid = owned.reduce((n, d) => n + d.paidOffMinor, 0);
-  const orig = owned.reduce((n, d) => n + d.originalMinor, 0);
-  const cleared = owned.filter((d) => d.isPaidOff).length;
+export function debtStats(s: DebtState): StatItem[] {
+  const owed = s.owned.reduce((n, d) => n + d.balanceMinor, 0);
+  const paid = s.owned.reduce((n, d) => n + d.paidOffMinor, 0);
+  const orig = s.owned.reduce((n, d) => n + d.originalMinor, 0);
   const pct = orig > 0 ? Math.round(Math.min(paid / orig, 1) * 100) : null;
-
   return [
-    {
-      label: "Total owed",
-      value: formatMoney(owed),
-      meta: `${owned.length} ${plural(owned.length, "debt", "debts")} you own`,
-      tone: owed > 0 ? "down" : "up",
-    },
-    { label: "Paid off", value: formatMoney(paid), meta: "since you started", tone: "up" },
-    {
-      label: "Payoff progress",
-      value: pct === null ? "—" : `${pct}%`,
-      meta: pct === null ? "no debts yet" : `of ${formatMoney(orig)} original`,
-      tone: pct !== null && pct >= 100 ? "up" : null,
-    },
-    {
-      label: "Cleared",
-      value: String(cleared),
-      meta: cleared === 1 ? "debt fully paid" : "debts fully paid",
-      tone: cleared > 0 ? "up" : null,
-    },
+    { label: "Owed", value: formatMoney(owed, { cents: "auto" }) },
+    { label: "Paid off", value: formatMoney(paid, { cents: "auto" }) },
+    { label: "Progress", value: pct === null ? "—" : `${pct}%` },
   ];
 }
-
-export const MILESTONE_LABEL: Partial<Record<DebtMilestone, string>> = {
-  Quarter: "Great start!",
-  Half: "Halfway there!",
-  ThreeQuarter: "Almost there!",
-  Complete: "Debt free!",
-};
 
 export interface DebtView {
   pct: number;
   fillPct: number;
-  badge: string | null;
   balanceText: string;
-  originalText: string;
-  eta: { month: string } | { none: true } | null;
+  paidText: string;
+  eta: string | null;
 }
 
 export function debtView(d: Debt): DebtView {
   const pct = d.progress === null ? 0 : Math.round(d.progress * 100);
   const fillPct = d.progress === null ? 0 : Math.min(d.progress * 100, 100);
 
-  let eta: DebtView["eta"] = null;
-  if (!d.isPaidOff) {
-    if (d.estimatedPayoffDate) {
-      const when = parseLocalDate(d.estimatedPayoffDate);
-      eta = { month: `${monthName(when.getMonth() + 1)} ${when.getFullYear()}` };
-    } else {
-      eta = { none: true };
-    }
+  let eta: string | null = null;
+  if (!d.isPaidOff && d.estimatedPayoffDate) {
+    const when = parseLocalDate(d.estimatedPayoffDate);
+    eta = `${monthName(when.getMonth() + 1)} ${when.getFullYear()}`;
   }
 
   return {
     pct,
     fillPct,
-    badge: MILESTONE_LABEL[d.milestone] ?? null,
     balanceText: formatMoney(d.balanceMinor),
-    originalText: `of ${formatMoney(d.originalMinor)} original`,
+    paidText: `${formatMoney(d.paidOffMinor)} of ${formatMoney(d.originalMinor)}`,
     eta,
   };
-}
-
-export const RING_C = 213.6;
-
-export function ringOffset(fillPct: number): string {
-  return (RING_C * (1 - fillPct / 100)).toFixed(1);
 }
 
 export function paymentRow(p: DebtPayment): HistoryRow {

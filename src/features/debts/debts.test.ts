@@ -1,26 +1,24 @@
 import { describe, expect, test } from "vitest";
 import { debtsFixture, emptyDebtsFixture, paymentsFixture } from "../../test/fixtures";
-import { debtKpis, debtView, editPaymentAvailableMinor, paymentRow, ringOffset, archiveDebtMessage } from "./debts";
+import { debtStats, debtView, editPaymentAvailableMinor, paymentRow, archiveDebtMessage } from "./debts";
 
 const byId = (id: number) => debtsFixture().owned.find((d) => d.id === id)!;
 const payment = (id: number) => paymentsFixture().find((p) => p.id === id)!;
 
-describe("debtKpis", () => {
-  test("debt KPIs", () => {
-    expect(debtKpis(debtsFixture())).toEqual([
-      { label: "Total owed", value: "$26,400.00", meta: "3 debts you own", tone: "down" },
-      { label: "Paid off", value: "$6,100.00", meta: "since you started", tone: "up" },
-      { label: "Payoff progress", value: "19%", meta: "of $32,500.00 original", tone: null },
-      { label: "Cleared", value: "1", meta: "debt fully paid", tone: "up" },
+describe("debtStats", () => {
+  test("owed, paid off and progress", () => {
+    expect(debtStats(debtsFixture())).toEqual([
+      { label: "Owed", value: "$26,400" },
+      { label: "Paid off", value: "$6,100" },
+      { label: "Progress", value: "19%" },
     ]);
   });
 
-  test("debt KPIs on an empty account", () => {
-    expect(debtKpis(emptyDebtsFixture())).toEqual([
-      { label: "Total owed", value: "$0.00", meta: "0 debts you own", tone: "up" },
-      { label: "Paid off", value: "$0.00", meta: "since you started", tone: "up" },
-      { label: "Payoff progress", value: "—", meta: "no debts yet", tone: null },
-      { label: "Cleared", value: "0", meta: "debts fully paid", tone: null },
+  test("empty account shows a dash for progress", () => {
+    expect(debtStats(emptyDebtsFixture())).toEqual([
+      { label: "Owed", value: "$0" },
+      { label: "Paid off", value: "$0" },
+      { label: "Progress", value: "—" },
     ]);
   });
 });
@@ -28,11 +26,11 @@ describe("debtKpis", () => {
 describe("debtView", () => {
   test("debt views", () => {
     const a = debtView(byId(1));
-    expect(a).toMatchObject({ pct: 30, fillPct: 30, badge: "Great start!", eta: { month: "March 2028" } });
+    expect(a).toMatchObject({ pct: 30, fillPct: 30, eta: "March 2028" });
     expect(a.balanceText).toBe("$8,400.00");
-    expect(a.originalText).toBe("of $12,000.00 original");
-    expect(debtView(byId(2))).toMatchObject({ pct: 100, badge: "Debt free!", eta: null });
-    expect(debtView(byId(3))).toMatchObject({ pct: 0, fillPct: 0, badge: null, eta: { none: true } });
+    expect(a.paidText).toBe("$3,600.00 of $12,000.00");
+    expect(debtView(byId(2))).toMatchObject({ pct: 100, eta: null });
+    expect(debtView(byId(3))).toMatchObject({ pct: 0, fillPct: 0, eta: null });
   });
 
   test("null progress is zero", () => {
@@ -42,11 +40,6 @@ describe("debtView", () => {
   test("fill is capped at 100", () => {
     expect(debtView({ ...byId(1), progress: 1.2 })).toMatchObject({ pct: 120, fillPct: 100 });
   });
-});
-
-test("ring offset", () => {
-  expect(ringOffset(30)).toBe("149.5");
-  expect(ringOffset(100)).toBe("0.0");
 });
 
 describe("paymentRow", () => {

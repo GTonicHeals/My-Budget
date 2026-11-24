@@ -1,0 +1,6 @@
+.body { display: flex; flex-direction: column; gap: 16px; }
+.top { display: flex; flex-direction: column; gap: 4px; }
+.amount { font-size: 28px; line-height: 1.1; color: var(--ink); }
+.sub { font: 400 14px var(--font-ui); color: var(--ink-2); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.manage { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -12px; }

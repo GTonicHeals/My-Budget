@@ -7,52 +7,39 @@ import {
   contributionRow,
   deleteGoalMessage,
   filterByName,
-  goalKpis,
+  goalStats,
   goalView,
-  transferBlocker,
   transferDestinations,
   transferSources,
 } from "./goals";
 
 const byId = (id: number) => savingsFixture().accounts.find((a) => a.id === id)!;
 
-describe("goalKpis", () => {
-  test("goal KPIs", () => {
-    expect(goalKpis(savingsFixture())).toEqual([
-      { label: "Total saved", value: "$6,020.00", meta: "3 goals", tone: null },
-      { label: "Goal progress", value: "52%", meta: "of $11,500.00 target", tone: null },
-      { label: "Still to go", value: "$5,800.00", meta: "to reach your goals", tone: null },
-      { label: "Checking", value: "$2,450.00", meta: "available to allocate", tone: null },
+describe("goalStats", () => {
+  test("saved, target and available", () => {
+    expect(goalStats(savingsFixture())).toEqual([
+      { label: "Saved", value: "$6,020" },
+      { label: "Target", value: "$11,500" },
+      { label: "Available", value: "$2,450" },
     ]);
   });
 
-  test("Checking tile uses a real minus sign when overdrawn", () => {
+  test("Available uses a real minus sign and the over tone when overdrawn", () => {
     const s = savingsFixture();
     s.checkingMinor = -12050;
-    expect(goalKpis(s)[3].value).toBe("−$120.50");
+    expect(goalStats(s)[2]).toEqual({ label: "Available", value: "−$120.50", tone: "over" });
   });
 
-  test("Total saved counts only owned goals", () => {
+  test("Saved counts only owned goals", () => {
     const s = savingsFixture();
-    expect(goalKpis(s)[0].meta).toBe(`${s.accounts.filter((a) => a.isOwned).length} goals`);
+    s.accounts = s.accounts.filter((a) => !a.isOwned);
+    expect(goalStats(s)[0].value).toBe("$0");
   });
 
-  test("goal KPIs on an empty account", () => {
-    expect(goalKpis(emptySavingsFixture())).toEqual([
-      { label: "Total saved", value: "$0.00", meta: "0 goals", tone: null },
-      { label: "Goal progress", value: "—", meta: "no targets set", tone: null },
-      { label: "Still to go", value: "—", meta: "no goals yet", tone: null },
-      { label: "Checking", value: "$0.00", meta: "available to allocate", tone: null },
-    ]);
-  });
-
-  test("goal KPIs when every goal is met", () => {
+  test("no targets shows a dash", () => {
     const s = savingsFixture();
-    s.accounts = [byId(2)];
-    const [saved, progress, togo] = goalKpis(s);
-    expect(saved.meta).toBe("1 goal");
-    expect(progress).toMatchObject({ value: "100%", tone: "up" });
-    expect(togo).toEqual({ label: "Still to go", value: "$0.00", meta: "all goals met", tone: "up" });
+    s.accounts = [byId(3)];
+    expect(goalStats(s)[1].value).toBe("—");
   });
 });
 
@@ -60,16 +47,13 @@ describe("goalView", () => {
   test("goal views", () => {
     const s = savingsFixture();
     const g1 = goalView(byId(1), s);
-    expect(g1.meta).toBe("42% funded · $5,800.00 to go");
     expect(g1.tags).toEqual([]);
     expect(g1.canManage).toBe(true);
     expect(g1.targetText).toBe("$10,000.00");
     const g2 = goalView(byId(2), s);
-    expect(g2.meta).toBe("Goal reached");
-    expect(g2.tags).toEqual(["Funded"]);
+    expect(g2.tags).toEqual([]);
     expect(g2.funded).toBe(true);
     const g3 = goalView(byId(3), s);
-    expect(g3.meta).toBe("Open-ended goal");
     expect(g3.targetText).toBeNull();
     expect(g3.pct).toBe(0);
     expect(g3.fillPct).toBe(0);
@@ -98,7 +82,7 @@ describe("transfers", () => {
     const src = transferSources(savingsFixture());
     expect(src.map((x) => x.value)).toEqual(["Checking:0", "Savings:1", "Savings:2", "Savings:3", "Savings:4"]);
     expect(src[0].label).toBe("Checking · $2,450.00 available");
-    expect(src[4].label).toBe("Goal · House deposit — shared ($9,000.00)");
+    expect(src[4].label).toBe("Goal · House deposit · shared ($9,000.00)");
   });
 
   test("destinations exclude the source goal", () => {
@@ -113,12 +97,9 @@ describe("transfers", () => {
   test("can transfer and blockers", () => {
     const s = savingsFixture();
     expect(canTransfer(s)).toBe(true);
-    expect(transferBlocker(s)).toBeNull();
-    expect(transferBlocker(emptySavingsFixture())).toBe("Create a goal first, then move money into it");
+    expect(canTransfer(emptySavingsFixture())).toBe(false);
     const one = { ...savingsFixture(), checkingMinor: 0, destinations: savingsFixture().destinations.slice(0, 1) };
-    expect(transferBlocker(one)).toBe("Checking is empty — add income, or a second goal to move money between goals");
-    const none = { ...savingsFixture(), destinations: [] };
-    expect(transferBlocker(none)).toBe("None of your goals can receive money (shared view-only or archived)");
+    expect(canTransfer(one)).toBe(false);
   });
 });
 

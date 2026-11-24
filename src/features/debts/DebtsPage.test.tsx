@@ -61,60 +61,107 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const rowOf = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}`) });
+
+async function openDetail(u: ReturnType<typeof userEvent.setup>, name: string) {
+  await u.click(await screen.findByRole("button", { name: new RegExp(`^${name}`) }));
+  return screen.findByRole("dialog", { name });
+}
+
+/** The fixture plus enough extra debts to cross the search threshold (> 8). */
+function manyDebts(): DebtState {
+  const s = debtsFixture();
+  const extra = Array.from({ length: 6 }, (_, i) => ({ ...s.owned[2], id: 20 + i, name: `Extra ${i + 1}` }));
+  return { ...s, owned: [...s.owned, ...extra] };
+}
+
 describe("DebtsPage", () => {
-  test("renders KPIs, owned, shared and archived", async () => {
+  test("renders stats without captions, rows with progress, shared section and archived", async () => {
     setup();
     renderPage();
-    const kpis = await screen.findByRole("region", { name: "Debt totals" });
-    expect(within(kpis).getByText("$26,400.00")).toBeInTheDocument();
-    const heading = screen.getByRole("heading", { name: "Shared with me" });
-    const articles = screen.getAllByRole("article");
-    expect(articles).toHaveLength(4);
-    const before = articles.filter((a) => a.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING);
-    const after = articles.filter((a) => a.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_PRECEDING);
-    expect(before).toHaveLength(3);
-    expect(after).toHaveLength(1);
+    const stats = await screen.findByRole("region", { name: "Debt totals" });
+    expect(within(stats).getByText("Owed")).toBeInTheDocument();
+    expect(within(stats).getByText("$26,400")).toBeInTheDocument();
+    expect(within(stats).getByText("Paid off")).toBeInTheDocument();
+    expect(within(stats).getByText("19%")).toBeInTheDocument();
+    expect(within(stats).queryByText(/you own|since you started|original/)).not.toBeInTheDocument();
+    const car = rowOf("Car loan");
+    expect(car).toHaveTextContent("$3,600.00 of $12,000.00");
+    expect(car).toHaveTextContent("$8,400.00");
+    expect(screen.getByRole("progressbar", { name: "Car loan progress" })).toHaveAttribute("aria-valuenow", "30");
+    expect(screen.getAllByRole("progressbar")).toHaveLength(4);
+    const heading = screen.getByRole("heading", { name: "Shared" });
+    expect(heading.compareDocumentPosition(rowOf("Family loan")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(heading.compareDocumentPosition(rowOf("Car loan")) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Debts", level: 1 })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Archived debts/ })).toHaveTextContent("1");
+    expect(screen.getAllByRole("button", { name: "Add debt" })).toHaveLength(1);
+    expect(screen.queryByLabelText("Search debts")).not.toBeInTheDocument();
   });
 
-  test("search filters owned and shared", async () => {
-    setup();
+  test("search appears only above 8 debts and filters owned and shared", async () => {
+    setup(manyDebts());
     const u = userEvent.setup();
     renderPage();
-    await screen.findAllByRole("article");
+    await screen.findByRole("button", { name: /^Car loan/ });
     const box = screen.getByLabelText("Search debts");
     await u.type(box, "loan");
-    expect(screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual([
-      "Car loan",
-      "Student loan",
-      "Family loan",
-    ]);
+    expect(screen.getByRole("button", { name: /^Car loan/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Family loan/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Credit card/ })).not.toBeInTheDocument();
     expect(screen.getByTestId("loc")).toHaveTextContent("/debts?q=loan");
     await u.clear(box);
     await u.type(box, "card");
-    expect(screen.getAllByRole("article").map((a) => a.getAttribute("aria-label"))).toEqual(["Credit card"]);
-    expect(screen.queryByRole("heading", { name: "Shared with me" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Credit card/ })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Shared" })).not.toBeInTheDocument();
     await u.clear(box);
     await u.type(box, "zzz");
-    expect(screen.getByText('No debt matches "zzz".')).toBeInTheDocument();
+    expect(screen.getByText("No match")).toBeInTheDocument();
   });
 
-  test("brand-new account", async () => {
+  test("brand-new account shows one primary add button and no stats", async () => {
     setup(emptyDebtsFixture());
     renderPage();
-    expect(await screen.findByText("No debts tracked yet — add one to watch it shrink.")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Shared with me" })).not.toBeInTheDocument();
+    expect(await screen.findByText("No debts")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Add debt" })).toHaveLength(1);
+    expect(screen.queryByRole("region", { name: "Debt totals" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Shared" })).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
+  });
+
+  test("tapping a row opens the detail sheet with its actions and history", async () => {
+    setup();
+    const u = userEvent.setup();
+    renderPage();
+    const dlg = await openDetail(u, "Car loan");
+    expect(within(dlg).getByText(/Debt-free March 2028/)).toBeInTheDocument();
+    for (const n of ["Payment", "Edit", "Reconcile", "Archive"]) {
+      expect(within(dlg).getByRole("button", { name: n })).toBeInTheDocument();
+    }
+    expect(await within(dlg).findByText("Paycheck")).toBeInTheDocument();
+  });
+
+  test("shared debt can pay but not manage; paid-off debt cannot pay", async () => {
+    setup();
+    const u = userEvent.setup();
+    renderPage();
+    const dlg = await openDetail(u, "Family loan");
+    expect(within(dlg).getByRole("button", { name: "Payment" })).toBeEnabled();
+    expect(within(dlg).queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    expect(within(dlg).queryByRole("button", { name: "Archive" })).not.toBeInTheDocument();
+    await u.click(within(dlg).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const paid = await openDetail(u, "Credit card");
+    expect(within(paid).getByRole("button", { name: "Payment" })).toBeDisabled();
   });
 
   test("pay flow refreshes", async () => {
     const rec = setup();
     const u = userEvent.setup();
     renderPage();
-    const card = await screen.findByRole("article", { name: "Car loan" });
+    const detail = await openDetail(u, "Car loan");
     const before = rec.debtsGets();
-    await u.click(within(card).getByRole("button", { name: "Payment" }));
+    await u.click(within(detail).getByRole("button", { name: "Payment" }));
     const dlg = await screen.findByRole("dialog", { name: "Payment to Car loan" });
     await u.type(within(dlg).getByLabelText(/Amount/), "300");
     await u.click(within(dlg).getByRole("button", { name: "Record payment" }));
@@ -123,12 +170,30 @@ describe("DebtsPage", () => {
     await waitFor(() => expect(rec.debtsGets()).toBeGreaterThan(before));
   });
 
+  test("editing a manual payment opens the payment sheet", async () => {
+    setup();
+    const u = userEvent.setup();
+    renderPage();
+    const detail = await openDetail(u, "Car loan");
+    await u.click(await within(detail).findByRole("button", { name: "Edit entry" }));
+    expect(await screen.findByRole("dialog", { name: "Edit payment · Car loan" })).toBeInTheDocument();
+  });
+
+  test("edit opens the edit sheet", async () => {
+    setup();
+    const u = userEvent.setup();
+    renderPage();
+    const detail = await openDetail(u, "Car loan");
+    await u.click(within(detail).getByRole("button", { name: "Edit" }));
+    expect(await screen.findByRole("dialog", { name: "Edit Car loan" })).toBeInTheDocument();
+  });
+
   test("archive confirms; restore posts", async () => {
     const rec = setup();
     const u = userEvent.setup();
     renderPage();
-    await screen.findAllByRole("article");
-    await u.click(screen.getByRole("button", { name: "Archive Car loan" }));
+    const detail = await openDetail(u, "Car loan");
+    await u.click(within(detail).getByRole("button", { name: "Archive" }));
     const dlg = await screen.findByRole("alertdialog");
     expect(
       within(dlg).getByText("Archive “Car loan”? It’s hidden from your list; payment history is kept and you can restore it."),
@@ -147,8 +212,8 @@ describe("DebtsPage", () => {
     setup();
     const u = userEvent.setup();
     renderPage();
-    await screen.findAllByRole("article");
-    await u.click(screen.getByRole("button", { name: "Reconcile Car loan" }));
+    const detail = await openDetail(u, "Car loan");
+    await u.click(within(detail).getByRole("button", { name: "Reconcile" }));
     const dlg = await screen.findByRole("dialog", { name: "Reconcile · Car loan" });
     expect((within(dlg).getByLabelText("Actual balance") as HTMLInputElement).value).toBe("8400.00");
   });
@@ -167,7 +232,7 @@ describe("DebtsPage", () => {
     const rec = setup();
     const u = userEvent.setup();
     renderPage();
-    await screen.findAllByRole("article");
+    await screen.findByRole("button", { name: /^Car loan/ });
     await u.click(screen.getByRole("button", { name: /Archived debts/ }));
     const paths = rec.calls.map((c) => c.path);
     expect(paths.length).toBeGreaterThan(0);
