@@ -18,6 +18,7 @@ export function ListRow({
   chevron,
   onClick,
   href,
+  external,
   "aria-label": ariaLabel,
 }: {
   leading?: ReactNode;
@@ -29,6 +30,8 @@ export function ListRow({
   chevron?: boolean;
   onClick?: () => void;
   href?: string;
+  /** href is a server page: render a plain anchor instead of a router Link. */
+  external?: boolean;
   "aria-label"?: string;
 }) {
   const interactive = !!(onClick || href);
@@ -51,7 +54,13 @@ export function ListRow({
   );
   const cls = [styles.row, interactive ? styles.interactive : ""].filter(Boolean).join(" ");
   let line: ReactNode;
-  if (href) {
+  if (href && external) {
+    line = (
+      <a href={href} className={cls} aria-label={ariaLabel}>
+        {main}
+      </a>
+    );
+  } else if (href) {
     line = (
       <Link to={href} className={cls} aria-label={ariaLabel}>
         {main}

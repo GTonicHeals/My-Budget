@@ -1,6 +1,5 @@
 import type { BugReport, BugStatus } from "../../api/types";
 import { formatMediumDate, isoDate } from "../../ui/dates";
-import { plural } from "../../ui/format";
 
 /** Reports from this app are stamped with its base path. */
 export const BUG_PAGE = "/money";
@@ -11,10 +10,6 @@ export function statusLabel(s: BugStatus): string {
   if (s === "InProgress") return "In progress";
   if (s === "WontFix") return "Won't fix";
   return s;
-}
-
-export function reportCount(n: number): string {
-  return n === 0 ? "" : `${n} ${plural(n, "report", "reports")}`;
 }
 
 export function reportMeta(r: BugReport): string {

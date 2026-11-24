@@ -69,7 +69,9 @@ describe("BugReportPage", () => {
     renderPage();
     const art = await screen.findByRole("article", { name: "Savings total looks wrong" });
     expect(screen.getByRole("heading", { name: "Report a bug", level: 1 })).toBeInTheDocument();
-    expect(screen.getByText("2 reports")).toBeInTheDocument();
+    const reportsHeading = screen.getByRole("heading", { level: 2, name: "Your reports" });
+    expect(reportsHeading.parentElement).toHaveTextContent("2");
+    expect(screen.queryByText(/Found something off/)).not.toBeInTheDocument();
     expect(within(art).getByText("High")).toBeInTheDocument();
     expect(within(art).getByText("In progress")).toBeInTheDocument();
     expect(within(art).getByText("Nov 3, 2026")).toBeInTheDocument();
@@ -87,7 +89,7 @@ describe("BugReportPage", () => {
     await u.click(screen.getByRole("button", { name: "High" }));
     await u.type(screen.getByRole("textbox", { name: "What happened?" }), "Steps");
     await u.click(screen.getByRole("button", { name: "Submit report" }));
-    expect(await screen.findByText("Thanks — your report was filed")).toBeInTheDocument();
+    expect(await screen.findByText("Report filed")).toBeInTheDocument();
     expect(posts(calls)[0].body).toEqual({ title: "Totals wrong", description: "Steps", severity: "High", page: "/money" });
     expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("");
     expect(screen.getByRole("textbox", { name: "What happened?" })).toHaveValue("");
@@ -133,7 +135,7 @@ describe("BugReportPage", () => {
   test("empty list", async () => {
     setup({ reports: [] });
     renderPage();
-    expect(await screen.findByText("No reports yet. File one with the form when something looks off.")).toBeInTheDocument();
+    expect(await screen.findByText("No reports yet")).toBeInTheDocument();
   });
 
   test("500 shows the error and Retry refetches", async () => {
@@ -154,7 +156,7 @@ describe("BugReportPage", () => {
     await u.type(screen.getByRole("textbox", { name: "Title" }), "T");
     await u.type(screen.getByRole("textbox", { name: "What happened?" }), "D");
     await u.click(screen.getByRole("button", { name: "Submit report" }));
-    expect(await screen.findByText("Thanks — your report was filed")).toBeInTheDocument();
+    expect(await screen.findByText("Report filed")).toBeInTheDocument();
     expect(posts(calls)).toHaveLength(1);
   });
 

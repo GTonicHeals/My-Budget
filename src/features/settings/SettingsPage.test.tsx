@@ -68,7 +68,7 @@ describe("SettingsPage", () => {
     setup();
     renderPage();
     expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
-    for (const name of ["Appearance", "Budgeting", "Account & security", "About"]) {
+    for (const name of ["Appearance", "Budgeting", "Account", "About"]) {
       expect(await screen.findByRole("heading", { level: 2, name })).toBeInTheDocument();
     }
     expect(screen.queryByText("Default budget view")).not.toBeInTheDocument();
@@ -78,25 +78,49 @@ describe("SettingsPage", () => {
     expect(screen.getByText("Version test")).toBeInTheDocument();
   });
 
+  test("no taglines, hints or explanatory copy", async () => {
+    setup(shared([SELF_OWNER, OTHER_OWNER, JOINT_OWNER], [JOINT_OWNER]));
+    renderPage();
+    await screen.findByText("Version test");
+    const text = document.body.textContent ?? "";
+    for (const gone of [
+      "Clean & professional", "Refined after dark", "Bright morning sky", "Calm starry night", "Opens the classic app",
+      "Change your password", "Display name", "Release & change history", "Simple monthly budgeting",
+      "Lock next month's budget automatically", "Choose whose budget", "Theme", "Next month", "Shared budgets",
+      "Identity & sign-in", "synced across your devices",
+    ]) {
+      expect(text).not.toContain(gone);
+    }
+    expect(text).not.toContain("—");
+  });
+
+  test("appearance is a Light | Dark segmented control and a classic-app row", async () => {
+    setup();
+    renderPage();
+    const group = await screen.findByRole("group", { name: "Appearance" });
+    expect(within(group).getAllByRole("button").map((b) => b.textContent)).toEqual(["Light", "Dark"]);
+    expect(screen.getByRole("button", { name: /Switch to classic app/ })).toBeInTheDocument();
+  });
+
   test("autolock toggles and toasts", async () => {
     const { calls } = setup();
     renderPage();
-    const sw = await screen.findByRole("switch", { name: "Auto-lock next month's budget" });
+    const sw = await screen.findByRole("switch", { name: "Auto-lock next month" });
     expect(sw).not.toBeChecked();
     await userEvent.click(sw);
     expect(await screen.findByText("Next month will lock automatically.")).toBeInTheDocument();
     expect(posts(calls, "/api/settings/budget-autolock")[0].body).toEqual({ enabled: true });
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Auto-lock next month's budget" })).toBeChecked());
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Auto-lock next month" })).toBeChecked());
   });
 
   test("autolock failure reverts", async () => {
     setup(settingsFixture(), { failPost: "budget-autolock", postDelayMs: 100 });
     renderPage();
-    const sw = await screen.findByRole("switch", { name: "Auto-lock next month's budget" });
+    const sw = await screen.findByRole("switch", { name: "Auto-lock next month" });
     await userEvent.click(sw);
     expect(sw).toBeChecked();
     expect(await screen.findByText("Couldn't change the lock.")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("switch", { name: "Auto-lock next month's budget" })).not.toBeChecked());
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Auto-lock next month" })).not.toBeChecked());
   });
 
   test("default view with shared owners", async () => {
@@ -125,27 +149,34 @@ describe("SettingsPage", () => {
   test("account links point at Identity pages", async () => {
     setup();
     renderPage();
-    const link = await screen.findByRole("link", { name: "Password Change your password" });
+    const link = await screen.findByRole("link", { name: "Password" });
     expect(link).toHaveAttribute("href", "/Account/Manage/ChangePassword");
-    const section = screen.getByRole("region", { name: "Account & security" });
+    const section = screen.getByRole("region", { name: "Account" });
     expect(within(section).getAllByRole("link")).toHaveLength(5);
-    expect(within(section).getByRole("link", { name: "Profile Display name & preferences" })).toHaveAttribute("href", "/Account/Manage");
+    expect(within(section).getByRole("link", { name: "Profile" })).toHaveAttribute("href", "/Account/Manage");
+  });
+
+  test("sign out is a danger row", async () => {
+    setup();
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Sign out" })).toBeInTheDocument();
   });
 
   test("name falls back to the email, then You", async () => {
     setup({ ...settingsFixture(), displayName: null });
     const first = renderPage();
-    expect(await screen.findByText("alex", { selector: "strong" })).toBeInTheDocument();
+    expect(await screen.findByText("alex", { selector: "span" })).toBeInTheDocument();
     first.unmount();
     setup({ ...settingsFixture(), displayName: null, email: null });
     renderPage();
-    expect(await screen.findByText("You", { selector: "strong" })).toBeInTheDocument();
+    expect(await screen.findByText("You", { selector: "span" })).toBeInTheDocument();
   });
 
-  test("version links to What's new", async () => {
+  test("About shows the version and links to What's new", async () => {
     setup();
     renderPage();
-    expect(await screen.findByRole("link", { name: "Version test" })).toHaveAttribute("href", "/money/whats-new?m=2026-11");
+    expect(await screen.findByText("Version test")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "What's new" })).toHaveAttribute("href", "/money/whats-new?m=2026-11");
   });
 
   test("no companions or game copy", async () => {

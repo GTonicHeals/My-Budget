@@ -3,16 +3,20 @@ import { useRef, useState, type FormEvent } from "react";
 import { isAuthRedirect } from "../../api/client";
 import { useBugReports, useCreateBugReport, useDeleteBugReport } from "../../api/supportQueries";
 import type { BugReport, BugSeverity } from "../../api/types";
+import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
+import { EmptyState } from "../../ui/EmptyState";
 import field from "../../ui/Field.module.css";
+import { PageHeader } from "../../ui/PageHeader";
+import { Section } from "../../ui/Section";
+import { Segmented } from "../../ui/Segmented";
 import { showMutationError } from "../../ui/mutationError";
 import { useToast } from "../../ui/Toast";
-import { BUG_PAGE, DESCRIPTION_MAX, TITLE_MAX, reportCount, reportDate, reportMeta, statusLabel } from "./bugs";
+import { BUG_PAGE, DESCRIPTION_MAX, TITLE_MAX, reportDate, reportMeta, statusLabel } from "./bugs";
 import styles from "./BugReportPage.module.css";
 
-const SEVERITIES: BugSeverity[] = ["Low", "Medium", "High"];
+const SEVERITIES = (["Low", "Medium", "High"] as const).map((s) => ({ value: s, label: s }));
 const SEV_CLASS = { Low: styles.sevLow, Medium: styles.sevMedium, High: styles.sevHigh } as const;
-const SUB = "Found something off? Describe it — we stamp the app version automatically.";
 
 export function BugReportPage() {
   const q = useBugReports();
@@ -52,7 +56,7 @@ export function BugReportPage() {
       setTitle("");
       setDescription("");
       setSeverity("Medium");
-      toast.success("Thanks — your report was filed");
+      toast.success("Report filed");
     } catch (err) {
       showMutationError(toast, err, "file the report");
     } finally {
@@ -80,15 +84,15 @@ export function BugReportPage() {
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.heading}>Report a bug</h1>
+      <PageHeader title="Report a bug" />
       <div className={styles.cols} aria-busy={!reports && !failed ? "true" : undefined}>
         <div className={styles.main}>
           {failed ? (
             <div className={styles.error} role="alert">
               <p>Couldn't load your reports.</p>
-              <button type="button" className={styles.retry} onClick={() => void q.refetch()}>
+              <Button variant="secondary" onClick={() => void q.refetch()}>
                 Retry
-              </button>
+              </Button>
             </div>
           ) : !reports ? (
             <>
@@ -96,15 +100,12 @@ export function BugReportPage() {
               <div className={styles.skeleton} aria-hidden="true" />
             </>
           ) : (
-            <>
-              <div className={styles.panelHead}>
-                <h2 className={styles.h2}>Your reports</h2>
-                <span className={styles.hint}>{reportCount(reports.length)}</span>
-              </div>
+            <Section title="Your reports" count={reports.length}>
               {reports.length === 0 ? (
-                <p className={styles.empty}>No reports yet. File one with the form when something looks off.</p>
+                <EmptyState title="No reports yet" />
               ) : (
-                reports.map((r) => {
+                <div className={styles.list}>
+                {reports.map((r) => {
                   const meta = reportMeta(r);
                   return (
                     <article key={r.id} className={styles.card} aria-label={r.title}>
@@ -126,15 +127,14 @@ export function BugReportPage() {
                       {meta && <p className={styles.meta}>{meta}</p>}
                     </article>
                   );
-                })
+                })}
+                </div>
               )}
-            </>
+            </Section>
           )}
         </div>
         <div className={styles.side}>
-          <section className={styles.card}>
-            <h2 className={styles.h2}>File a report</h2>
-            <p className={styles.sub}>{SUB}</p>
+          <Section title="File a report">
             <form onSubmit={(e) => void onSubmit(e)} noValidate>
               <div className={field.field}>
                 <label className={field.label} htmlFor="bug-title">
@@ -151,22 +151,8 @@ export function BugReportPage() {
                 />
               </div>
               <div className={field.field}>
-                <span className={field.label} id="bug-sev">
-                  Severity
-                </span>
-                <div className={field.seg} role="group" aria-labelledby="bug-sev">
-                  {SEVERITIES.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      className={`${field.segBtn} ${severity === s ? field.segOn : ""}`}
-                      aria-pressed={severity === s}
-                      onClick={() => setSeverity(s)}
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
+                <span className={field.label}>Severity</span>
+                <Segmented label="Severity" options={SEVERITIES} value={severity} onChange={setSeverity} />
               </div>
               <div className={field.field}>
                 <label className={field.label} htmlFor="bug-desc">
@@ -177,16 +163,16 @@ export function BugReportPage() {
                   className={field.textarea}
                   rows={5}
                   maxLength={DESCRIPTION_MAX}
-                  placeholder="Steps to reproduce, what you expected, what you saw…"
+                  placeholder="What you expected, what you saw"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </div>
-              <button type="submit" className={field.primary} disabled={saving}>
+              <Button type="submit" disabled={saving}>
                 Submit report
-              </button>
+              </Button>
             </form>
-          </section>
+          </Section>
         </div>
       </div>
       <ConfirmDialog

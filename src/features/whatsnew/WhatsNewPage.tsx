@@ -2,7 +2,11 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { isAuthRedirect } from "../../api/client";
 import { useChangelog } from "../../api/supportQueries";
-import field from "../../ui/Field.module.css";
+import { Button } from "../../ui/Button";
+import { EmptyState } from "../../ui/EmptyState";
+import { PageHeader } from "../../ui/PageHeader";
+import { Section } from "../../ui/Section";
+import { Segmented } from "../../ui/Segmented";
 import { FILTERS, KIND_LABEL, financeReleases, hasFinance, releaseWhen, type KindFilter } from "./whatsNew";
 import styles from "./WhatsNewPage.module.css";
 
@@ -27,13 +31,28 @@ export function WhatsNewPage() {
 
   return (
     <div className={styles.page}>
-      <h1 className={styles.heading}>What's new</h1>
+      <PageHeader title="What's new">
+        {data && (
+          <>
+            <span className={styles.muted}>Version {data.currentVersion}</span>
+            <Segmented
+              label="Filter changes"
+              options={FILTERS}
+              value={filter}
+              onChange={(v) => {
+                setFilter(v);
+                setOpen(new Set());
+              }}
+            />
+          </>
+        )}
+      </PageHeader>
       {failed ? (
         <div className={styles.error} role="alert">
           <p>Couldn't load what's new.</p>
-          <button type="button" className={styles.retry} onClick={() => void q.refetch()}>
+          <Button variant="secondary" onClick={() => void q.refetch()}>
             Retry
-          </button>
+          </Button>
         </div>
       ) : !data ? (
         <div className={styles.column} aria-busy="true">
@@ -42,39 +61,23 @@ export function WhatsNewPage() {
         </div>
       ) : (
         <div className={styles.column}>
-          <div className={styles.bar}>
-            <span className={styles.muted}>Version {data.currentVersion}</span>
-            <div className={field.seg} role="group" aria-label="Filter changes">
-              {FILTERS.map((f) => (
-                <button
-                  key={f.label}
-                  type="button"
-                  className={`${field.segBtn} ${filter === f.value ? field.segOn : ""}`}
-                  aria-pressed={filter === f.value}
-                  onClick={() => {
-                    setFilter(f.value);
-                    setOpen(new Set());
-                  }}
-                >
-                  {f.label}
-                </button>
-              ))}
-            </div>
-          </div>
           {!hasFinance(data) ? (
-            <p className={styles.empty}>Nothing new yet.</p>
+            <EmptyState title="Nothing new yet." />
           ) : releases.length === 0 ? (
-            <p className={styles.empty}>Nothing to show for this filter.</p>
+            <EmptyState title="Nothing to show for this filter." />
           ) : (
             releases.map((r) => (
-              <section key={r.version} className={styles.card} aria-label={r.version}>
-                <div className={styles.releaseHead}>
-                  <span className={styles.pill}>{r.version}</span>
+              <Section
+                key={r.version}
+                title={r.version}
+                aria-label={r.version}
+                action={
                   <span className={styles.when}>
                     {r.isUnreleased && <span className={styles.dot} aria-hidden="true" />}
                     {releaseWhen(r)}
                   </span>
-                </div>
+                }
+              >
                 <ul className={styles.list}>
                   {r.changes.map((c, i) => {
                     const key = `${r.version}:${i}`;
@@ -100,7 +103,7 @@ export function WhatsNewPage() {
                     );
                   })}
                 </ul>
-              </section>
+              </Section>
             ))
           )}
         </div>

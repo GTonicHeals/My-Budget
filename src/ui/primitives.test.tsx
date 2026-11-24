@@ -50,6 +50,11 @@ describe("ListRow", () => {
     expect(container.querySelector("button, a")).toBeNull();
   });
 
+  test("external href renders a plain anchor outside the router", () => {
+    render(<ListRow title="Password" href="/Account/Manage/ChangePassword" external chevron />);
+    expect(screen.getByRole("link", { name: "Password" })).toHaveAttribute("href", "/Account/Manage/ChangePassword");
+  });
+
   test("Swatch is aria-hidden", () => {
     const { container } = render(<Swatch color="#c2502c" />);
     expect(container.firstElementChild).toHaveAttribute("aria-hidden", "true");
