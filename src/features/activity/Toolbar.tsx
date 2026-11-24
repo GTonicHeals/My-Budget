@@ -21,6 +21,8 @@ interface Props {
   ledger?: ReactNode;
   /** True when a ledger other than your own is showing. */
   ledgerActive?: boolean;
+  /** Phone Reset; defaults to clearing type, category and date only. */
+  onReset?: () => void;
 }
 
 const KINDS: { label: string; value: CategoryKind | null }[] = [
@@ -47,7 +49,7 @@ const CHIP_PATCH: Record<FilterChip["key"], Partial<TxnFilters>> = {
 
 const RESET_PATCH: Partial<TxnFilters> = { kind: null, categoryId: null, from: "", to: "", range: null };
 
-export function Toolbar({ filters, categories, monthLabel, onChange, onClearAll, ledger, ledgerActive = false }: Props) {
+export function Toolbar({ filters, categories, monthLabel, onChange, onClearAll, ledger, ledgerActive = false, onReset }: Props) {
   const phone = useIsPhone();
   const panelId = useId();
   const [open, setOpen] = useState(false);
@@ -170,7 +172,7 @@ export function Toolbar({ filters, categories, monthLabel, onChange, onClearAll,
               {sortSelect}
             </div>
             <div className={styles.sheetActions}>
-              <Button variant="ghost" onClick={() => onChange(RESET_PATCH)}>
+              <Button variant="ghost" onClick={() => (onReset ? onReset() : onChange(RESET_PATCH))}>
                 Reset
               </Button>
               <Button onClick={() => setSheetOpen(false)}>Done</Button>

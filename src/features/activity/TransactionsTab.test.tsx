@@ -278,3 +278,37 @@ describe("TransactionsTab", () => {
     }
   });
 });
+
+describe("TransactionsTab on a phone", () => {
+  const realMatchMedia = window.matchMedia;
+  beforeEach(() => {
+    window.matchMedia = ((q: string) => ({
+      matches: true, media: q, onchange: null, addEventListener: () => {}, removeEventListener: () => {},
+      addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+  });
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+
+  test("without a joint ledger the Filter sheet has no Ledger control or label", async () => {
+    owners = [SELF_OWNER];
+    setup("/money/activity?m=2026-11");
+    await userEvent.click(await screen.findByRole("button", { name: "Filter" }));
+    const dialog = await screen.findByRole("dialog", { name: "Filter" });
+    expect(within(dialog).queryByText("Ledger")).toBeNull();
+    expect(within(dialog).queryByLabelText("Whose ledger")).toBeNull();
+  });
+
+  test("with a joint ledger Reset returns to your own ledger and the badge to zero", async () => {
+    setup("/money/activity?owner=u3&kind=Income&m=2026-11");
+    const btn = await screen.findByRole("button", { name: "Filter, 2 active" });
+    await userEvent.click(btn);
+    const dialog = await screen.findByRole("dialog", { name: "Filter" });
+    expect(within(dialog).getByLabelText("Whose ledger")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Reset" }));
+    await waitFor(() => expect(loc()).not.toContain("owner"));
+    expect(loc()).not.toContain("kind");
+    expect(await screen.findByRole("button", { name: "Filter", hidden: true })).toBeInTheDocument();
+  });
+});

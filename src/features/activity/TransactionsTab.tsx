@@ -134,6 +134,19 @@ function Ledger({ settings }: { settings: SettingsState }) {
     );
   }
 
+  const showLedger = settings.owners.length >= 2 && !(settings.joint && settings.owners.every((o) => o.isSelf));
+
+  function resetFilters() {
+    setParams(
+      (p) => {
+        const out = writeFilters(p, { kind: null, categoryId: null, from: "", to: "", range: null });
+        out.delete("owner");
+        return out;
+      },
+      { replace: true },
+    );
+  }
+
   async function confirmDelete() {
     if (!toDelete || deleting.current) return;
     deleting.current = true;
@@ -166,8 +179,9 @@ function Ledger({ settings }: { settings: SettingsState }) {
         onChange={update}
         onClearAll={clearAll}
         ledgerActive={ownerId !== null}
+        onReset={resetFilters}
         ledger={
-          <LedgerSwitcher owners={settings.owners} activeOwnerId={ownerId ?? ""} onChange={switchLedger} hidden={!!settings.joint && settings.owners.every((o) => o.isSelf)} />
+          showLedger ? <LedgerSwitcher owners={settings.owners} activeOwnerId={ownerId ?? ""} onChange={switchLedger} /> : null
         }
       />
       {showError ? (
