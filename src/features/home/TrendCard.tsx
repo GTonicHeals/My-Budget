@@ -24,8 +24,9 @@ export function TrendCard({ isSelf }: { isSelf: boolean }) {
   const widest = useReports(12);
   if (!isSelf) return null;
   if (isError && !isAuthRedirect(error)) return <p className={styles.note}>Could not load spending.</p>;
-  if (!data || !widest.data) return null;
-  if (spendMonths(widest.data) < 2) return null;
+  if (!data) return null;
+  // Decide on the widest window; fall back to the selected one while it loads or if it failed.
+  if (spendMonths(widest.data ?? data) < 2) return null;
 
   const series = stackCategories(data.categories);
   return (

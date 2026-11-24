@@ -88,6 +88,19 @@ describe("TrendCard", () => {
     expect(screen.getByRole("button", { name: "1Y" })).toBeEnabled();
   });
 
+  it("still renders chart and chips when the 12-month query fails", async () => {
+    server.use(
+      http.get("/api/reports", ({ request }) => {
+        const n = Number(new URL(request.url).searchParams.get("months"));
+        if (n === 12) return HttpResponse.json("boom", { status: 500 });
+        return HttpResponse.json(reportsFixture(n));
+      }),
+    );
+    renderWithProviders(<TrendCard isSelf />);
+    expect(await screen.findByText("Spending by month")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "3M" })).toBeInTheDocument();
+  });
+
   it("renders nothing for a non-self owner", () => {
     track();
     const { container } = renderWithProviders(<TrendCard isSelf={false} />);
