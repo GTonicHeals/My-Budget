@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { emptyReportsFixture, reportsFixture, youngReportsFixture } from "../../test/fixtures";
-import { seriesColorMap } from "../../ui/series";
+import { categoryColor } from "../../ui/series";
 import {
   asOfMonthName,
   categoryHref,
@@ -91,16 +91,15 @@ describe("pace", () => {
   });
 
   test("pace rows", () => {
-    const rows = paceRows(d.pace, seriesColorMap(d.categories));
+    const rows = paceRows(d.pace);
     expect(rows).toHaveLength(4);
     expect(rows[0]).toMatchObject({
       name: "Groceries",
-      color: seriesColorMap(d.categories).get(rows[0].categoryId),
+      color: categoryColor(d.pace.categories[0].categoryId, d.pace.categories[0].colorHex),
       spentText: "$412.00",
       budgetText: "/ $600.00",
       capPct: 100,
     });
-    expect(paceRows(d.pace, new Map())[0].color).toBe("var(--series-other)");
     expect(rows[3].status).toBe("AtLimit");
   });
 });
@@ -126,24 +125,21 @@ describe("split and colours", () => {
   test("split model for November", () => {
     const s = splitModel(d.categories);
     expect(s.totalMinor).toBe(138400);
-    expect(s.segments.map((x) => [x.name, x.valueMinor, x.pct, x.color])).toEqual([
-      ["Groceries", 41200, 30, "var(--series-1)"],
-      ["Dining", 29000, 21, "var(--series-2)"],
-      ["Transport", 17500, 13, "var(--series-3)"],
-      ["Clothing", 15200, 11, "var(--series-4)"],
-      ["Utilities", 14000, 10, "var(--series-5)"],
-      ["Other", 21500, 16, "var(--series-other)"],
+    expect(s.segments.map((x) => [x.name, x.valueMinor, x.pct])).toEqual([
+      ["Groceries", 41200, 30],
+      ["Dining", 29000, 21],
+      ["Transport", 17500, 13],
+      ["Clothing", 15200, 11],
+      ["Utilities", 14000, 10],
+      ["Other", 21500, 16],
     ]);
+    const byName = (n: string) => d.categories.find((c) => c.name === n)!;
+    expect(s.segments[0].color).toBe(categoryColor(byName("Groceries").categoryId, byName("Groceries").colorHex));
+    expect(s.segments[5].color).toBe("var(--series-other)");
   });
 
   test("split model on an empty window has no segments", () => {
     expect(splitModel(emptyReportsFixture().categories)).toEqual({ totalMinor: 0, segments: [] });
-  });
-
-  test("series colour map", () => {
-    const m = seriesColorMap(d.categories);
-    expect(m.get(3)).toBe("var(--series-1)");
-    expect(m.get(11)).toBe("var(--series-other)");
   });
 });
 

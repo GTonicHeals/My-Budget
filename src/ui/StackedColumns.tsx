@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { StackSeries } from "../features/home/stack";
 import { formatMoney, formatMoneyShort } from "./format";
-import { seriesColor } from "./series";
 import styles from "./StackedColumns.module.css";
 
 interface StackedColumnsProps {
@@ -50,9 +49,9 @@ export function StackedColumns({ labels, series, ariaLabel }: StackedColumnsProp
   return (
     <div className={styles.wrap}>
       <ul className={styles.legend}>
-        {series.map((s, si) => (
+        {series.map((s) => (
           <li key={s.key} className={styles.legendItem}>
-            <span className={styles.swatch} style={{ background: seriesColor(si, s.key) }} aria-hidden="true" />
+            <span className={styles.swatch} style={{ background: s.color }} aria-hidden="true" />
             {s.name}
           </li>
         ))}
@@ -90,7 +89,7 @@ export function StackedColumns({ labels, series, ariaLabel }: StackedColumnsProp
                     <path
                       key={s.key}
                       d={segmentPath(x, y, colW, h, si === topIdx)}
-                      fill={seriesColor(si, s.key)}
+                      fill={s.color}
                       className={styles.seg}
                       data-segment=""
                       tabIndex={0}

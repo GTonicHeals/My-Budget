@@ -45,3 +45,20 @@ describe("StackedColumns", () => {
     expect(table.querySelectorAll("tbody tr").length).toBe(series.length);
   });
 });
+
+describe("StackedColumns colours", () => {
+  it("colours a category the same regardless of its rank", () => {
+    const base = reportsFixture(6).categories;
+    const mk = (id: number, total: number) => ({ ...base[0], categoryId: id, name: `C${id}`, colorHex: id === 2 ? "#c2502c" : null, totalMinor: total, monthlyMinor: [total] });
+    const swatchOf = (cats: ReturnType<typeof mk>[], name: string) => {
+      const { container, unmount } = render(<StackedColumns labels={["Nov"]} series={stackCategories(cats)} ariaLabel="x" />);
+      const li = [...container.querySelectorAll("li")].find((l) => l.textContent === name)!;
+      const bg = (li.querySelector("span") as HTMLElement).style.background;
+      unmount();
+      return bg;
+    };
+    expect(swatchOf([mk(1, 900), mk(2, 100)], "C1")).toBe(swatchOf([mk(1, 100), mk(2, 900)], "C1"));
+    expect(swatchOf([mk(1, 900), mk(2, 100)], "C2")).toBe(swatchOf([mk(1, 100), mk(2, 900)], "C2"));
+    expect(swatchOf([mk(1, 900), mk(2, 100)], "C1")).not.toBe("");
+  });
+});

@@ -80,7 +80,7 @@ export function AnalyzePage() {
         <div className={`${styles.body} ${q.isPlaceholderData ? styles.stale : ""}`} aria-busy={q.isPlaceholderData || undefined}>
           <KpiRow data={data} />
           <div className={styles.two}>
-            <PaceCard pace={data.pace} trend={data.trend} categories={data.categories} />
+            <PaceCard pace={data.pace} trend={data.trend} />
             <InsightsCard insights={data.insights} trend={data.trend} />
           </div>
           <Breakdown data={data} view={view} onView={setView} />

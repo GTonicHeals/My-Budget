@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { formatMoney, initialsOf, formatMoneyCompact, formatMoneyShort, parseDollars, parsePositiveDollars, plural } from "./format";
 
 describe("formatMoney", () => {
+  it("auto cents", () => {
+    expect(formatMoney(286700, { cents: "auto" })).toBe("$2,867");
+    expect(formatMoney(286740, { cents: "auto" })).toBe("$2,867.40");
+    expect(formatMoney(0, { cents: "auto" })).toBe("$0");
+    expect(formatMoney(-286740, { cents: "auto" })).toBe("-$2,867.40");
+  });
+
   it("formats cents as en-CA dollars with grouping", () => {
     expect(formatMoney(124018)).toBe("$1,240.18");
   });

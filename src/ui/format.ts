@@ -15,15 +15,16 @@ const wholeDollars = new Intl.NumberFormat("en-CA", {
 });
 
 export interface MoneyFormatOptions {
-  /** Show cents (default true). When false, amounts round to whole dollars. */
-  cents?: boolean;
+  /** Show cents (default true). false rounds to whole dollars; "auto" shows cents only when the amount has them. */
+  cents?: boolean | "auto";
   /** Prefix non-zero values with "+" or U+2212 minus. Zero never gets a sign. */
   sign?: boolean;
 }
 
 /** Formats integer minor units (cents) as en-CA dollars, e.g. 124018 -> "$1,240.18". */
 export function formatMoney(minor: number, opts: MoneyFormatOptions = {}): string {
-  const { cents = true, sign = false } = opts;
+  const { cents: centsOpt = true, sign = false } = opts;
+  const cents = centsOpt === "auto" ? minor % 100 !== 0 : centsOpt;
   const absDollars = Math.abs(minor) / 100;
   const shown = cents ? absDollars : Math.round(absDollars);
   if (shown === 0) return cents ? withCents.format(0) : wholeDollars.format(0);

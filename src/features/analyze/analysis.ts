@@ -7,7 +7,7 @@ import type {
 } from "../../api/types";
 import { monthName } from "../../ui/dates";
 import { formatMoney, formatMoneyCompact, plural } from "../../ui/format";
-import { OTHER_COLOR, seriesColor } from "../../ui/series";
+import { categoryColor } from "../../ui/series";
 import { stackCategories } from "../home/stack";
 
 const MINUS = "−";
@@ -152,13 +152,13 @@ export interface PaceRow {
   status: PaceStatus;
 }
 
-export function paceRows(p: MonthPace, colors: Map<number, string>): PaceRow[] {
+export function paceRows(p: MonthPace): PaceRow[] {
   return p.categories.slice(0, 6).map((c) => {
     const max = Math.max(c.budgetMinor, c.projectedMinor, 1);
     return {
       categoryId: c.categoryId,
       name: c.name,
-      color: colors.get(c.categoryId) ?? OTHER_COLOR,
+      color: categoryColor(c.categoryId, c.colorHex),
       spentPct: (Math.min(c.spentMinor, max) / max) * 100,
       projectedPct: (Math.min(c.projectedMinor, max) / max) * 100,
       capPct: (c.budgetMinor / max) * 100,
@@ -204,11 +204,11 @@ export interface SplitSegment {
 
 /** This month's spending split across the top categories plus "Other" (each series' last value). */
 export function splitModel(categories: CategorySpend[]): { totalMinor: number; segments: SplitSegment[] } {
-  const series = stackCategories(categories).map((s, i) => ({
+  const series = stackCategories(categories).map((s) => ({
     key: s.key,
     name: s.name,
     valueMinor: s.values[s.values.length - 1] ?? 0,
-    color: seriesColor(i, s.key),
+    color: s.color,
   }));
   const totalMinor = series.reduce((sum, s) => sum + s.valueMinor, 0);
   if (totalMinor <= 0) return { totalMinor: 0, segments: [] };

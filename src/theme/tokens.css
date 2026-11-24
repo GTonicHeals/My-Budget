@@ -12,9 +12,17 @@
   --series-1: #2a78d6;
   --series-2: #eb6834;
   --series-3: #1baf7a;
-  --series-4: #eda100;
-  --series-5: #e87ba4;
   --series-other: color-mix(in srgb, var(--ink-2) 45%, transparent);
+  --cat-1: #c2502c;
+  --cat-2: #3f7a52;
+  --cat-3: #b9842a;
+  --cat-4: #2f7fc0;
+  --cat-5: #7a5ea8;
+  --cat-6: #c0497f;
+  --cat-7: #2f8f83;
+  --cat-8: #8a6b2f;
+  --cat-9: #a8392b;
+  --cat-10: #5b7553;
   --radius-card: 14px;
   --radius-pill: 999px;
   --font-ui: "Jost", "Futura PT", system-ui, sans-serif;
@@ -34,7 +42,15 @@
   --series-1: #3987e5;
   --series-2: #d95926;
   --series-3: #199e70;
-  --series-4: #c98500;
-  --series-5: #d55181;
   --series-other: color-mix(in srgb, var(--ink-2) 45%, transparent);
+  --cat-1: #e0734e;
+  --cat-2: #5fa077;
+  --cat-3: #d6a64a;
+  --cat-4: #5ba6e6;
+  --cat-5: #9a80c8;
+  --cat-6: #dd6a9d;
+  --cat-7: #4fb3a6;
+  --cat-8: #b8985a;
+  --cat-9: #d4604f;
+  --cat-10: #82a07a;
 }

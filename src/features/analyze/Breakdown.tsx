@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import type { SpendingAnalysis } from "../../api/types";
 import { useMonth } from "../../shell/MonthContext";
 import { formatMoney } from "../../ui/format";
-import { seriesColorMap } from "../../ui/series";
+import { categoryColor } from "../../ui/series";
 import { Sparkline } from "../../ui/Sparkline";
 import { SplitBar } from "../../ui/SplitBar";
 import { StackedColumns } from "../../ui/StackedColumns";
@@ -27,7 +27,6 @@ function ByCategory({ data }: { data: SpendingAnalysis }) {
   const { categories, trend } = data;
   if (categories.length === 0) return <p className={styles.muted}>{EMPTY}</p>;
   const labels = trend.map((p) => p.label);
-  const colors = seriesColorMap(categories);
   const split = splitModel(categories);
   const month = asOfMonthName(data.asOf);
   const maxShare = Math.max(...categories.map((c) => c.sharePct), 1);
@@ -45,7 +44,7 @@ function ByCategory({ data }: { data: SpendingAnalysis }) {
       <p className={styles.hint}>Last {data.months} months · change is last month vs your average</p>
       <ul className={styles.rows}>
         {categories.map((c) => {
-          const color = colors.get(c.categoryId) ?? "var(--series-other)";
+          const color = categoryColor(c.categoryId, c.colorHex);
           const chip = changeChip(c, data.baselineReady);
           const total = formatMoney(c.totalMinor);
           return (
