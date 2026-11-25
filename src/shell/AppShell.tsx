@@ -19,6 +19,7 @@ import {
   type NavItem,
 } from "./nav";
 import { Button } from "../ui/Button";
+import { LaunchCard } from "../features/whatsnew/LaunchCard";
 import s from "./AppShell.module.css";
 
 /** Opens the add sheet. On the Transactions tab it keeps the current owner, month and filters. */
@@ -142,5 +143,10 @@ function PhoneShell({ children }: { children: ReactNode }) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const phone = useIsPhone();
-  return phone ? <PhoneShell>{children}</PhoneShell> : <DesktopShell>{children}</DesktopShell>;
+  return (
+    <>
+      {phone ? <PhoneShell>{children}</PhoneShell> : <DesktopShell>{children}</DesktopShell>}
+      <LaunchCard />
+    </>
+  );
 }
