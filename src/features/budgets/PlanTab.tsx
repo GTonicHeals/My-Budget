@@ -233,6 +233,10 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
       toast.error("Set a budget before turning on roll-over.");
       return;
     }
+    if (inFlight.current.has(id)) {
+      toast.error("Saving your budget, try again in a moment.");
+      return;
+    }
     rolling.current = true;
     const startedIn = scope;
     const key = reportKey;
@@ -434,6 +438,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
           month={month}
           ownerId={ownerId}
           busy={saveCarryPlan.isPending}
+          carryOn={draftFor(openRow).carry}
           onCancel={() => setRolloverFor(null)}
           onConfirm={(choice) => void confirmRollover(openRow.categoryId, choice)}
         />

@@ -19,7 +19,7 @@ const fact = (year: number, month: number, budgetMinor: number | null, spentMino
   carryOn: true,
 });
 
-function setup({ history = carryHistoryFixture(), pages }: { history?: CarryHistory; pages?: Record<string, CarryHistory> } = {}) {
+function setup({ history = carryHistoryFixture(), pages, carryOn }: { history?: CarryHistory; pages?: Record<string, CarryHistory>; carryOn?: boolean } = {}) {
   const requests: URLSearchParams[] = [];
   server.use(
     http.get("/api/budget/carry-history", ({ request }) => {
@@ -40,6 +40,7 @@ function setup({ history = carryHistoryFixture(), pages }: { history?: CarryHist
       month={11}
       ownerId={null}
       busy={false}
+      carryOn={carryOn}
       onCancel={onCancel}
       onConfirm={onConfirm}
     />,
@@ -230,6 +231,13 @@ describe("RolloverSheet", () => {
     await userEvent.click(sheet().getByRole("button", { name: "Pick months" }));
     expect(sheet().queryByRole("checkbox", { name: "Oct 2026" })).not.toBeInTheDocument();
     expect(box("Aug 2026")).toBeInTheDocument();
+  });
+
+  it("says Save when roll-over is already on, even without a kept start (legacy Change)", async () => {
+    setup({ carryOn: true });
+    await loaded();
+    expect(sheet().getByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(sheet().queryByRole("button", { name: "Turn on" })).not.toBeInTheDocument();
   });
 
   it("Cancel calls onCancel and sends nothing", async () => {

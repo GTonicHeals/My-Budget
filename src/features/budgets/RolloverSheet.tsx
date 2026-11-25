@@ -26,6 +26,8 @@ interface Props {
   month: number;
   ownerId: string | null;
   busy: boolean;
+  /** Roll-over is already on for this month (e.g. an older category): the button says Save, not Turn on. */
+  carryOn?: boolean;
   onCancel(): void;
   onConfirm(choice: RolloverChoice): void;
 }
@@ -94,7 +96,7 @@ interface OlderPage {
   hasOlder: boolean;
 }
 
-function Picker({ history, categoryId, year, month, ownerId, busy, onCancel, onConfirm }: Shared & { history: CarryHistory }) {
+function Picker({ history, categoryId, year, month, ownerId, busy, carryOn = false, onCancel, onConfirm }: Shared & { history: CarryHistory }) {
   // One prefill for the whole session, so keepStart, auto months and the label match the picks.
   const [prefill] = useState(() => history.prefill);
   const auto = prefill.keepStart ? prefill.autoMonths : [];
@@ -271,7 +273,7 @@ function Picker({ history, categoryId, year, month, ownerId, busy, onCancel, onC
 
       <Footer
         total={total}
-        confirmLabel={prefill.keepStart ? "Save" : "Turn on"}
+        confirmLabel={prefill.keepStart || carryOn ? "Save" : "Turn on"}
         // A range needs both ends; with nothing loaded there is none to pick.
         disabled={busy || (mode === "Range" && !range)}
         onCancel={onCancel}

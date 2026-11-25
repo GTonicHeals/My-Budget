@@ -260,7 +260,7 @@ describe("PlanTab", () => {
       expect(input("Groceries").value).toBe("800");
     });
 
-    test("Carry toggled", async () => {
+    test("Carry toggled mid-save waits for the save, then Turn on posts the new limit", async () => {
       const release = holdFirstCap();
       setup();
       await loaded();
@@ -269,8 +269,12 @@ describe("PlanTab", () => {
       await waitFor(() => expect(caps).toHaveLength(1));
       await userEvent.click(sheet().getByRole("switch", { name: "Roll over leftover" }));
       await userEvent.click(await screen.findByRole("button", { name: "Turn on" }));
-      await waitFor(() => expect(plans).toHaveLength(1));
+      expect(await screen.findByText("Saving your budget, try again in a moment.")).toBeInTheDocument();
+      expect(plans).toEqual([]);
       release();
+      await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
+      await userEvent.click(screen.getByRole("button", { name: "Turn on" }));
+      await waitFor(() => expect(plans).toHaveLength(1));
       expect(plans[0]).toMatchObject({ categoryId: 3, year: 2026, month: 11, limit: 700, mode: "Fresh", keepStart: false, ownerId: null });
       await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
     });
@@ -451,6 +455,38 @@ describe("PlanTab", () => {
     await userEvent.click(turnOn);
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /Roll over leftover ·/ })).not.toBeInTheDocument());
     expect(plans).toHaveLength(1);
+  });
+
+  test("Change on a legacy row (roll-over on, no kept start) says Save", async () => {
+    setup();
+    await loaded();
+    await open("Dining");
+    await userEvent.click(sheet().getByRole("button", { name: /rolled over · Change/ }));
+    expect(await screen.findByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
+  });
+
+  test("Turn on while the row's cap save is in flight doesn't post and keeps the sheet open", async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    server.use(
+      http.post("/api/budget/cap", async ({ request }) => {
+        caps.push((await request.json()) as Body);
+        await held;
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    setup();
+    await loaded();
+    await retype("Groceries", "700");
+    await userEvent.tab();
+    await waitFor(() => expect(caps).toHaveLength(1));
+    await userEvent.click(sheet().getByRole("switch", { name: "Roll over leftover" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+    expect(await screen.findByText("Saving your budget, try again in a moment.")).toBeInTheDocument();
+    expect(plans).toEqual([]);
+    expect(screen.getByRole("dialog", { name: "Roll over leftover · Groceries" })).toBeInTheDocument();
+    release();
   });
 
   test("Change opens the sheet in keepStart mode", async () => {
