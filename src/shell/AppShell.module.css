@@ -1,5 +1,5 @@
 .top { display: flex; align-items: center; gap: 20px; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--surface); position: sticky; top: 0; z-index: 10; }
-.wordmark { font-family: var(--font-head); font-size: 26px; color: var(--ink); text-decoration: none; }
+.wordmark { display: inline-flex; flex-shrink: 0; color: var(--ink); text-decoration: none; border-radius: 6px; }
 .tabs { display: flex; gap: 4px; flex: 1; }
 .tab, .moreBtn { font: inherit; color: var(--ink-2); background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 12px; text-decoration: none; cursor: pointer; }
 .tab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }

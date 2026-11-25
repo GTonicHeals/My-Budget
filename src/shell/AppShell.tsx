@@ -18,6 +18,7 @@ import {
   signOut,
   type NavItem,
 } from "./nav";
+import { BrandLogo } from "../ui/BrandLogo";
 import { Button } from "../ui/Button";
 import { LaunchCard } from "../features/whatsnew/LaunchCard";
 import s from "./AppShell.module.css";
@@ -65,7 +66,7 @@ function DesktopShell({ children }: { children: ReactNode }) {
   return (
     <>
       <header className={s.top}>
-        <Link to={href("/")} className={s.wordmark}>Budget</Link>
+        <Link to={href("/")} className={s.wordmark} aria-label="Budget"><BrandLogo size={26} /></Link>
         <nav className={s.tabs} aria-label="Primary">
           {[...PRIMARY_NAV, ...extraItems].map((n) => (
             <NavLink key={n.key} to={href(n.path)} end={n.path === "/"} className={s.tab}>{n.label}</NavLink>
@@ -105,7 +106,7 @@ function PhoneShell({ children }: { children: ReactNode }) {
   return (
     <>
       <header className={s.phoneTop}>
-        <Link to={href("/")} className={s.wordmark}>Budget</Link>
+        <Link to={href("/")} className={s.wordmark} aria-label="Budget"><BrandLogo size={22} /></Link>
         <div className={s.phoneActions}>
           {showsMonthPicker(pathname) && <MonthPicker short />}
           <button type="button" className={`${s.iconBtn} pm-tap`} aria-label="Add transaction" onClick={openAdd}><Plus size={22} /></button>

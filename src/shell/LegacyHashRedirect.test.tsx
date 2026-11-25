@@ -63,7 +63,7 @@ describe("LegacyHashRedirect", () => {
       </>,
       { route: "/money/#nope" },
     );
-    expect(await screen.findByText("Budget")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "Budget" })).toBeInTheDocument();
     expect(screen.getByTestId("loc")).toHaveTextContent("/#nope");
     expect(
       screen.queryByRole("heading", { name: "Goals" }),
