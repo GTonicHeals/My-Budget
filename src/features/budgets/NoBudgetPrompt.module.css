@@ -1,0 +1,13 @@
+/* Same overlay and card as ui/ConfirmDialog, stacked above the roll-over sheet. */
+.rolloverOverlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 60; }
+.rolloverPrompt {
+  position: fixed; z-index: 61; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: min(400px, calc(100vw - 32px)); padding: 20px; box-sizing: border-box;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 0 32px rgba(0, 0, 0, 0.25);
+}
+.rolloverPromptText { margin: 0; font: 500 var(--t-body)/1.5 var(--font-ui); }
+.rolloverPromptActions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 20px; }
+.rolloverPromptBtn { min-height: 44px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: 500 15px var(--font-ui); cursor: pointer; }
+.rolloverPromptBtn:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+@media (hover: hover) { .rolloverPromptBtn:hover { background: var(--fill); } }

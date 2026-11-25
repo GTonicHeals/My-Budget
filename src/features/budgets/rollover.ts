@@ -2,7 +2,12 @@ import type { CarryHistoryMonth, CarryMode, CarryPick, CarryTreatment, YearMonth
 
 export const monthKey = (m: YearMonth): string => `${m.year}-${String(m.month).padStart(2, "0")}`;
 
-const parseKey = (k: string): YearMonth => {
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "Oct 2026" */
+export const monthLabel = (m: YearMonth): string => `${SHORT_MONTHS[m.month - 1]} ${m.year}`;
+
+export const parseKey = (k: string): YearMonth => {
   const [y, m] = k.split("-");
   return { year: Number(y), month: Number(m) };
 };

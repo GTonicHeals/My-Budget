@@ -1,0 +1,26 @@
+.rolloverBody { display: flex; flex-direction: column; gap: 16px; }
+.rolloverHeading { margin: 0; font: 500 var(--t-body) var(--font-ui); color: var(--ink); }
+.rolloverDetail { margin: 0; font: 400 var(--t-small)/1.5 var(--font-ui); color: var(--ink-2); }
+.rolloverList { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.rolloverList:empty { display: none; }
+.rolloverRow { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 0; border-bottom: 1px solid var(--line); font: 400 var(--t-body) var(--font-ui); color: var(--ink); }
+.rolloverPick { width: 100%; border-width: 0 0 1px; background: none; text-align: left; cursor: pointer; }
+.rolloverPick:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 8px; }
+.rolloverBox { flex: none; width: 20px; height: 20px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px var(--ink-2); }
+.rolloverChecked { background: var(--ink); box-shadow: none; }
+.rolloverChecked::after { content: ""; display: block; width: 6px; height: 11px; margin: 2px auto 0; border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.rolloverMonth { flex: none; }
+.rolloverRight { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px 8px; min-width: 0; margin-left: auto; text-align: right; }
+.rolloverTag { padding: 2px 8px; border-radius: var(--radius-pill); background: var(--fill); font-size: var(--t-small); color: var(--ink-2); white-space: nowrap; }
+.rolloverAmount { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rolloverOlder { align-self: flex-start; }
+.rolloverRange { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.rolloverField { display: flex; flex-direction: column; gap: 4px; font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
+.rolloverField select { min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: 400 var(--t-body) var(--font-ui); }
+.rolloverField select:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.rolloverFoot { position: sticky; bottom: -16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin: 0 -18px -16px; padding: 12px 18px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+.rolloverTotal { margin: 0; font: 500 var(--t-body) var(--font-ui); color: var(--ink); }
+.rolloverActions { display: flex; gap: 8px; margin-left: auto; }
+.rolloverSkeleton { margin-bottom: 12px; border-radius: 12px; background: var(--line); opacity: 0.5; }
+.rolloverError { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.rolloverError p { margin: 0; color: var(--ink-2); }

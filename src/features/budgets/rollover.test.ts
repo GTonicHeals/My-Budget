@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CarryHistoryMonth, CarryTreatment } from "../../api/types";
-import { broughtIn, monthKey, monthsBetween, needsPrompt, toPayload, valueOf } from "./rollover";
+import { broughtIn, monthKey, monthLabel, monthsBetween, needsPrompt, toPayload, valueOf } from "./rollover";
 
 const fact = (year: number, month: number, over: Partial<CarryHistoryMonth> = {}): CarryHistoryMonth => ({
   year,
@@ -14,6 +14,12 @@ const fact = (year: number, month: number, over: Partial<CarryHistoryMonth> = {}
 });
 
 describe("rollover helpers", () => {
+  it("monthLabel is the short English month and year", () => {
+    expect(monthLabel({ year: 2026, month: 10 })).toBe("Oct 2026");
+    expect(monthLabel({ year: 2025, month: 12 })).toBe("Dec 2025");
+    expect(monthLabel({ year: 2026, month: 9 })).toBe("Sep 2026");
+  });
+
   it("monthKey formats zero-padded", () => {
     expect(monthKey({ year: 2026, month: 3 })).toBe("2026-03");
   });
