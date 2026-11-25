@@ -7,7 +7,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { PageHeader } from "../../ui/PageHeader";
 import { Section } from "../../ui/Section";
 import { Segmented } from "../../ui/Segmented";
-import { FILTERS, KIND_LABEL, financeReleases, hasFinance, releaseWhen, type KindFilter } from "./whatsNew";
+import { FILTERS, KIND_LABEL, financeReleases, hasFinance, releaseTitle, releaseWhen, type KindFilter } from "./whatsNew";
 import styles from "./WhatsNewPage.module.css";
 
 const TONE = { Added: styles.toneNew, Changed: styles.toneChanged, Fixed: styles.toneFixed, Removed: styles.toneRemoved } as const;
@@ -34,7 +34,7 @@ export function WhatsNewPage() {
       <PageHeader title="What's new">
         {data && (
           <>
-            <span className={styles.muted}>Version {data.currentVersion}</span>
+            <span className={styles.muted}>Version {data.currentMoneyVersion ?? data.currentVersion}</span>
             <Segmented
               label="Filter changes"
               options={FILTERS}
@@ -69,8 +69,8 @@ export function WhatsNewPage() {
             releases.map((r) => (
               <Section
                 key={r.version}
-                title={r.version}
-                aria-label={r.version}
+                title={releaseTitle(r)}
+                aria-label={releaseTitle(r)}
                 action={
                   <span className={styles.when}>
                     {r.isUnreleased && <span className={styles.dot} aria-hidden="true" />}

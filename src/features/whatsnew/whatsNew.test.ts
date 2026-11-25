@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { changelogFixture } from "../../test/fixtures";
-import { financeReleases, hasFinance, releaseWhen } from "./whatsNew";
+import { changelogFixture, launchChangelogFixture } from "../../test/fixtures";
+import { financeReleases, hasFinance, releaseTitle, releaseWhen } from "./whatsNew";
 
 test("finance releases drop non-finance items and empty releases", () => {
   const rs = financeReleases(changelogFixture(), "");
@@ -21,4 +21,10 @@ test("releaseWhen", () => {
   const [u, r] = changelogFixture().releases;
   expect(releaseWhen(u)).toBe("In progress");
   expect(releaseWhen(r)).toBe("Nov 3, 2026");
+});
+
+test("releaseTitle prefers the Budget version", () => {
+  const [launch, older] = launchChangelogFixture().releases;
+  expect(releaseTitle(launch)).toBe("1.0");
+  expect(releaseTitle({ ...older, version: "6.4.0", moneyVersion: null })).toBe("6.4.0");
 });

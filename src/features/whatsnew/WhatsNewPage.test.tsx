@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ChangelogResponse } from "../../api/types";
-import { changelogFixture } from "../../test/fixtures";
+import { changelogFixture, launchChangelogFixture } from "../../test/fixtures";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { WhatsNewPage } from "./WhatsNewPage";
@@ -66,11 +66,14 @@ test("filters", async () => {
 test("changing the filter collapses expanded items", async () => {
   const d: ChangelogResponse = {
     currentVersion: "1.0.0",
+    currentMoneyVersion: null,
     releases: [
       {
         version: "1.0.0",
         date: "2026-11-03",
         isUnreleased: false,
+        moneyVersion: null,
+        highlights: [],
         changes: [
           { kind: "Added", headline: "First thing", detail: "First detail", finance: true },
           { kind: "Fixed", headline: "Second thing", detail: "Second detail", finance: true },
@@ -118,4 +121,13 @@ test("only calls /api/changelog", async () => {
   // /api/settings is the harness ThemeProvider, not the page.
   for (const p of paths.filter((x) => x.startsWith("/api"))) expect(p).toMatch(/^\/api\/(changelog|settings)$/);
   expect(paths).toContain("/api/changelog");
+});
+
+test("a Budget release shows its Budget version, older finance releases keep their 6.x label", async () => {
+  setup(launchChangelogFixture());
+  renderPage();
+  expect(await screen.findByText("Version 1.0")).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "1.0" })).toBeInTheDocument();
+  expect(screen.getByRole("region", { name: "4.2.0" })).toBeInTheDocument();
+  expect(screen.queryByRole("region", { name: "6.6.0" })).not.toBeInTheDocument();
 });

@@ -34,6 +34,11 @@ export function hasFinance(d: ChangelogResponse): boolean {
   return d.releases.some((r) => r.changes.some((c) => c.finance));
 }
 
+/** Budget releases read as their Budget version ("1.0"); older finance releases keep their 6.x label. */
+export function releaseTitle(r: ChangelogRelease): string {
+  return r.moneyVersion ?? r.version;
+}
+
 export function releaseWhen(r: ChangelogRelease): string {
   return r.isUnreleased || !r.date ? "In progress" : formatMediumDate(r.date);
 }

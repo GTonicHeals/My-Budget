@@ -571,16 +571,32 @@ export interface ChangelogItem {
   finance: boolean;
 }
 
+export interface ChangelogHighlight {
+  icon: string;
+  title: string;
+  line: string;
+}
+
 export interface ChangelogRelease {
   version: string;
   date: string | null;
   isUnreleased: boolean;
   changes: ChangelogItem[];
+  /** The Budget app's own version when this release ships /money changes. */
+  moneyVersion: string | null;
+  highlights: ChangelogHighlight[];
 }
 
 export interface ChangelogResponse {
   currentVersion: string;
+  currentMoneyVersion: string | null;
   releases: ChangelogRelease[];
+}
+
+/** Launch-card state: the current Budget version (null = nothing to show) and whether this account dismissed it. */
+export interface MoneyWhatsNew {
+  currentVersion: string | null;
+  seen: boolean;
 }
 
 export type BugSeverity = "Low" | "Medium" | "High";

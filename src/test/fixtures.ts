@@ -810,11 +810,14 @@ export function emptyFamilyFixture(): FamilyState {
 export function changelogFixture(): ChangelogResponse {
   return {
     currentVersion: "4.2.0",
+    currentMoneyVersion: null,
     releases: [
       {
         version: "Unreleased",
         date: null,
         isUnreleased: true,
+        moneyVersion: null,
+        highlights: [],
         changes: [
           {
             kind: "Added",
@@ -829,6 +832,8 @@ export function changelogFixture(): ChangelogResponse {
         version: "4.2.0",
         date: "2026-11-03",
         isUnreleased: false,
+        moneyVersion: null,
+        highlights: [],
         changes: [
           { kind: "Fixed", headline: "Budgets save when you leave the field.", detail: null, finance: true },
           { kind: "Removed", headline: "The old export button.", detail: null, finance: true },
@@ -839,8 +844,38 @@ export function changelogFixture(): ChangelogResponse {
         version: "4.1.0",
         date: "2026-10-01",
         isUnreleased: false,
+        moneyVersion: null,
+        highlights: [],
         changes: [{ kind: "Added", headline: "Classic-only feature.", detail: null, finance: false }],
       },
+    ],
+  };
+}
+
+/** The Budget 1.0 cut on top of the plain fixture: a dated 6.6.0 release that carries six launch highlights. */
+export function launchChangelogFixture(): ChangelogResponse {
+  const base = changelogFixture();
+  return {
+    ...base,
+    currentVersion: "6.6.0",
+    currentMoneyVersion: "1.0",
+    releases: [
+      {
+        version: "6.6.0",
+        date: "2026-11-24",
+        isUnreleased: false,
+        moneyVersion: "1.0",
+        highlights: [
+          { icon: "house", title: "Home", line: "What's left this month, at a glance." },
+          { icon: "wallet", title: "Budgets", line: "Tap a category to set its monthly cap." },
+          { icon: "list", title: "Activity", line: "Search, filter and manage recurring bills." },
+          { icon: "bar-chart", title: "Analyze", line: "See where your money goes." },
+          { icon: "target", title: "Goals and debts", line: "Net worth, savings goals, a debt-free date." },
+          { icon: "users", title: "Joint budget", line: "One shared plan with your partner." },
+        ],
+        changes: [{ kind: "Added", headline: "Joint budget with your partner.", detail: null, finance: true }],
+      },
+      ...base.releases.filter((r) => !r.isUnreleased),
     ],
   };
 }
