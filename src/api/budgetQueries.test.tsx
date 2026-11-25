@@ -4,13 +4,15 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, test, vi } from "vitest";
 import { server } from "../test/server";
-import { budgetReportFixture, categoriesAllFixture, lockFixture } from "../test/fixtures";
+import { budgetReportFixture, carryHistoryFixture, categoriesAllFixture, lockFixture } from "../test/fixtures";
 import {
   invalidateCategories,
   invalidateLedger,
   useBudgetReport,
+  useCarryHistory,
   useCopyPrevious,
   useCreateCategory,
+  useSaveCarryPlan,
   useSetBudgetLock,
   useSetCap,
   useSetCategoryGroup,
@@ -71,6 +73,68 @@ describe("budget queries", () => {
       ownerId: null,
     });
     await waitFor(() => expect(gets).toBe(2));
+  });
+
+  test("useCarryHistory requests categoryId/year/month/ownerId/before", async () => {
+    const searches: string[] = [];
+    server.use(
+      http.get("/api/budget/carry-history", ({ request }) => {
+        searches.push(new URL(request.url).search);
+        return HttpResponse.json(carryHistoryFixture());
+      }),
+    );
+    const own = renderHook(() => useCarryHistory(3, 2026, 11, null, null), { wrapper: setup().wrapper });
+    await waitFor(() => expect(own.result.current.isSuccess).toBe(true));
+    const joint = renderHook(() => useCarryHistory(3, 2026, 11, "u3", "2026-07"), { wrapper: setup().wrapper });
+    await waitFor(() => expect(joint.result.current.isSuccess).toBe(true));
+    expect(searches).toEqual([
+      "?categoryId=3&year=2026&month=11",
+      "?categoryId=3&year=2026&month=11&ownerId=u3&before=2026-07",
+    ]);
+    const idle = renderHook(() => useCarryHistory(null, 2026, 11, null, null), { wrapper: setup().wrapper });
+    expect(idle.result.current.fetchStatus).toBe("idle");
+  });
+
+  test("useSaveCarryPlan posts limit (not limitDollars) and invalidates budgetReport", async () => {
+    csrf();
+    let body: unknown = null;
+    server.use(
+      http.post("/api/budget/carry-plan", async ({ request }) => {
+        body = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    const { client, wrapper } = setup();
+    const spy = vi.spyOn(client, "invalidateQueries");
+    const { result } = renderHook(() => useSaveCarryPlan(), { wrapper });
+    await result.current.mutateAsync({
+      categoryId: 3,
+      year: 2026,
+      month: 11,
+      mode: "Pick",
+      rangeFrom: null,
+      rangeTo: null,
+      months: [{ year: 2026, month: 10, treatment: "Count" }],
+      limitDollars: 500,
+      keepStart: true,
+      ownerId: null,
+    });
+    expect(body).toEqual({
+      categoryId: 3,
+      year: 2026,
+      month: 11,
+      mode: "Pick",
+      rangeFrom: null,
+      rangeTo: null,
+      months: [{ year: 2026, month: 10, treatment: "Count" }],
+      limit: 500,
+      keepStart: true,
+      ownerId: null,
+    });
+    const keys = spy.mock.calls.map((c) => (c[0] as { queryKey: string[] }).queryKey[0]);
+    expect(keys).toEqual(
+      expect.arrayContaining(["budgetReport", "budgetMonth", "carryHistory", "reports", "categoryActivity"]),
+    );
   });
 
   test("useSetDefault posts { categoryId: 4, amount: 0, enableCarryOver: false, ownerId: null } with X-CSRF-TOKEN", async () => {

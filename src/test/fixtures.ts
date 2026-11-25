@@ -13,6 +13,8 @@ import type {
   BudgetOwner,
   BudgetReport,
   BudgetReportRow,
+  CarryHistory,
+  CarryHistoryMonth,
   Category,
   CategoryAdmin,
   CategorySpend,
@@ -903,4 +905,33 @@ export function bugReportsFixture(): BugReport[] {
       createdAt: "2026-10-20T12:00:00Z",
     },
   ];
+}
+
+/** Groceries (id 3), viewed 2026-11: Oct +80.00, Sep +400.00, Aug -35.00, Jul no budget (spent 210.00). */
+export function carryHistoryFixture(over: Partial<CarryHistory> = {}): CarryHistory {
+  const m = (month: number, budgetMinor: number | null, spentMinor: number, leftoverMinor: number): CarryHistoryMonth => ({
+    year: 2026,
+    month,
+    budgetMinor,
+    spentMinor,
+    leftoverMinor,
+    hasBudget: budgetMinor !== null,
+    carryOn: true,
+  });
+  const months = [m(10, 50000, 42000, 8000), m(9, 60000, 20000, 40000), m(8, 40000, 43500, -3500), m(7, null, 21000, -21000)];
+  return {
+    months,
+    hasOlder: false,
+    prefill: {
+      mode: "Fresh",
+      start: { year: 2026, month: 10 },
+      keepStart: false,
+      rangeFrom: null,
+      rangeTo: null,
+      picks: [],
+      pickFacts: [],
+      autoMonths: months,
+    },
+    ...over,
+  };
 }

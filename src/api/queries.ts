@@ -6,10 +6,12 @@ import type {
   BudgetReport,
   Category,
   CategoryAdmin,
+  CarryHistory,
   CategoryKind,
   CreateCategoryInput,
   NextMonthLock,
   RecurringState,
+  SaveCarryPlanInput,
   SaveRecurringInput,
   SettingsState,
   SpendingAnalysis,
@@ -123,6 +125,52 @@ export function useBudgetReport(year: number, month: number, ownerId: string | n
       api<BudgetReport>(
         `/budget/report?year=${year}&month=${month}${ownerId ? `&ownerId=${encodeURIComponent(ownerId)}` : ""}`,
       ),
+  });
+}
+
+export function carryHistoryKey(
+  categoryId: number,
+  year: number,
+  month: number,
+  ownerId: string | null,
+  before: string | null,
+) {
+  return ["carryHistory", categoryId, year, month, ownerId ?? "self", before ?? "latest"] as const;
+}
+
+export function useCarryHistory(
+  categoryId: number | null,
+  year: number,
+  month: number,
+  ownerId: string | null,
+  before: string | null,
+) {
+  return useQuery({
+    queryKey: categoryId === null ? ["carryHistory", null] : carryHistoryKey(categoryId, year, month, ownerId, before),
+    enabled: categoryId !== null,
+    queryFn: () =>
+      api<CarryHistory>(
+        `/budget/carry-history?categoryId=${categoryId}&year=${year}&month=${month}` +
+          `${ownerId ? `&ownerId=${encodeURIComponent(ownerId)}` : ""}` +
+          `${before ? `&before=${encodeURIComponent(before)}` : ""}`,
+      ),
+  });
+}
+
+export function useSaveCarryPlan() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ limitDollars, ...rest }: SaveCarryPlanInput) =>
+      api<void>("/budget/carry-plan", { method: "POST", body: { ...rest, limit: limitDollars } }),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["budgetMonth"] }),
+        queryClient.invalidateQueries({ queryKey: ["budgetReport"] }),
+        queryClient.invalidateQueries({ queryKey: ["carryHistory"] }),
+        queryClient.invalidateQueries({ queryKey: ["reports"] }),
+        queryClient.invalidateQueries({ queryKey: ["categoryActivity"] }),
+      ]);
+    },
   });
 }
 

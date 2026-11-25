@@ -619,3 +619,47 @@ export interface BugReportInput {
   severity: BugSeverity;
   page: string | null;
 }
+
+export type CarryMode = "Fresh" | "Pick" | "Range";
+export type CarryTreatment = "Count" | "Ignore";
+export interface YearMonth {
+  year: number;
+  month: number;
+}
+export interface CarryHistoryMonth extends YearMonth {
+  budgetMinor: number | null;
+  spentMinor: number;
+  leftoverMinor: number;
+  hasBudget: boolean;
+  carryOn: boolean;
+}
+export interface CarryPick extends YearMonth {
+  treatment: CarryTreatment;
+}
+export interface CarryPrefill {
+  mode: CarryMode;
+  start: YearMonth;
+  keepStart: boolean;
+  rangeFrom: YearMonth | null;
+  rangeTo: YearMonth | null;
+  picks: CarryPick[];
+  pickFacts: CarryHistoryMonth[];
+  autoMonths: CarryHistoryMonth[];
+}
+export interface CarryHistory {
+  months: CarryHistoryMonth[];
+  hasOlder: boolean;
+  prefill: CarryPrefill;
+}
+export interface SaveCarryPlanInput {
+  categoryId: number;
+  year: number;
+  month: number;
+  mode: CarryMode;
+  rangeFrom: YearMonth | null;
+  rangeTo: YearMonth | null;
+  months: CarryPick[];
+  limitDollars: number;
+  keepStart: boolean;
+  ownerId: string | null;
+}
