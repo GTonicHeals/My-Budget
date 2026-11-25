@@ -17,4 +17,14 @@ describe("favicon", () => {
     expect(existsSync(file)).toBe(true);
     expect(readFileSync(file, "utf8")).not.toMatch(/http(?!:\/\/www\.w3\.org\/2000\/svg)/);
   });
+
+  it("is the allocation tile, with a dark-tab variant", () => {
+    const svg = readFileSync(resolve(root, "public/favicon.svg"), "utf8");
+    for (const d of [
+      "M7 0h10v32H7a7 7 0 0 1-7-7V7a7 7 0 0 1 7-7z",
+      "M19 0h6a7 7 0 0 1 7 7v10H19z",
+      "M19 19h13v6a7 7 0 0 1-7 7h-6z",
+    ]) expect(svg).toContain(d);
+    expect(svg).toMatch(/@media \(prefers-color-scheme: dark\)/);
+  });
 });
