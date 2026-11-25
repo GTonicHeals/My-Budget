@@ -226,6 +226,28 @@ export function useRestoreCategory() {
   });
 }
 
+/** The budget sheet's "Show weekly" switch: flips at once in every cached report, rolls back on failure. */
+export function useSetCategoryWeekly() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, showWeekly }: { id: number; showWeekly: boolean }) =>
+      api<void>(`/categories/${id}/weekly`, { method: "POST", body: { showWeekly } }),
+    onMutate: async ({ id, showWeekly }) => {
+      await qc.cancelQueries({ queryKey: ["budgetReport"] });
+      const prev = qc.getQueriesData<BudgetReport>({ queryKey: ["budgetReport"] });
+      qc.setQueriesData<BudgetReport>({ queryKey: ["budgetReport"] }, (old) =>
+        old && { ...old, rows: old.rows.map((r) => (r.categoryId === id ? { ...r, showWeekly } : r)) },
+      );
+      return { prev };
+    },
+    onError: (_err, _vars, ctx) => {
+      for (const [key, data] of ctx?.prev ?? []) qc.setQueryData(key, data);
+    },
+    // The weekly numbers themselves are server-computed, so refetch either way.
+    onSettled: () => invalidateCategories(qc),
+  });
+}
+
 export function useSetCategoryGroup() {
   const qc = useQueryClient();
   return useMutation({

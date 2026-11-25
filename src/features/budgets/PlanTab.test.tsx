@@ -17,6 +17,7 @@ let caps: Body[];
 let defaults: Body[];
 let copies: Body[];
 let locks: Body[];
+let weekly: { path: string; body: Body }[];
 let report: () => BudgetReport;
 
 function NextMonth() {
@@ -84,6 +85,7 @@ beforeEach(() => {
   defaults = [];
   copies = [];
   locks = [];
+  weekly = [];
   report = () => budgetReportFixture();
   server.use(
     http.get("/api/budget/report", ({ request }) => {
@@ -106,6 +108,18 @@ beforeEach(() => {
     http.post("/api/budget/copy-previous", async ({ request }) => {
       copies.push((await request.json()) as Body);
       return HttpResponse.json({ copied: 2 });
+    }),
+    http.post("/api/categories/:id/weekly", async ({ request }) => {
+      const body = (await request.json()) as Body;
+      weekly.push({ path: new URL(request.url).pathname, body });
+      // Keep the mock server consistent so the refetch after saving reflects the change.
+      const id = Number(new URL(request.url).pathname.split("/")[3]);
+      const before = report;
+      report = () => {
+        const r = before();
+        return { ...r, rows: r.rows.map((x) => (x.categoryId === id ? { ...x, showWeekly: body.showWeekly === true } : x)) };
+      };
+      return new HttpResponse(null, { status: 204 });
     }),
     http.post("/api/budget/lock", async ({ request }) => {
       const body = (await request.json()) as Body;
@@ -487,6 +501,37 @@ describe("PlanTab", () => {
     expect(within(banner).getByRole("button", { name: "Unlock" })).toBeInTheDocument();
   });
 
+  test("Show weekly in the sheet posts { showWeekly } to /api/categories/:id/weekly and flips at once", async () => {
+    setup();
+    await loaded();
+    await open("Clothing");
+    const sw = sheet().getByRole("switch", { name: "Show weekly" });
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(sw);
+    await waitFor(() => expect(sheet().getByRole("switch", { name: "Show weekly" })).toHaveAttribute("aria-checked", "true"));
+    await waitFor(() => expect(weekly).toEqual([{ path: "/api/categories/6/weekly", body: { showWeekly: true } }]));
+    expect(caps).toEqual([]);
+  });
+
+  test("Show weekly rolls back and toasts when the save fails", async () => {
+    server.use(
+      http.post("/api/categories/:id/weekly", () => new HttpResponse(null, { status: 404 })),
+    );
+    setup();
+    await loaded();
+    await open("Groceries");
+    await userEvent.click(sheet().getByRole("switch", { name: "Show weekly" }));
+    expect(await screen.findByText("Something went wrong. Please try again.")).toBeInTheDocument();
+    expect(sheet().getByRole("switch", { name: "Show weekly" })).toHaveAttribute("aria-checked", "true");
+  });
+
+  test("Show weekly is disabled for another owner's editable budget (JOINT_OWNER)", async () => {
+    setup({ owner: JOINT_OWNER });
+    await loaded();
+    await open("Groceries");
+    expect(sheet().getByRole("switch", { name: "Show weekly" })).toBeDisabled();
+  });
+
   test("viewer (owner OTHER_OWNER, canEdit false): notice names Sam, sheet controls disabled, no Copy, zero mutations", async () => {
     const mutations: string[] = [];
     server.use(
@@ -508,7 +553,7 @@ describe("PlanTab", () => {
       await open(name);
       expect(input(name)).toBeDisabled();
       const switches = sheet().getAllByRole("switch");
-      expect(switches).toHaveLength(2);
+      expect(switches).toHaveLength(3);
       for (const sw of switches) {
         expect(sw).toBeDisabled();
         await userEvent.click(sw);

@@ -9,6 +9,7 @@ import {
   useCopyPrevious,
   useSetBudgetLock,
   useSetCap,
+  useSetCategoryWeekly,
   useSetDefault,
 } from "../../api/queries";
 import type { BudgetOwner, BudgetReport, BudgetReportRow } from "../../api/types";
@@ -85,6 +86,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
 
   const setCap = useSetCap();
   const setDefault = useSetDefault();
+  const setWeekly = useSetCategoryWeekly();
   const copyPrev = useCopyPrevious();
   const lockQ = useBudgetLock(isSelf && canEdit);
   const setLock = useSetBudgetLock();
@@ -238,6 +240,15 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
     }
   }
 
+  async function toggleWeekly(id: number, showWeekly: boolean) {
+    if (!isSelf || !canEdit) return;
+    try {
+      await setWeekly.mutateAsync({ id, showWeekly });
+    } catch (err) {
+      reportError(err, "change the weekly view");
+    }
+  }
+
   async function copyPrevious() {
     if (copying.current) return;
     copying.current = true;
@@ -351,11 +362,13 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
         draft={openRow ? (drafts[openRow.categoryId] ?? draftOf(openRow)) : null}
         canEdit={canEdit}
         pinBusy={setDefault.isPending}
+        weeklyEditable={isSelf && canEdit}
         status={canEdit ? <SaveLine status={status} /> : undefined}
         onDraft={(id, d) => updateDrafts((p) => ({ ...p, [id]: d }))}
         onCommit={(id) => void commit(id)}
         onCarry={onCarry}
         onPin={(id) => void pin(id)}
+        onWeekly={(id, on) => void toggleWeekly(id, on)}
         onClose={() => setOpenId(null)}
       />
     </div>

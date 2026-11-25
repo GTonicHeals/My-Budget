@@ -13,12 +13,15 @@ interface Props {
   draft: CapDraft | null;
   canEdit: boolean;
   pinBusy: boolean;
+  /** The weekly switch writes the category itself, so only the signed-in user's own categories qualify. */
+  weeklyEditable: boolean;
   /** The plan's save status line, shown at the foot of the sheet. */
   status?: ReactNode;
   onDraft: (id: number, d: CapDraft) => void;
   onCommit: (id: number) => void;
   onCarry: (id: number, carry: boolean) => void;
   onPin: (id: number) => void;
+  onWeekly: (id: number, showWeekly: boolean) => void;
   onClose: () => void;
 }
 
@@ -64,8 +67,9 @@ function Switch({
   );
 }
 
-/** Edits one category's budget for the month: amount, repeat (pin) and roll-over (carry). */
-export function CapSheet({ row, draft, canEdit, pinBusy, status, onDraft, onCommit, onCarry, onPin, onClose }: Props) {
+/** Edits one category's budget for the month: amount, repeat (pin), roll-over (carry) and the weekly line. */
+export function CapSheet({ row, draft, onClose, ...rest }: Props) {
+  const { canEdit, onCommit } = rest;
   function close() {
     // Leaving the sheet saves a typed amount, as leaving the field would.
     if (row && canEdit) onCommit(row.categoryId);
@@ -73,7 +77,7 @@ export function CapSheet({ row, draft, canEdit, pinBusy, status, onDraft, onComm
   }
   return (
     <Sheet open={row !== null} onClose={close} title={row?.categoryName ?? ""}>
-      {row && draft && <Body row={row} d={draft} canEdit={canEdit} pinBusy={pinBusy} status={status} onDraft={onDraft} onCommit={onCommit} onCarry={onCarry} onPin={onPin} />}
+      {row && draft && <Body row={row} d={draft} {...rest} />}
     </Sheet>
   );
 }
@@ -83,11 +87,13 @@ function Body({
   d,
   canEdit,
   pinBusy,
+  weeklyEditable,
   status,
   onDraft,
   onCommit,
   onCarry,
   onPin,
+  onWeekly,
 }: Omit<Props, "row" | "draft" | "onClose"> & { row: BudgetReportRow; d: CapDraft }) {
   const id = r.categoryId;
   const v = rowView(r, d);
@@ -130,6 +136,14 @@ function Body({
           checked={d.carry}
           disabled={!canEdit || amount === 0}
           onToggle={() => onCarry(id, !d.carry)}
+        />
+        <Switch
+          label="Show weekly"
+          // The weekly line needs a monthly cap to split; say so rather than silently showing nothing.
+          detail={r.showWeekly && amount === 0 ? "Shows once there's a budget" : null}
+          checked={r.showWeekly}
+          disabled={!weeklyEditable}
+          onToggle={() => onWeekly(id, !r.showWeekly)}
         />
       </div>
       {wk && (

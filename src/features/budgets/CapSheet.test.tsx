@@ -10,10 +10,17 @@ import { draftOf, type CapDraft } from "./plan";
 const rows = budgetReportFixture().rows;
 const byId = (id: number) => rows.find((r) => r.categoryId === id)!;
 
-function setup({ id = 3, canEdit = true, pinBusy = false, draft }: { id?: number; canEdit?: boolean; pinBusy?: boolean; draft?: CapDraft } = {}) {
-  const spies = { onDraft: vi.fn(), onCommit: vi.fn(), onCarry: vi.fn(), onPin: vi.fn(), onClose: vi.fn() };
+function setup({
+  id = 3,
+  canEdit = true,
+  pinBusy = false,
+  weeklyEditable = canEdit,
+  draft,
+  rowOver,
+}: { id?: number; canEdit?: boolean; pinBusy?: boolean; weeklyEditable?: boolean; draft?: CapDraft; rowOver?: Partial<BudgetReportRow> } = {}) {
+  const spies = { onDraft: vi.fn(), onCommit: vi.fn(), onCarry: vi.fn(), onPin: vi.fn(), onWeekly: vi.fn(), onClose: vi.fn() };
   function Harness() {
-    const row: BudgetReportRow = byId(id);
+    const row: BudgetReportRow = { ...byId(id), ...rowOver };
     const [d, setD] = useState<CapDraft>(draft ?? draftOf(row));
     return (
       <CapSheet
@@ -21,6 +28,7 @@ function setup({ id = 3, canEdit = true, pinBusy = false, draft }: { id?: number
         draft={d}
         canEdit={canEdit}
         pinBusy={pinBusy}
+        weeklyEditable={weeklyEditable}
         {...spies}
         onDraft={(rid, nd) => {
           spies.onDraft(rid, nd);
@@ -67,6 +75,36 @@ describe("CapSheet", () => {
   it("carry is disabled with no cap", () => {
     setup({ id: 6 });
     expect(dialog().getByRole("switch", { name: "Roll over leftover" })).toBeDisabled();
+  });
+
+  it("Show weekly sits right under Roll over leftover, reflects the category and calls onWeekly", async () => {
+    const s = setup();
+    const switches = dialog().getAllByRole("switch").map((el) => el.getAttribute("aria-label"));
+    expect(switches).toEqual(["Repeat every month", "Roll over leftover", "Show weekly"]);
+    const weekly = dialog().getByRole("switch", { name: "Show weekly" });
+    expect(weekly).toHaveAttribute("aria-checked", "true");
+    await userEvent.click(weekly);
+    expect(s.onWeekly).toHaveBeenCalledWith(3, false);
+  });
+
+  it("Show weekly works without a budget and says it needs one once on", async () => {
+    const s = setup({ id: 6 });
+    const weekly = dialog().getByRole("switch", { name: "Show weekly" });
+    expect(weekly).toHaveAttribute("aria-checked", "false");
+    expect(weekly).toBeEnabled();
+    expect(dialog().queryByText("Shows once there's a budget")).toBeNull();
+    await userEvent.click(weekly);
+    expect(s.onWeekly).toHaveBeenCalledWith(6, true);
+  });
+
+  it("an opted-in category with no budget explains why there's no weekly line", () => {
+    setup({ id: 6, rowOver: { showWeekly: true } });
+    expect(dialog().getByText("Shows once there's a budget")).toBeInTheDocument();
+  });
+
+  it("Show weekly is disabled when not editable", () => {
+    setup({ weeklyEditable: false });
+    expect(dialog().getByRole("switch", { name: "Show weekly" })).toBeDisabled();
   });
 
   it("pin switch reflects the default and calls onPin", async () => {
