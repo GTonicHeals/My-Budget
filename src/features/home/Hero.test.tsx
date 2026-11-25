@@ -28,11 +28,46 @@ describe("Hero", () => {
     expect(screen.getByText("$1,234.56")).toBeInTheDocument();
   });
 
-  it("status line is 'spent of budget · per day for N days'", () => {
-    const m = { ...monthFixture(), budgetedMinor: 286700, spentMinor: 0, leftToSpendMinor: 286700 };
+  it("shows a spent bar with a today pace marker instead of a 'spent of budget' sentence", () => {
+    const m = { ...monthFixture(), budgetedMinor: 200000, spentMinor: 150000, leftToSpendMinor: 50000 };
     const { container } = render(hero(m));
+    const bar = screen.getByRole("progressbar", { name: "Budget spent" });
+    expect(bar).toHaveAttribute("aria-valuenow", "75");
+    expect(bar.querySelector('[class*="marker"]')).not.toBeNull();
+    expect(container.textContent).not.toMatch(/ of .* spent|\/day| · /);
+  });
+
+  it("captions the bar with the daily allowance and days left", () => {
+    const m = { ...monthFixture(), budgetedMinor: 286700, spentMinor: 0, leftToSpendMinor: 286700 };
+    render(hero(m));
     const perDay = formatMoney(Math.floor(286700 / 10), { cents: false });
-    expect(container.textContent).toContain(`$0 of $2,867 spent · ${perDay}/day for 10 days`);
+    expect(screen.getByText(`${perDay} a day`)).toBeInTheDocument();
+    expect(screen.getByText("10 days left")).toBeInTheDocument();
+  });
+
+  it("drops the daily allowance when nothing is left, keeps days left", () => {
+    render(hero({ ...monthFixture(), leftToSpendMinor: -4500 }));
+    expect(screen.queryByText(/a day$/)).toBeNull();
+    expect(screen.getByText("10 days left")).toBeInTheDocument();
+  });
+
+  it("singular day on the last day of the month", () => {
+    const last = monthTiming(2026, 11, new Date(2026, 10, 30));
+    render(hero(monthFixture(), last));
+    expect(screen.getByText("1 day left")).toBeInTheDocument();
+  });
+
+  it("has no pace marker or allowance outside the current month", () => {
+    render(hero(monthFixture(), past));
+    const bar = screen.getByRole("progressbar", { name: "Budget spent" });
+    expect(bar.querySelector('[class*="marker"]')).toBeNull();
+    expect(screen.queryByText(/a day$|days? left/)).toBeNull();
+  });
+
+  it("marks a future month not started", () => {
+    const future = monthTiming(2026, 12, new Date(2026, 10, 21));
+    const { container } = render(hero(monthFixture(), future));
+    expect(container.textContent).toContain("Not started");
   });
 
   it("renders no status word when healthy", () => {

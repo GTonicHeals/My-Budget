@@ -1,8 +1,17 @@
 .hero { display: flex; flex-direction: column; gap: 6px; }
-.label { margin: 0; font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
+.label { margin: 0; display: flex; align-items: center; gap: 8px; font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
 .big { margin: 0; font: 500 var(--t-hero) / 1.1 var(--font-ui); color: var(--ink); }
 .status { margin: 0 0 var(--gap-section); font: 400 var(--t-body) / 1.5 var(--font-ui); color: var(--ink-2); }
 .over { color: var(--over); font-weight: 500; }
 .warn { color: var(--warn); font-weight: 500; }
-.note { display: block; font-size: var(--t-small); margin-top: 2px; }
+.pill {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.meter { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 var(--gap-section); }
+.caption { margin: 0; display: flex; justify-content: space-between; gap: 12px; font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
+.note { margin: 0; font: 400 var(--t-small) var(--font-ui); color: var(--ink-2); }
 .setup { margin-left: 12px; vertical-align: middle; }

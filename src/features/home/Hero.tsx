@@ -2,6 +2,7 @@ import { WARN_SHARE } from "../../api/budgetStatus";
 import type { BudgetMonth } from "../../api/types";
 import { formatMoney, plural } from "../../ui/format";
 import { Button } from "../../ui/Button";
+import { ProgressBar } from "../../ui/ProgressBar";
 import { StatRow } from "../../ui/Stat";
 import type { monthTiming } from "./timing";
 import styles from "./Hero.module.css";
@@ -25,36 +26,43 @@ export function Hero({ month, timing, readOnly, onSetUpBudgets }: HeroProps) {
   const over = hasBudget && left < 0;
   const warn = hasBudget && !over && spent / budgeted >= WARN_SHARE;
 
-  let tail = "";
-  if (timing.isCurrent && left > 0 && timing.daysLeft >= 1) {
-    tail = ` · ${formatMoney(Math.floor(left / timing.daysLeft), { cents: false })}/day for ${timing.daysLeft} ${plural(timing.daysLeft, "day", "days")}`;
+  // Caption under the bar: daily allowance on the left, days left on the right (current month only).
+  let start = "";
+  let end = "";
+  if (timing.isCurrent && timing.daysLeft >= 1) {
+    if (left > 0) start = `${formatMoney(Math.floor(left / timing.daysLeft), { cents: false })} a day`;
+    end = `${timing.daysLeft} ${plural(timing.daysLeft, "day", "days")} left`;
   } else if (timing.isPast) {
-    tail = " · closed";
+    start = "Month closed";
   } else if (timing.isFuture) {
-    tail = " · not started";
+    start = "Not started";
   }
 
   return (
     <section className={styles.hero} aria-label="Budget summary">
-      <p className={styles.label}>Left to spend</p>
+      <p className={styles.label}>
+        Left to spend
+        {over && <span className={`${styles.pill} ${styles.over}`}>Over budget</span>}
+        {warn && <span className={`${styles.pill} ${styles.warn}`}>At risk</span>}
+      </p>
       <p className={`${styles.big} num ${over ? styles.over : ""}`}>{money(hasBudget ? left : 0)}</p>
       {hasBudget ? (
-        <p className={styles.status}>
-          {over && (
-            <>
-              <span className={styles.over}>Over budget</span>
-              {" · "}
-            </>
+        <div className={styles.meter}>
+          <ProgressBar
+            size="lg"
+            pct={(spent / budgeted) * 100}
+            tone={over ? "over" : warn ? "warn" : "ink"}
+            marker={timing.isCurrent ? timing.frac * 100 : undefined}
+            label="Budget spent"
+          />
+          {(start || end) && (
+            <p className={`${styles.caption} num`}>
+              <span>{start}</span>
+              <span>{end}</span>
+            </p>
           )}
-          {warn && (
-            <>
-              <span className={styles.warn}>At risk</span>
-              {" · "}
-            </>
-          )}
-          {`${money(spent)} of ${money(budgeted)} spent${tail}`}
-          {unbudgeted > 0 && <span className={styles.note}>{money(unbudgeted)} unbudgeted</span>}
-        </p>
+          {unbudgeted > 0 && <p className={`${styles.note} num`}>{money(unbudgeted)} unbudgeted</p>}
+        </div>
       ) : (
         <p className={styles.status}>
           No budgets yet
