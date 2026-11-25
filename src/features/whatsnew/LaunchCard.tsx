@@ -38,6 +38,7 @@ function Card({ version }: { version: string }) {
   const { href } = useMonth();
   const [dismissed, setDismissed] = useState(false);
   const posted = useRef(false);
+  const gotIt = useRef<HTMLButtonElement>(null);
 
   const highlights = changelog.data?.releases.find((r) => r.moneyVersion === version)?.highlights ?? [];
   const open = !dismissed && highlights.length > 0;
@@ -54,7 +55,14 @@ function Card({ version }: { version: string }) {
     <Dialog.Root open={open} onOpenChange={(o) => !o && close()}>
       <Dialog.Portal>
         <Dialog.Overlay className={styles.overlay} />
-        <Dialog.Content className={`${styles.card} ${phone ? styles.bottom : styles.center}`}>
+        <Dialog.Content
+          className={`${styles.card} ${phone ? styles.bottom : styles.center}`}
+          onOpenAutoFocus={(e) => {
+            // Land on the primary action, not the corner X.
+            e.preventDefault();
+            gotIt.current?.focus();
+          }}
+        >
           <Dialog.Close className={`${styles.close} pm-tap`} aria-label="Close">
             <X size={18} aria-hidden="true" />
           </Dialog.Close>
@@ -84,7 +92,7 @@ function Card({ version }: { version: string }) {
             </ul>
           </div>
           <footer className={styles.actions}>
-            <Button variant="primary" className={styles.btn} onClick={close}>
+            <Button ref={gotIt} variant="primary" className={styles.btn} onClick={close}>
               Got it
             </Button>
             <Button

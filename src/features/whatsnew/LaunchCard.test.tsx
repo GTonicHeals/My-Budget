@@ -65,6 +65,13 @@ describe("LaunchCard", () => {
     expect(within(dialog).getByText("One shared plan with your partner.")).toBeInTheDocument();
   });
 
+  it("focuses Got it when it opens", async () => {
+    setup();
+    renderCard();
+    const dialog = await screen.findByRole("dialog", { name: "Budget 1.0" });
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Got it" })).toHaveFocus());
+  });
+
   it("stays closed when already seen, without fetching the changelog", async () => {
     const counts = setup({ seen: true });
     renderCard();
