@@ -2,8 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import type { BudgetOwner, BudgetReport } from "../../api/types";
-import { budgetReportFixture, JOINT_OWNER, lockFixture, OTHER_OWNER } from "../../test/fixtures";
+import type { BudgetOwner, BudgetReport, CarryHistory } from "../../api/types";
+import { budgetReportFixture, carryHistoryFixture, JOINT_OWNER, lockFixture, OTHER_OWNER } from "../../test/fixtures";
 import { renderWithProviders } from "../../test/render";
 import { server } from "../../test/server";
 import { useMonth } from "../../shell/MonthContext";
@@ -14,6 +14,8 @@ type Body = Record<string, unknown>;
 let reportRequests: URLSearchParams[];
 let lockGets: number;
 let caps: Body[];
+let plans: Body[];
+let history: () => CarryHistory;
 let defaults: Body[];
 let copies: Body[];
 let locks: Body[];
@@ -82,6 +84,8 @@ beforeEach(() => {
   reportRequests = [];
   lockGets = 0;
   caps = [];
+  plans = [];
+  history = () => carryHistoryFixture();
   defaults = [];
   copies = [];
   locks = [];
@@ -99,6 +103,11 @@ beforeEach(() => {
     http.get("/api/antiforgery/token", () => HttpResponse.json({ token: "t" })),
     http.post("/api/budget/cap", async ({ request }) => {
       caps.push((await request.json()) as Body);
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.get("/api/budget/carry-history", () => HttpResponse.json(history())),
+    http.post("/api/budget/carry-plan", async ({ request }) => {
+      plans.push((await request.json()) as Body);
       return new HttpResponse(null, { status: 204 });
     }),
     http.post("/api/budget/default", async ({ request }) => {
@@ -259,11 +268,11 @@ describe("PlanTab", () => {
       await userEvent.tab();
       await waitFor(() => expect(caps).toHaveLength(1));
       await userEvent.click(sheet().getByRole("switch", { name: "Roll over leftover" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+      await waitFor(() => expect(plans).toHaveLength(1));
       release();
-      await waitFor(() => expect(caps).toHaveLength(2));
-      expect(caps[1]).toEqual({ categoryId: 3, year: 2026, month: 11, limit: 700, enableCarryOver: true, ownerId: null });
+      expect(plans[0]).toMatchObject({ categoryId: 3, year: 2026, month: 11, limit: 700, mode: "Fresh", keepStart: false, ownerId: null });
       await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
-      expect(sheet().getByRole("switch", { name: "Roll over leftover" })).toHaveAttribute("aria-checked", "true");
     });
 
     test("switching month mid-save, then editing the same row, posts the new month", async () => {
@@ -396,15 +405,80 @@ describe("PlanTab", () => {
     });
   });
 
-  test("toggling Carry on Groceries posts enableCarryOver true", async () => {
+  const rolloverDialog = () => screen.findByRole("dialog", { name: "Roll over leftover · Groceries" });
+
+  test("switching roll-over on opens the history sheet; Cancel leaves it off and posts nothing", async () => {
     setup();
     await loaded();
     await open("Groceries");
     await userEvent.click(sheet().getByRole("switch", { name: "Roll over leftover" }));
-    await waitFor(() => expect(caps).toHaveLength(1));
-    expect(caps[0]).toEqual({ categoryId: 3, year: 2026, month: 11, limit: 600, enableCarryOver: true, ownerId: null });
-    await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
+    const dlg = within(await rolloverDialog());
+    await userEvent.click(await dlg.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Roll over leftover/ })).not.toBeInTheDocument());
+    expect(sheet().getByRole("switch", { name: "Roll over leftover" })).toHaveAttribute("aria-checked", "false");
+    expect(caps).toEqual([]);
+    expect(plans).toEqual([]);
+  });
+
+  test("Turn on posts carry-plan with the limit and Fresh, closes, and the switch shows on", async () => {
+    setup();
+    await loaded();
+    await open("Groceries");
+    await userEvent.click(sheet().getByRole("switch", { name: "Roll over leftover" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+    await waitFor(() => expect(plans).toHaveLength(1));
+    expect(plans[0]).toMatchObject({ categoryId: 3, year: 2026, month: 11, limit: 600, mode: "Fresh", keepStart: false, ownerId: null });
+    expect(caps).toEqual([]);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Roll over leftover ·/ })).not.toBeInTheDocument());
     expect(sheet().getByRole("switch", { name: "Roll over leftover" })).toHaveAttribute("aria-checked", "true");
+    await waitFor(() => expect(statusLine()).toHaveTextContent("All changes saved"));
+  });
+
+  test("Turn on twice posts once", async () => {
+    server.use(
+      http.post("/api/budget/carry-plan", async ({ request }) => {
+        plans.push((await request.json()) as Body);
+        await new Promise((r) => setTimeout(r, 50));
+        return new HttpResponse(null, { status: 204 });
+      }),
+    );
+    setup();
+    await loaded();
+    await open("Groceries");
+    await userEvent.click(sheet().getByRole("switch", { name: "Roll over leftover" }));
+    const turnOn = await screen.findByRole("button", { name: "Turn on" });
+    await userEvent.click(turnOn);
+    await userEvent.click(turnOn);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Roll over leftover ·/ })).not.toBeInTheDocument());
+    expect(plans).toHaveLength(1);
+  });
+
+  test("Change opens the sheet in keepStart mode", async () => {
+    history = () => {
+      const h = carryHistoryFixture();
+      return { ...h, prefill: { ...h.prefill, keepStart: true } };
+    };
+    setup();
+    await loaded();
+    await open("Dining");
+    await userEvent.click(sheet().getByRole("button", { name: /rolled over · Change/ }));
+    expect(await screen.findByRole("button", { name: "Save" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull();
+  });
+
+  test("a 400 from carry-plan toasts its detail and keeps the sheet open", async () => {
+    server.use(
+      http.post("/api/budget/carry-plan", () =>
+        HttpResponse.json({ detail: "Pick at least one month." }, { status: 400 }),
+      ),
+    );
+    setup();
+    await loaded();
+    await open("Groceries");
+    await userEvent.click(sheet().getByRole("switch", { name: "Roll over leftover" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Turn on" }));
+    expect(await screen.findByText("Pick at least one month.")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Roll over leftover · Groceries" })).toBeInTheDocument();
   });
 
   test("save 400 'Budget can't be negative.' toasts verbatim and shows 'Couldn't save'", async () => {

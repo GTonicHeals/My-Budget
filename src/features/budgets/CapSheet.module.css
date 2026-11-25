@@ -9,6 +9,10 @@
 .switch:disabled { cursor: default; }
 .switch:disabled .switchText, .switch:disabled .track { opacity: 0.45; }
 .switch:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 8px; }
+.rolloverChange { display: block; width: 100%; min-height: 44px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--ink-2); font: 400 var(--t-small) var(--font-ui); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; }
+.rolloverChange:disabled { cursor: default; opacity: 0.45; }
+.rolloverChange:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: 8px; }
+.rolloverChangeLink { color: var(--ink); font-weight: 600; text-decoration: underline; }
 .switchText { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .switchLabel { color: var(--ink); }
 .switchDetail { font-size: var(--t-small); color: var(--ink-2); font-variant-numeric: tabular-nums; }

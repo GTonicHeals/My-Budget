@@ -93,6 +93,11 @@ export function rolledOverText(r: BudgetReportRow, d: CapDraft): string | null {
   return `${r.carryOverMinor > 0 ? "+" : MINUS}${money(Math.abs(r.carryOverMinor))} rolled over`;
 }
 
+/** The Change row under an on roll-over switch: "+$230 rolled over · Change", or "Nothing rolled over · Change". */
+export function changeRowText(r: BudgetReportRow, d: CapDraft): string {
+  return `${rolledOverText(r, d) ?? "Nothing rolled over"} · Change`;
+}
+
 export function isPinned(r: BudgetReportRow, d: CapDraft): boolean {
   return r.defaultBudgetMinor > 0 && r.defaultBudgetMinor === limitMinorOf(d);
 }

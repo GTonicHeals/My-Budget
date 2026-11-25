@@ -5,7 +5,7 @@ import { MoneyField } from "../../ui/MoneyField";
 import { ProgressBar } from "../../ui/ProgressBar";
 import { Sheet } from "../../ui/Sheet";
 import styles from "./CapSheet.module.css";
-import { isPinned, limitMinorOf, rolledOverText, rowView, weeklyLine, type CapDraft } from "./plan";
+import { changeRowText, isPinned, limitMinorOf, rowView, weeklyLine, type CapDraft } from "./plan";
 
 interface Props {
   /** The row being edited; null keeps the sheet closed. */
@@ -19,12 +19,18 @@ interface Props {
   status?: ReactNode;
   onDraft: (id: number, d: CapDraft) => void;
   onCommit: (id: number) => void;
+  /** Turning roll-over off. */
   onCarry: (id: number, carry: boolean) => void;
+  /** Turning roll-over on: opens the history picker rather than saving. */
+  onCarryOn: (id: number) => void;
+  /** Re-opens the history picker for a category whose roll-over is already on. */
+  onCarryChange: (id: number) => void;
   onPin: (id: number) => void;
   onWeekly: (id: number, showWeekly: boolean) => void;
   onClose: () => void;
 }
 
+const CHANGE = "Change";
 const money = (minor: number) => formatMoney(minor, { cents: "auto" });
 
 function Switch({
@@ -92,6 +98,8 @@ function Body({
   onDraft,
   onCommit,
   onCarry,
+  onCarryOn,
+  onCarryChange,
   onPin,
   onWeekly,
 }: Omit<Props, "row" | "draft" | "onClose"> & { row: BudgetReportRow; d: CapDraft }) {
@@ -132,11 +140,21 @@ function Body({
         />
         <Switch
           label="Roll over leftover"
-          detail={rolledOverText(r, d)}
           checked={d.carry}
           disabled={!canEdit || amount === 0}
-          onToggle={() => onCarry(id, !d.carry)}
+          onToggle={() => (d.carry ? onCarry(id, false) : onCarryOn(id))}
         />
+        {d.carry && (
+          <button
+            type="button"
+            className={styles.rolloverChange}
+            disabled={!canEdit}
+            onClick={() => onCarryChange(id)}
+          >
+            {changeRowText(r, d).slice(0, -CHANGE.length)}
+            <span className={styles.rolloverChangeLink}>{CHANGE}</span>
+          </button>
+        )}
         <Switch
           label="Show weekly"
           // The weekly line needs a monthly cap to split; say so rather than silently showing nothing.

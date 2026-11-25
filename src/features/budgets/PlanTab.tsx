@@ -8,6 +8,7 @@ import {
   useBudgetReport,
   useCopyPrevious,
   useSetBudgetLock,
+  useSaveCarryPlan,
   useSetCap,
   useSetCategoryWeekly,
   useSetDefault,
@@ -25,6 +26,7 @@ import { CapSheet } from "./CapSheet";
 import { CapSummary } from "./CapSummary";
 import { CapTable } from "./CapTable";
 import { LockBanner } from "./LockBanner";
+import { RolloverSheet, type RolloverChoice } from "./RolloverSheet";
 import {
   draftOf,
   effectiveMinor,
@@ -85,6 +87,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
   const canEdit = report?.canEdit ?? false;
 
   const setCap = useSetCap();
+  const saveCarryPlan = useSaveCarryPlan();
   const setDefault = useSetDefault();
   const setWeekly = useSetCategoryWeekly();
   const copyPrev = useCopyPrevious();
@@ -105,10 +108,13 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
   const [status, setStatus] = useState<SaveStatus>("idle");
   /** The category whose budget sheet is open. */
   const [openId, setOpenId] = useState<number | null>(null);
+  /** The category whose roll-over history picker is open. */
+  const [rolloverFor, setRolloverFor] = useState<number | null>(null);
   const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   if (draftScope !== scope) {
     setDraftScope(scope);
     setOpenId(null);
+    setRolloverFor(null);
     setDrafts({});
     draftsRef.current = {};
     requeued.current.clear();
@@ -126,6 +132,7 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
   const pinning = useRef(false);
   const copying = useRef(false);
   const locking = useRef(false);
+  const rolling = useRef(false);
 
   function reportError(err: unknown, what: string) {
     if (err instanceof ApiError) {
@@ -215,6 +222,51 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
     const d = { ...draftFor(r), carry };
     updateDrafts((prev) => ({ ...prev, [id]: d }));
     void commit(id, d);
+  }
+
+  async function confirmRollover(id: number, choice: RolloverChoice) {
+    const r = rowById(id);
+    if (!r || !canEdit || rolling.current) return;
+    const d = draftFor(r);
+    const limit = parseLimit(d.limit);
+    if (!limit) {
+      toast.error("Set a budget before turning on roll-over.");
+      return;
+    }
+    rolling.current = true;
+    const startedIn = scope;
+    const key = reportKey;
+    clearTimeout(savedTimer.current);
+    setStatus("saving");
+    try {
+      await saveCarryPlan.mutateAsync({
+        categoryId: id,
+        year,
+        month,
+        mode: choice.mode,
+        rangeFrom: choice.rangeFrom,
+        rangeTo: choice.rangeTo,
+        months: choice.months,
+        limitDollars: limit,
+        keepStart: choice.keepStart,
+        ownerId,
+      });
+      // The refetch after the save brings the exact carried amount; show the switch on meanwhile.
+      qc.setQueryData<BudgetReport>(key, (old) =>
+        old && { ...old, rows: old.rows.map((x) => (x.categoryId === id ? { ...x, carryOverEnabled: true } : x)) },
+      );
+      dropDraft(id, undefined, startedIn);
+      if (startedIn === scopeRef.current) {
+        setRolloverFor(null);
+        setStatus("saved");
+        savedTimer.current = setTimeout(() => setStatus((s) => (s === "saved" ? "idle" : s)), SAVED_MS);
+      }
+    } catch (err) {
+      if (startedIn === scopeRef.current) setStatus("error");
+      reportError(err, "turn on roll-over");
+    } finally {
+      rolling.current = false;
+    }
   }
 
   async function pin(id: number) {
@@ -367,10 +419,25 @@ export function PlanTab({ owner, search, onNewCategory }: Props) {
         onDraft={(id, d) => updateDrafts((p) => ({ ...p, [id]: d }))}
         onCommit={(id) => void commit(id)}
         onCarry={onCarry}
+        onCarryOn={setRolloverFor}
+        onCarryChange={setRolloverFor}
         onPin={(id) => void pin(id)}
         onWeekly={(id, on) => void toggleWeekly(id, on)}
         onClose={() => setOpenId(null)}
       />
+      {openRow && (
+        <RolloverSheet
+          open={rolloverFor === openRow.categoryId}
+          categoryId={openRow.categoryId}
+          categoryName={openRow.categoryName}
+          year={year}
+          month={month}
+          ownerId={ownerId}
+          busy={saveCarryPlan.isPending}
+          onCancel={() => setRolloverFor(null)}
+          onConfirm={(choice) => void confirmRollover(openRow.categoryId, choice)}
+        />
+      )}
     </div>
   );
 }

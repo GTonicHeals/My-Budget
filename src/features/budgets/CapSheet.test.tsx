@@ -18,7 +18,7 @@ function setup({
   draft,
   rowOver,
 }: { id?: number; canEdit?: boolean; pinBusy?: boolean; weeklyEditable?: boolean; draft?: CapDraft; rowOver?: Partial<BudgetReportRow> } = {}) {
-  const spies = { onDraft: vi.fn(), onCommit: vi.fn(), onCarry: vi.fn(), onPin: vi.fn(), onWeekly: vi.fn(), onClose: vi.fn() };
+  const spies = { onDraft: vi.fn(), onCommit: vi.fn(), onCarry: vi.fn(), onCarryOn: vi.fn(), onCarryChange: vi.fn(), onPin: vi.fn(), onWeekly: vi.fn(), onClose: vi.fn() };
   function Harness() {
     const row: BudgetReportRow = { ...byId(id), ...rowOver };
     const [d, setD] = useState<CapDraft>(draft ?? draftOf(row));
@@ -66,10 +66,46 @@ describe("CapSheet", () => {
     expect(s.onCommit).toHaveBeenCalledWith(5);
   });
 
-  it("carry switch calls onCarry", async () => {
+  it("turning roll-over on calls onCarryOn, not onCarry", async () => {
     const s = setup();
     await userEvent.click(dialog().getByRole("switch", { name: "Roll over leftover" }));
-    expect(s.onCarry).toHaveBeenCalledWith(3, true);
+    expect(s.onCarryOn).toHaveBeenCalledWith(3);
+    expect(s.onCarry).not.toHaveBeenCalled();
+  });
+
+  it("turning it off still calls onCarry(id, false)", async () => {
+    const s = setup({ id: 5 });
+    await userEvent.click(dialog().getByRole("switch", { name: "Roll over leftover" }));
+    expect(s.onCarry).toHaveBeenCalledWith(5, false);
+    expect(s.onCarryOn).not.toHaveBeenCalled();
+  });
+
+  it("has no Change row while roll-over is off", () => {
+    setup();
+    expect(dialog().queryByRole("button", { name: /Change/ })).toBeNull();
+  });
+
+  it("Change row shows the rolled-over amount and calls onCarryChange", async () => {
+    const s = setup({ id: 5 });
+    await userEvent.click(dialog().getByRole("button", { name: "−$50 rolled over · Change" }));
+    expect(s.onCarryChange).toHaveBeenCalledWith(5);
+  });
+
+  it("Change row says Nothing rolled over at zero", () => {
+    setup({ id: 5, rowOver: { carryOverMinor: 0 } });
+    expect(dialog().getByRole("button", { name: "Nothing rolled over · Change" })).toBeInTheDocument();
+  });
+
+  it("Change row sits between the roll-over and weekly switches", () => {
+    setup({ id: 5 });
+    const list = dialog().getByRole("switch", { name: "Roll over leftover" }).parentElement!;
+    const labels = Array.from(list.children).map((el) => el.getAttribute("aria-label") ?? el.textContent);
+    expect(labels).toEqual(["Repeat every month", "Roll over leftover", "−$50 rolled over · Change", "Show weekly"]);
+  });
+
+  it("Change row is disabled read-only", () => {
+    setup({ id: 5, canEdit: false });
+    expect(dialog().getByRole("button", { name: "−$50 rolled over · Change" })).toBeDisabled();
   });
 
   it("carry is disabled with no cap", () => {
@@ -124,11 +160,6 @@ describe("CapSheet", () => {
     setup({ id: 4, draft: { limit: "120", carry: false } });
     expect(dialog().getByRole("switch", { name: "Repeat every month" })).toHaveAttribute("aria-checked", "false");
     expect(dialog().getByText("Default $100")).toBeInTheDocument();
-  });
-
-  it("shows the rolled-over amount under the carry switch", () => {
-    setup({ id: 5 });
-    expect(dialog().getByText("−$50 rolled over")).toBeInTheDocument();
   });
 
   it("weekly breakdown carries the basis and pace", () => {
