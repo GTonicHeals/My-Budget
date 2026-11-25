@@ -1,0 +1,16 @@
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--logo-size) * 0.34);
+  color: var(--ink);
+  line-height: 1;
+}
+.tile { display: block; flex-shrink: 0; }
+.word {
+  font-family: var(--font-ui);
+  font-weight: 600;
+  font-size: calc(var(--logo-size) * 0.88);
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+}
+.stop { color: var(--pos); }
