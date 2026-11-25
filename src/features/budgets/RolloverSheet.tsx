@@ -62,7 +62,11 @@ export function RolloverSheet({ open, categoryName, ...rest }: Props) {
 function Loader(props: Shared) {
   const { categoryId, year, month, ownerId } = props;
   const first = useCarryHistory(categoryId, year, month, ownerId, null);
-  if (first.data) return <Picker key={`${categoryId}-${year}-${month}`} history={first.data} {...props} />;
+  // The prefill depends on the month's roll-over flag, which may have changed since the cached copy:
+  // start only from history fetched since the sheet opened. Once started, later refetches don't reset it.
+  const [ready, setReady] = useState(false);
+  if (!ready && first.data && first.isFetchedAfterMount && !first.isError) setReady(true);
+  if (ready && first.data) return <Picker key={`${categoryId}-${year}-${month}`} history={first.data} {...props} />;
   const failed = first.isError && !isAuthRedirect(first.error);
   return (
     <div className={styles.rolloverBody}>
@@ -91,7 +95,8 @@ interface OlderPage {
 }
 
 function Picker({ history, categoryId, year, month, ownerId, busy, onCancel, onConfirm }: Shared & { history: CarryHistory }) {
-  const { prefill } = history;
+  // One prefill for the whole session, so keepStart, auto months and the label match the picks.
+  const [prefill] = useState(() => history.prefill);
   const auto = prefill.keepStart ? prefill.autoMonths : [];
 
   const [mode, setMode] = useState<CarryMode>(prefill.mode);
@@ -162,7 +167,9 @@ function Picker({ history, categoryId, year, month, ownerId, busy, onCancel, onC
       const k = monthKey(m);
       const prev = rangeSel.get(k);
       const f = facts.get(k);
-      const t = prev ?? (f ? treatmentOf(f) : "Count");
+      // Range ends are limited to months with facts (see RangeSelects), so a month without either is skipped.
+      if (!prev && !f) continue;
+      const t = prev ?? treatmentOf(f!);
       if (t === null) {
         // Held as Ignore until answered; dismissing the prompt leaves it that way.
         next.set(k, "Ignore");
@@ -210,7 +217,12 @@ function Picker({ history, categoryId, year, month, ownerId, busy, onCancel, onC
     onConfirm({ mode, keepStart: prefill.keepStart, ...toPayload(mode, sel, range) });
   }
 
-  const inRange = range ? loaded.filter((m) => indexOf(m) >= indexOf(range.from) && indexOf(m) <= indexOf(range.to)) : [];
+  // Every month the range covers that we know about, loaded or from the saved picks, so the rows add up to Brings in.
+  const inRange = range
+    ? [...facts.values()]
+        .filter((m) => indexOf(m) >= indexOf(range.from) && indexOf(m) <= indexOf(range.to))
+        .sort((a, b) => indexOf(b) - indexOf(a))
+    : [];
 
   return (
     <div className={styles.rolloverBody}>
@@ -229,7 +241,7 @@ function Picker({ history, categoryId, year, month, ownerId, busy, onCancel, onC
 
       {mode === "Range" && (
         <>
-          {range && <RangeSelects range={range} loaded={loaded} onChange={applyRange} />}
+          {range && <RangeSelects range={range} facts={facts} onChange={applyRange} />}
           <ul className={styles.rolloverList}>
             {inRange.map((m) => (
               <ReadRow key={monthKey(m)} m={m} text={amountText(m, rangeSel.get(monthKey(m)))} tag={m.hasBudget ? null : "No budget"} />
@@ -260,7 +272,8 @@ function Picker({ history, categoryId, year, month, ownerId, busy, onCancel, onC
       <Footer
         total={total}
         confirmLabel={prefill.keepStart ? "Save" : "Turn on"}
-        disabled={busy}
+        // A range needs both ends; with nothing loaded there is none to pick.
+        disabled={busy || (mode === "Range" && !range)}
         onCancel={onCancel}
         onConfirm={confirm}
       />
@@ -306,31 +319,47 @@ function ReadRow({ m, text, tag }: { m: CarryHistoryMonth; text: string; tag: st
   );
 }
 
-function RangeSelects({ range, loaded, onChange }: { range: Range; loaded: CarryHistoryMonth[]; onChange(a: YearMonth, b: YearMonth): void }) {
+function RangeSelects({
+  range,
+  facts,
+  onChange,
+}: {
+  range: Range;
+  facts: ReadonlyMap<string, CarryHistoryMonth>;
+  onChange(a: YearMonth, b: YearMonth): void;
+}) {
   const fromId = useId();
   const toId = useId();
-  // Options are the loaded months, plus a saved range end that is older than what is loaded.
-  const keys = new Set(loaded.map(monthKey));
-  keys.add(monthKey(range.from));
-  keys.add(monthKey(range.to));
-  const options = [...keys].sort().reverse();
-  const opts = options.map((k) => (
-    <option key={k} value={k}>
-      {monthLabel(parseKey(k))}
-    </option>
-  ));
+  // Each end may only move to a month whose range with the other end is all known months (loaded or
+  // saved), so every month saved was shown and, if it had no budget, asked about.
+  const covered = (a: YearMonth, b: YearMonth) => {
+    const [lo, hi] = indexOf(a) <= indexOf(b) ? [a, b] : [b, a];
+    return monthsBetween(lo, hi).every((m) => facts.has(monthKey(m)));
+  };
+  const optionsFor = (other: YearMonth, self: YearMonth) => {
+    const keys = new Set([...facts.values()].filter((m) => covered(m, other)).map(monthKey));
+    keys.add(monthKey(self));
+    return [...keys]
+      .sort()
+      .reverse()
+      .map((k) => (
+        <option key={k} value={k}>
+          {monthLabel(parseKey(k))}
+        </option>
+      ));
+  };
   return (
     <div className={styles.rolloverRange}>
       <label className={styles.rolloverField} htmlFor={fromId}>
         <span>From</span>
         <select id={fromId} value={monthKey(range.from)} onChange={(e) => onChange(parseKey(e.target.value), range.to)}>
-          {opts}
+          {optionsFor(range.to, range.from)}
         </select>
       </label>
       <label className={styles.rolloverField} htmlFor={toId}>
         <span>To</span>
         <select id={toId} value={monthKey(range.to)} onChange={(e) => onChange(range.from, parseKey(e.target.value))}>
-          {opts}
+          {optionsFor(range.from, range.to)}
         </select>
       </label>
     </div>

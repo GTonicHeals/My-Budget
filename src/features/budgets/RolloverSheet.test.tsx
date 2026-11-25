@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CarryHistory, CarryHistoryMonth } from "../../api/types";
@@ -309,5 +310,119 @@ describe("RolloverSheet", () => {
     );
     await loaded();
     expect(sheet().getByRole("button", { name: "Turn on" })).toBeDisabled();
+  });
+
+  it("reopening waits for fresh history instead of a cached prefill", async () => {
+    const base = carryHistoryFixture();
+    const [oct, sep, aug, jul] = base.months;
+    // Prefill A: Change on a kept start (Save, auto months).
+    const a: CarryHistory = {
+      months: [aug, jul],
+      hasOlder: false,
+      prefill: { ...base.prefill, start: { year: 2026, month: 9 }, keepStart: true, autoMonths: [oct, sep] },
+    };
+    // Prefill B: roll-over was turned off and on again; Start moves, Oct pre-ticked.
+    const b: CarryHistory = {
+      ...base,
+      prefill: { ...base.prefill, mode: "Pick", picks: [{ year: 2026, month: 10, treatment: "Count" }], pickFacts: [oct], autoMonths: [] },
+    };
+    let current = a;
+    let release: () => void = () => {};
+    server.use(
+      http.get("/api/budget/carry-history", async () => {
+        const body = current;
+        if (body === b) await new Promise<void>((r) => (release = r));
+        return HttpResponse.json(body);
+      }),
+    );
+    function Harness() {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Reopen
+          </button>
+          <RolloverSheet open={open} categoryId={3} categoryName="Groceries" year={2026} month={11} ownerId={null} busy={false} onCancel={() => setOpen(false)} onConfirm={vi.fn()} />
+        </>
+      );
+    }
+    renderWithProviders(<Harness />);
+    expect(await sheet().findByRole("button", { name: "Save" })).toBeInTheDocument();
+    await userEvent.click(sheet().getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    current = b;
+    await userEvent.click(screen.getByRole("button", { name: "Reopen" }));
+    expect(sheet().queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(sheet().getByRole("button", { name: "Turn on" })).toBeDisabled();
+    release();
+    expect(await sheet().findByRole("button", { name: "Pick months" })).toHaveAttribute("aria-pressed", "true");
+    expect(box("Oct 2026")).toHaveAttribute("aria-checked", "true");
+    expect(sheet().getByRole("button", { name: "Turn on" })).toBeEnabled();
+    expect(sheet().queryByText("Counting automatically")).not.toBeInTheDocument();
+  });
+
+  it("focus lands on Go negative when the prompt opens", async () => {
+    setup();
+    await pickMode();
+    await userEvent.click(box("Jul 2026"));
+    const dlg = within(await prompt());
+    await waitFor(() => expect(dlg.getByRole("button", { name: "Go negative" })).toHaveFocus());
+  });
+
+  it("Month range with nothing loaded can't be confirmed", async () => {
+    setup({ history: { ...carryHistoryFixture(), months: [] } });
+    await userEvent.click(await loaded());
+    await userEvent.click(sheet().getByRole("button", { name: "Month range" }));
+    expect(sheet().getByRole("button", { name: "Turn on" })).toBeDisabled();
+    await userEvent.click(sheet().getByRole("button", { name: "Start fresh" }));
+    expect(sheet().getByRole("button", { name: "Turn on" })).toBeEnabled();
+  });
+
+  it("a saved range older than the loaded months only offers months it can show, and lists them", async () => {
+    const base = carryHistoryFixture();
+    const saved = [fact(2026, 1, 10000, 5000), fact(2026, 2, 10000, 7000), fact(2026, 3, null, 2000)];
+    const { onConfirm } = setup({
+      history: {
+        ...base,
+        prefill: {
+          ...base.prefill,
+          mode: "Range",
+          rangeFrom: { year: 2026, month: 1 },
+          rangeTo: { year: 2026, month: 3 },
+          picks: [
+            { year: 2026, month: 1, treatment: "Count" },
+            { year: 2026, month: 2, treatment: "Count" },
+            { year: 2026, month: 3, treatment: "Count" },
+          ],
+          pickFacts: saved,
+          autoMonths: [],
+        },
+      },
+    });
+    expect(await sheet().findByRole("button", { name: "Month range" })).toHaveAttribute("aria-pressed", "true");
+    const optionsOf = (label: string) =>
+      within(sheet().getByLabelText(label))
+        .getAllByRole("option")
+        .map((o) => o.textContent);
+    // Apr to Jun 2026 aren't loaded, so the range can't reach the loaded months yet.
+    expect(optionsOf("To")).toEqual(["Mar 2026", "Feb 2026", "Jan 2026"]);
+    expect(optionsOf("From")).toEqual(["Mar 2026", "Feb 2026", "Jan 2026"]);
+    expect(sheet().getByText("+$50")).toBeInTheDocument();
+    expect(sheet().getByText("+$30")).toBeInTheDocument();
+    expect(sheet().getByText("−$20 · counted")).toBeInTheDocument();
+    expect(sheet().getByText("Brings in: +$60")).toBeInTheDocument();
+    await userEvent.selectOptions(sheet().getByLabelText("To"), "Feb 2026");
+    expect(sheet().getByText("Brings in: +$80")).toBeInTheDocument();
+    await userEvent.click(sheet().getByRole("button", { name: "Turn on" }));
+    expect(onConfirm).toHaveBeenCalledWith({
+      mode: "Range",
+      keepStart: false,
+      rangeFrom: { year: 2026, month: 1 },
+      rangeTo: { year: 2026, month: 2 },
+      months: [
+        { year: 2026, month: 1, treatment: "Count" },
+        { year: 2026, month: 2, treatment: "Count" },
+      ],
+    });
   });
 });

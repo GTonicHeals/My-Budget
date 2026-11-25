@@ -20,7 +20,15 @@ export function NoBudgetPrompt({ month, onChoose, onDismiss }: Props) {
     <AlertDialog.Root open={month !== null} onOpenChange={(o) => !o && onDismiss()}>
       <AlertDialog.Portal>
         <AlertDialog.Overlay className={styles.rolloverOverlay} />
-        <AlertDialog.Content className={styles.rolloverPrompt} aria-describedby={undefined}>
+        <AlertDialog.Content
+          className={styles.rolloverPrompt}
+          aria-describedby={undefined}
+          // There is no AlertDialog.Cancel (it would also fire onDismiss after a choice), so focus the first choice.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            (e.currentTarget as HTMLElement).querySelector<HTMLElement>("button")?.focus();
+          }}
+        >
           {month && (
             <>
               <AlertDialog.Title className={styles.rolloverPromptText}>
