@@ -52,6 +52,16 @@ describe("IncomeRiver", () => {
     expect(screen.getByText(/more than you earned in November/)).toBeInTheDocument();
   });
 
+  it("drops a stale selection when the month changes", () => {
+    const { rerender } = render(<IncomeRiver month={monthFixture()} />);
+    fireEvent.click(screen.getByRole("button", { name: /^Kept/ }));
+    expect(screen.getByText("So far")).toBeInTheDocument();
+    rerender(<IncomeRiver month={{ ...monthFixture(), incomeMinor: 100000 }} />);
+    expect(screen.getByText(/more than you earned in November/)).toBeInTheDocument();
+    for (const b of screen.getAllByRole("button")) expect(b).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: /^Essentials/ })).toHaveStyle({ opacity: "1" });
+  });
+
   it("renders nothing without income or spending", () => {
     const { container } = render(<IncomeRiver month={emptyMonthFixture()} />);
     expect(container).toBeEmptyDOMElement();

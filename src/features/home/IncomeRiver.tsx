@@ -9,9 +9,10 @@ const pctText = (s: RiverStream) => (s.pct === null ? null : s.pct === 0 && s.am
 
 export function IncomeRiver({ month }: { month: BudgetMonth }) {
   const uid = useId();
-  const [selected, setSelected] = useState<StreamKey | null>(null);
+  const [picked, setSelected] = useState<StreamKey | null>(null);
   const model = riverModel(month);
   if (!model) return null;
+  const selected = picked && model.streams.some((s) => s.key === picked) ? picked : null;
 
   const layout = layoutRiver(model);
   const { nodeX, nodeW, srcX } = RIVER;
