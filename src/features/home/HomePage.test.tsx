@@ -78,6 +78,7 @@ describe("HomePage", () => {
     expect(await screen.findByLabelText("Budget summary")).toBeInTheDocument();
     expect(await screen.findByText("Spending by month")).toBeInTheDocument();
     expect(screen.getByLabelText("Insight")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Where your income flowed" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Essentials" })).toBeInTheDocument();
     expect(await screen.findByText("Internet")).toBeInTheDocument();
   });

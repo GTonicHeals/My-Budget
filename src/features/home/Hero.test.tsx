@@ -123,11 +123,8 @@ describe("Hero", () => {
     expect(container.textContent).not.toContain("unbudgeted");
   });
 
-  it("stat row has exactly the four stats and no caption text", () => {
-    const { container } = render(hero());
-    const totals = screen.getByLabelText("Month totals");
-    for (const l of ["Income", "Budgeted", "Spent", "Net"]) expect(screen.getByText(l)).toBeInTheDocument();
-    expect(totals.children).toHaveLength(4);
-    expect(container.textContent).not.toMatch(/received this month|across|of budget|nothing in or out|scheduled/);
+  it("no longer renders the month totals row", () => {
+    render(hero());
+    expect(screen.queryByLabelText("Month totals")).toBeNull();
   });
 });

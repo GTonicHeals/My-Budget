@@ -3,7 +3,6 @@ import type { BudgetMonth } from "../../api/types";
 import { formatMoney, plural } from "../../ui/format";
 import { Button } from "../../ui/Button";
 import { ProgressBar } from "../../ui/ProgressBar";
-import { StatRow } from "../../ui/Stat";
 import type { monthTiming } from "./timing";
 import styles from "./Hero.module.css";
 
@@ -14,13 +13,12 @@ interface HeroProps {
   onSetUpBudgets(): void;
 }
 
-const money = (minor: number, sign = false) => formatMoney(minor, { cents: "auto", sign });
+const money = (minor: number) => formatMoney(minor, { cents: "auto" });
 
 export function Hero({ month, timing, readOnly, onSetUpBudgets }: HeroProps) {
   const budgeted = month.budgetedMinor;
   const spent = month.spentMinor;
   const left = month.leftToSpendMinor;
-  const net = month.netMinor;
   const unbudgeted = month.unbudgetedSpentMinor || 0;
   const hasBudget = budgeted > 0;
   const over = hasBudget && left < 0;
@@ -73,15 +71,6 @@ export function Hero({ month, timing, readOnly, onSetUpBudgets }: HeroProps) {
           )}
         </p>
       )}
-      <StatRow
-        label="Month totals"
-        stats={[
-          { label: "Income", value: money(month.incomeMinor) },
-          { label: "Budgeted", value: money(budgeted) },
-          { label: "Spent", value: money(spent) },
-          { label: "Net", value: money(net, true), tone: net > 0 ? "pos" : net < 0 ? "over" : undefined },
-        ]}
-      />
     </section>
   );
 }

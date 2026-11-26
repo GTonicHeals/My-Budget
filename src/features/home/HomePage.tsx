@@ -12,6 +12,7 @@ import { CategoryActivitySheet } from "./CategoryActivitySheet";
 import { ContextSwitcher } from "./ContextSwitcher";
 import { JointLabel } from "./JointLabel";
 import { Hero } from "./Hero";
+import { IncomeRiver } from "./IncomeRiver";
 import { InsightCard } from "./InsightCard";
 import { TrendCard } from "./TrendCard";
 import { UpcomingBills } from "./UpcomingBills";
@@ -140,6 +141,7 @@ function HomeContent({ owners, owner, joint, onChangeOwner }: ContentProps) {
     body = (
       <div className={styles.stack}>
         <Hero month={data} timing={timing} readOnly={readOnly} onSetUpBudgets={setUp} />
+        <IncomeRiver month={data} />
         <TrendCard isSelf={isSelf} />
         {insight && (
           <InsightCard
