@@ -161,6 +161,18 @@ describe("TransactionSheet", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  test("add: a comma decimal ('10,50', iOS comma-locale keypad) posts amount 10.5", async () => {
+    const u = user();
+    renderWithProviders(<Harness />);
+    await categoriesLoaded();
+    const amt = screen.getByLabelText("Amount");
+    expect(amt).toHaveAttribute("type", "text");
+    expect(amt).toHaveAttribute("inputmode", "decimal");
+    await fillAndSubmit(u, "10,50");
+    expect(await screen.findByText("Added $10.50")).toBeInTheDocument();
+    expect(sent[0].body).toMatchObject({ amount: 10.5 });
+  });
+
   test("add: '', '0' and '-5' toast 'Enter a positive amount.' and never POST", async () => {
     const u = user();
     renderWithProviders(<Harness />);
@@ -224,7 +236,7 @@ describe("TransactionSheet", () => {
     const row = txnPageFixture().items[0];
     renderWithProviders(<Harness editing={row} joint={[JOINT_OWNER]} />);
     expect(await screen.findByRole("heading", { name: "Edit transaction" })).toBeInTheDocument();
-    expect(screen.getByLabelText("Amount")).toHaveValue(41.2);
+    expect(screen.getByLabelText("Amount")).toHaveValue("41.2");
     expect(screen.getByLabelText("Date")).toHaveValue("2026-11-18");
     expect(screen.getByLabelText("Note (optional)")).toHaveValue("Weekly shop");
     expect(screen.getByLabelText("Budget")).toBeDisabled();

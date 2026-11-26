@@ -127,7 +127,7 @@ describe("RecurringSheet", () => {
     const u = user();
     renderWithProviders(<Harness editing={recurringFixture().items[0]} />);
     expect(await screen.findByLabelText("Category")).toHaveValue("10");
-    expect(screen.getByLabelText("Percent (%)")).toHaveValue(10);
+    expect(screen.getByLabelText("Percent (%)")).toHaveValue("10");
     expect(screen.getByLabelText("Savings account")).toHaveValue("7");
     await u.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(sent).toHaveLength(1));

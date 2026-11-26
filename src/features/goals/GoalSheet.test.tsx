@@ -86,7 +86,7 @@ describe("GoalSheet", () => {
     expect(screen.getByText("Edit Emergency fund")).toBeInTheDocument();
     expect(screen.getByLabelText("Goal name")).toHaveValue("Emergency fund");
     const target = screen.getByLabelText(/Target/);
-    expect(target).toHaveValue(10000);
+    expect(target).toHaveValue("10000");
     await u.clear(target);
     await u.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Saved")).toBeInTheDocument();
@@ -147,7 +147,7 @@ describe("GoalSheet", () => {
     expect(screen.getByText("Edit entry · Emergency fund")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Withdraw" })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: "Deposit" })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByLabelText("Amount")).toHaveValue(100);
+    expect(screen.getByLabelText("Amount")).toHaveValue("100");
     expect(screen.getByLabelText("Date")).toHaveValue("2026-09-20");
     await u.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Saved changes")).toBeInTheDocument();

@@ -89,3 +89,10 @@ describe("initialsOf", () => {
     expect(initialsOf("Émile Côté")).toBe("ÉC");
   });
 });
+
+describe("parseDollars comma decimals", () => {
+  it("accepts a comma as the decimal separator", () => {
+    expect(parseDollars("10,50")).toBe(10.5);
+    expect(parsePositiveDollars("0,5")).toBe(0.5);
+  });
+});

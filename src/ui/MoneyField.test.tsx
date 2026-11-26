@@ -10,21 +10,18 @@ function Harness(props: { allowNegative?: boolean }) {
 }
 
 describe("MoneyField", () => {
-  it("labels, hints and sets min", async () => {
+  it("labels, hints, and turns a comma decimal into a dot", async () => {
     render(<Harness />);
     const input = screen.getByLabelText(/Target/);
     expect(screen.getByText(/\(optional\)/)).toBeInTheDocument();
     expect(screen.getByText("Leave blank")).toBeInTheDocument();
-    expect(input).toHaveAttribute("min", "0");
-    expect(input).toHaveAttribute("type", "number");
+        expect(input).toHaveAttribute("type", "text");
     expect(input).toHaveAttribute("inputmode", "decimal");
-    expect(input).toHaveAttribute("step", "0.01");
     await userEvent.type(input, "12.5");
-    expect(input).toHaveValue(12.5);
-  });
-  it("allowNegative drops min", () => {
-    render(<Harness allowNegative />);
-    expect(screen.getByLabelText(/Target/)).not.toHaveAttribute("min");
+    expect(input).toHaveValue("12.5");
+    await userEvent.clear(input);
+    await userEvent.type(input, "10,50");
+    expect(input).toHaveValue("10.50");
   });
   it("allowNegative uses a text keyboard so a minus key exists", () => {
     render(<Harness allowNegative />);

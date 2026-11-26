@@ -5,6 +5,9 @@
   border: 1px solid var(--line); border-radius: 10px; background: var(--fill); color: var(--ink);
   font: inherit; font-size: 16px;
 }
+/* iOS WebKit gives date inputs an intrinsic min-width (overflows the sheet) and centers the value. */
+.control[type="date"] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; text-align: left; }
+.control[type="date"]::-webkit-date-and-time-value { text-align: left; }
 .seg { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--fill); }
 .segBtn { flex: 1; height: 36px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: 500 14px var(--font-ui); cursor: pointer; }
 .segOn { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }

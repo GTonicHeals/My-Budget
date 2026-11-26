@@ -46,9 +46,17 @@ export function formatMoneyCompact(minor: number): string {
   return minor < 0 && v !== 0 ? MINUS + body : body;
 }
 
-/** Parses a decimal-dollar form value. Trimmed; blank or non-finite gives null. */
+/**
+ * Typed decimal text with a comma separator turned into a dot. Comma-locale phone keypads
+ * (e.g. iOS fr-CA) only offer ",", so amount inputs are type="text" and pass values through this.
+ */
+export function normalizeDecimal(raw: string): string {
+  return raw.replace(/,/g, ".");
+}
+
+/** Parses a decimal-dollar form value. Trimmed; comma decimals allowed; blank or non-finite gives null. */
 export function parseDollars(raw: string): number | null {
-  const t = raw.trim();
+  const t = normalizeDecimal(raw.trim());
   if (t === "") return null;
   const n = Number(t);
   return Number.isFinite(n) ? n : null;

@@ -88,9 +88,9 @@ describe("DebtSheet", () => {
     renderWithProviders(<Harness mode={{ kind: "edit", debt }} />);
     expect(screen.getByText("Edit Car loan")).toBeInTheDocument();
     expect(screen.getByText("Adjust if your records have drifted.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Original amount owed")).toHaveValue(12000);
+    expect(screen.getByLabelText("Original amount owed")).toHaveValue("12000");
     const bal = screen.getByLabelText(/Current balance/);
-    expect(bal).toHaveValue(8400);
+    expect(bal).toHaveValue("8400");
     await u.clear(bal);
     await u.type(bal, "8000");
     await u.click(screen.getByRole("button", { name: "Save changes" }));
@@ -146,7 +146,7 @@ describe("DebtSheet", () => {
     renderWithProviders(<Harness mode={{ kind: "payment", debt, payment }} />);
     expect(screen.getByText("Edit payment · Car loan")).toBeInTheDocument();
     expect(screen.getByText("$8,700.00")).toBeInTheDocument();
-    expect(screen.getByLabelText("Amount")).toHaveValue(300);
+    expect(screen.getByLabelText("Amount")).toHaveValue("300");
     await u.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText("Saved changes")).toBeInTheDocument();
     expect(sent).toEqual([

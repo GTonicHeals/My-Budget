@@ -1,5 +1,6 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import field from "./Field.module.css";
+import { normalizeDecimal } from "./format";
 import styles from "./MoneyField.module.css";
 
 interface Props {
@@ -45,16 +46,15 @@ export function MoneyField({
         <input
           id={id}
           className={`${field.control} ${styles.input}`}
-          type="number"
+          type="text"
           inputMode={allowNegative ? "text" : "decimal"}
-          step="0.01"
-          min={allowNegative ? undefined : "0"}
+          autoComplete="off"
           value={value}
           placeholder={placeholder}
           autoFocus={autoFocus}
           disabled={disabled}
           aria-label={ariaLabel}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => onChange(normalizeDecimal(e.target.value))}
           onBlur={onBlur}
           onKeyDown={onKeyDown}
         />

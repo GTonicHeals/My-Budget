@@ -63,7 +63,6 @@ describe("ReconcileSheet", () => {
     renderWithProviders(<Harness target={checking} onClosed={onClosed} />);
     expect(screen.getByText("Reconcile checking")).toBeInTheDocument();
     const input = screen.getByLabelText("Actual balance");
-    expect(input).toHaveValue(2450);
     expect((input as HTMLInputElement).value).toBe("2450.00");
     await u.clear(input);
     await u.type(input, "-120.50");

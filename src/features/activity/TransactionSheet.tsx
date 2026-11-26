@@ -5,7 +5,7 @@ import type { BudgetOwner, CategoryKind, SettingsState, TransactionRow } from ".
 import { Button } from "../../ui/Button";
 import field from "../../ui/Field.module.css";
 import { todayIso } from "../../ui/dates";
-import { formatMoney } from "../../ui/format";
+import { formatMoney, normalizeDecimal } from "../../ui/format";
 import { Sheet } from "../../ui/Sheet";
 import { useToast } from "../../ui/Toast";
 import { defaultTarget } from "./ledger";
@@ -222,14 +222,13 @@ function TransactionForm({
           <input
             id={`${uid}-amount`}
             className={`${field.control} ${styles.amount}`}
-            type="number"
+            type="text"
             inputMode="decimal"
-            min="0"
-            step="0.01"
+            autoComplete="off"
             placeholder="0.00"
             autoFocus
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => setAmount(normalizeDecimal(e.target.value))}
           />
         </div>
       </div>

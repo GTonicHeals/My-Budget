@@ -5,7 +5,7 @@ import type { Category, RecurrenceFrequency, RecurringItem, RecurringState } fro
 import { Button } from "../../../ui/Button";
 import field from "../../../ui/Field.module.css";
 import { todayIso } from "../../../ui/dates";
-import { formatMoney } from "../../../ui/format";
+import { formatMoney, normalizeDecimal } from "../../../ui/format";
 import { Sheet } from "../../../ui/Sheet";
 import { useToast } from "../../../ui/Toast";
 import { FREQ_LABEL } from "./recurring";
@@ -146,13 +146,12 @@ function RecurringForm({ editing, state, categories, onClose, onDelete }: Omit<P
           <input
             id={`${uid}-amount`}
             className={`${field.control} ${styles.amount}`}
-            type="number"
+            type="text"
             inputMode="decimal"
-            min="0"
-            step="0.01"
+            autoComplete="off"
             placeholder="0.00"
             value={amount}
-            onChange={(e) => setAmount(e.target.value)}
+            onChange={(e) => setAmount(normalizeDecimal(e.target.value))}
           />
         </div>
         <p className={field.hint}>The category type sets income vs expense.</p>
@@ -256,12 +255,11 @@ function RecurringForm({ editing, state, categories, onClose, onDelete }: Omit<P
                 <input
                   id={`${uid}-allocval`}
                   className={field.control}
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  min="0"
-                  step="0.01"
+                  autoComplete="off"
                   value={allocValue}
-                  onChange={(e) => setAllocValue(e.target.value)}
+                  onChange={(e) => setAllocValue(normalizeDecimal(e.target.value))}
                 />
                 <p className={field.hint}>Diverted from each generated paycheck before it hits the ledger.</p>
               </div>
@@ -303,12 +301,11 @@ function RecurringForm({ editing, state, categories, onClose, onDelete }: Omit<P
                 <input
                   id={`${uid}-debtamt`}
                   className={`${field.control} ${styles.amount}`}
-                  type="number"
+                  type="text"
                   inputMode="decimal"
-                  min="0"
-                  step="0.01"
+                  autoComplete="off"
                   value={debtAmount}
-                  onChange={(e) => setDebtAmount(e.target.value)}
+                  onChange={(e) => setDebtAmount(normalizeDecimal(e.target.value))}
                 />
               </div>
               <p className={field.hint}>Flat amount diverted from each paycheck (capped at what is owed).</p>

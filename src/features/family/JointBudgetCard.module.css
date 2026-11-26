@@ -9,3 +9,6 @@
 .radio { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font: 400 var(--t-body) var(--font-ui); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 8px; }
 .control:focus-visible, .date:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+/* iOS WebKit: date inputs have an intrinsic min-width and a centered value. */
+.date { -webkit-appearance: none; appearance: none; min-width: 0; text-align: left; }
+.date::-webkit-date-and-time-value { text-align: left; }
