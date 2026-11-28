@@ -2,6 +2,8 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  /* Drop the mobile browser's blue flash on tap; keyboard focus rings still show. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
