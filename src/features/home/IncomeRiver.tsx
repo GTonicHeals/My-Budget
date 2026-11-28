@@ -27,15 +27,10 @@ export function IncomeRiver({ month }: { month: BudgetMonth }) {
   let details;
   const sel = selected ? model.streams.find((s) => s.key === selected) : undefined;
   if (!sel) {
-    let text: string;
-    if (model.shortfallMinor > 0) {
-      text = `You've spent ${money(model.shortfallMinor)} more than you earned in ${monthName}.`;
-    } else if (model.keptPct !== null) {
-      text = `${100 - model.keptPct}% of ${monthName}'s income went to your budget, ${model.keptPct}% stayed with you.`;
-    } else {
-      text = `All of ${monthName}'s income went to your budget.`;
-    }
-    details = <p className={styles.caption}>{`${text} Tap a stream to follow it.`}</p>;
+    details =
+      model.shortfallMinor > 0 ? (
+        <p className={styles.caption}>{`You've spent ${money(model.shortfallMinor)} more than you earned in ${monthName}.`}</p>
+      ) : null;
   } else if (sel.key === "Kept") {
     const rest = month.leftToSpendMinor;
     details = (

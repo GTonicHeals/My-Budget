@@ -27,6 +27,7 @@
 .amount { color: var(--ink); }
 .pct { color: var(--ink-2); }
 .details { margin-top: 12px; }
+.details:empty { margin-top: 0; }
 .caption { margin: 0; font: 400 var(--t-body) / 1.5 var(--font-ui); color: var(--ink-2); }
 .title { margin: 0 0 6px; display: flex; justify-content: space-between; gap: 12px; font: 600 var(--t-body) var(--font-ui); color: var(--ink); }
 .meta { font-weight: 400; font-size: var(--t-small); color: var(--ink-2); }

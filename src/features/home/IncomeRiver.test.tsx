@@ -17,9 +17,10 @@ describe("IncomeRiver", () => {
     for (const p of ["50%", "9%", "41%"]) expect(screen.getByText(p)).toBeInTheDocument();
   });
 
-  it("shows the default caption", () => {
+  it("shows no caption when nothing is selected", () => {
     render(<IncomeRiver month={monthFixture()} />);
-    expect(screen.getByText(/59% of November's income went to your budget, 41% stayed with you\./)).toBeInTheDocument();
+    expect(screen.queryByText(/stayed with you/)).toBeNull();
+    expect(screen.queryByText(/Tap a stream/)).toBeNull();
   });
 
   it("selects a group, lists its categories and clears on a second click", () => {
@@ -34,7 +35,7 @@ describe("IncomeRiver", () => {
     expect(screen.getByText("Entertainment")).toBeInTheDocument();
     fireEvent.click(btn);
     expect(btn).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByText(/stayed with you/)).toBeInTheDocument();
+    expect(screen.queryByText("Dining")).toBeNull();
   });
 
   it("shows Kept details", () => {
@@ -49,7 +50,7 @@ describe("IncomeRiver", () => {
     const { container } = render(<IncomeRiver month={{ ...monthFixture(), incomeMinor: 100000 }} />);
     expect(screen.queryByRole("button", { name: /^Kept/ })).toBeNull();
     expect(container.textContent).not.toContain("%");
-    expect(screen.getByText(/more than you earned in November/)).toBeInTheDocument();
+    expect(screen.getByText(/^You've spent .* more than you earned in November\.$/)).toBeInTheDocument();
   });
 
   it("drops a stale selection when the month changes", () => {
