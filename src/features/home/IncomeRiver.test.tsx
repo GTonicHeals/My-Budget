@@ -53,6 +53,12 @@ describe("IncomeRiver", () => {
     expect(screen.getByText(/^You've spent .* more than you earned in November\.$/)).toBeInTheDocument();
   });
 
+  it("says there's no income yet instead of a shortfall when income is zero", () => {
+    render(<IncomeRiver month={{ ...monthFixture(), incomeMinor: 0 }} />);
+    expect(screen.getByText("No income recorded for November yet.")).toBeInTheDocument();
+    expect(screen.queryByText(/more than you earned/)).toBeNull();
+  });
+
   it("drops a stale selection when the month changes", () => {
     const { rerender } = render(<IncomeRiver month={monthFixture()} />);
     fireEvent.click(screen.getByRole("button", { name: /^Kept/ }));

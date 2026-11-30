@@ -69,10 +69,19 @@ describe("layoutRiver", () => {
     checkLayout(l);
   });
 
-  it("draws the shortfall at the top of the bar", () => {
+  it("draws the shortfall at the top of the bar and keeps streams inside it", () => {
     const l = layoutRiver(riverModel({ ...monthFixture(), incomeMinor: 100000 })!);
     expect(l.shortfallHeight).toBeCloseTo((148400 / 248400) * l.barHeight, 5);
-    expect(l.streams[0].srcTop).toBeCloseTo(l.barTop + l.shortfallHeight, 5);
+    expect(l.streams[0].srcTop).toBeCloseTo(l.barTop, 5);
+    expect(l.streams[l.streams.length - 1].srcBottom).toBeCloseTo(l.barTop + l.barHeight, 5);
+    checkLayout(l);
+  });
+
+  it("keeps streams inside the bar when there is no income yet", () => {
+    const l = layoutRiver(riverModel({ ...monthFixture(), incomeMinor: 0 })!);
+    expect(l.shortfallHeight).toBeCloseTo(l.barHeight, 5);
+    expect(l.streams[0].srcTop).toBeCloseTo(l.barTop, 5);
+    expect(l.streams[l.streams.length - 1].srcBottom).toBeCloseTo(l.barTop + l.barHeight, 5);
     checkLayout(l);
   });
 

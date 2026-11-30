@@ -28,7 +28,9 @@ export function IncomeRiver({ month }: { month: BudgetMonth }) {
   const sel = selected ? model.streams.find((s) => s.key === selected) : undefined;
   if (!sel) {
     details =
-      model.shortfallMinor > 0 ? (
+      model.incomeMinor === 0 ? (
+        <p className={styles.caption}>{`No income recorded for ${monthName} yet.`}</p>
+      ) : model.shortfallMinor > 0 ? (
         <p className={styles.caption}>{`You've spent ${money(model.shortfallMinor)} more than you earned in ${monthName}.`}</p>
       ) : null;
   } else if (sel.key === "Kept") {

@@ -103,7 +103,9 @@ export function layoutRiver(model: RiverModel): RiverLayout {
   const height = Math.max(column, barHeight);
   const barTop = (height - barHeight) / 2;
   let nodeY = (height - column) / 2;
-  let srcY = barTop + shortfallHeight;
+  // Streams always sum to the whole bar (total = max(income, spent)); the shortfall stripe
+  // overlays the top of it rather than pushing the sources down past the bar.
+  let srcY = barTop;
 
   const streams: StreamLayout[] = model.streams.map((s, i) => {
     const srcTop = srcY;
