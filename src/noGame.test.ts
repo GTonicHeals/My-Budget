@@ -19,7 +19,7 @@ const JS_CATCH = /\}\s*catch\b|\.catch\b|\bcatch\s*[({]/gi;
 
 const here = dirname(fileURLToPath(import.meta.url));
 const srcDir = here;
-const bundleDir = resolve(here, "../../Personal Manager/wwwroot/money");
+const bundleDir = resolve(here, "../dist");
 const self = fileURLToPath(import.meta.url);
 
 function walk(dir: string, exts?: string[]): string[] {

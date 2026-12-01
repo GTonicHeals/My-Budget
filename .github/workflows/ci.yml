@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Typecheck, build & test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        # Build runs first so the noGame bundle scan has a bundle to check;
+        # REQUIRE_BUNDLE makes that scan fail (not skip) if the bundle is missing.
+        env:
+          REQUIRE_BUNDLE: "1"
+        run: npm test
+
+      - name: Upload build
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-budget-dist-${{ github.sha }}
+          path: dist
+          retention-days: 7
+          if-no-files-found: error

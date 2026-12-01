@@ -8,7 +8,7 @@ export default defineConfig({
   base: "/money/",
   plugins: [react()],
   build: {
-    outDir: "../Personal Manager/wwwroot/money",
+    outDir: "dist",
     emptyOutDir: true,
   },
   server: {
