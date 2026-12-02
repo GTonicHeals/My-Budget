@@ -30,6 +30,7 @@ public class SchemaTests
                 UserId = user.Id, Category = category, Mode = CarryOverMode.Pick, StartYear = 2026, StartMonth = 1,
                 Months = [new CarryOverPlanMonth { Year = 2026, Month = 2, Treatment = CarryMonthTreatment.Ignore }],
             });
+            db.RecurringTransactions.Add(new RecurringTransaction { UserId = user.Id, Category = category, AmountMinor = 500, Frequency = RecurrenceFrequency.Weekly, StartDate = new DateOnly(2026, 5, 1), NextDueDate = new DateOnly(2026, 5, 1), CreatedByUserId = user.Id });
             db.BudgetMonthLocks.Add(new BudgetMonthLock { UserId = user.Id, Year = 2026, Month = 6, LockedAt = DateTimeOffset.UtcNow, LockedByUserId = user.Id });
             return Task.CompletedTask;
         });
@@ -44,6 +45,7 @@ public class SchemaTests
         Assert.Equal(0, await check.CarryOverPlans.CountAsync(x => x.UserId == user.Id));
         Assert.Equal(0, await check.CarryOverPlanMonths.CountAsync());
         Assert.Equal(0, await check.BudgetMonthLocks.CountAsync(x => x.UserId == user.Id));
+        Assert.Equal(0, await check.RecurringTransactions.CountAsync(x => x.UserId == user.Id));
     }
 
     [Fact]

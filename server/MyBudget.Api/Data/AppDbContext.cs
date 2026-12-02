@@ -12,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<CarryOverPlan> CarryOverPlans => Set<CarryOverPlan>();
     public DbSet<CarryOverPlanMonth> CarryOverPlanMonths => Set<CarryOverPlanMonth>();
     public DbSet<BudgetMonthLock> BudgetMonthLocks => Set<BudgetMonthLock>();
+    public DbSet<RecurringTransaction> RecurringTransactions => Set<RecurringTransaction>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -39,6 +40,15 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             // A category with transactions can't be deleted; archive it instead.
             e.HasOne(x => x.Category).WithMany(c => c.Transactions).HasForeignKey(x => x.CategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<RecurringTransaction>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.IsActive, x.NextDueDate });
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            // A category with recurring items can't be deleted; archive it instead.
+            e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
         });
 
