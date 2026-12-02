@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Claims;
 using MyBudget.Features.Versioning;
 using MyBudget.Security;
@@ -34,7 +35,7 @@ public static partial class ApiEndpoints
         var projected = releases
             .Select(r => new ChangelogReleaseResponse(
                 r.Version,
-                r.Date?.ToString("yyyy-MM-dd"),
+                r.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                 r.IsUnreleased,
                 r.Changes.Select(c => new ChangelogItemResponse(c.Kind.ToString(), c.Headline, c.Detail, c.Finance)).ToList(),
                 r.MoneyVersion,

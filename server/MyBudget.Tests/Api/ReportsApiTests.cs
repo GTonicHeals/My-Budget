@@ -224,4 +224,16 @@ public sealed class ReportsApiTests : IDisposable
         habit.GetProperty("monthlyCostMinor").GetInt64().Should().Be(5_069);
         r.GetProperty("monthlyHabitsMinor").GetInt64().Should().Be(5_069);
     }
+
+    [Fact]
+    public async Task Habits_ignore_future_dated_rows()
+    {
+        var (c, food, _) = await UserWithCategoriesAsync("rep-habit-future");
+        for (var i = 0; i < 12; i++)
+            await AddTxAsync("rep-habit-future", food, 500, new DateOnly(2026, 11, 16).AddDays(i), "Future latte");
+
+        var r = await GetReportAsync(c);
+
+        r.GetProperty("habits").GetArrayLength().Should().Be(0);
+    }
 }

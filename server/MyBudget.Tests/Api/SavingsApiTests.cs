@@ -807,7 +807,7 @@ public sealed class SavingsApiTests : IDisposable
         {
             s.AddSingleton<TimeProvider>(new FixedTimeProvider(new DateTimeOffset(2026, 11, 15, 12, 0, 0, TimeSpan.Zero)));
             s.AddSingleton<IDbContextFactory<AppDbContext>>(sp =>
-                new RivalFactory(sp.GetRequiredService<DbContextOptions<AppDbContext>>(), rival));
+                new RivalFactory(sp.GetRequiredService<DbContextOptions<AppDbContext>>(), rival, sp.GetRequiredService<MyBudget.Security.IFieldProtector>()));
         });
         await host.SeedAsync(db => { db.Users.Add(new AppUser { Id = "user-a", UserName = "user-a", NormalizedUserName = "USER-A" }); return Task.CompletedTask; });
         var client = await host.CreateClientAsync("user-a");
@@ -852,10 +852,10 @@ public sealed class SavingsApiTests : IDisposable
         (await db.Transactions.CountAsync(t => t.Type == TransactionType.Transfer)).Should().Be(2);
     }
 
-    private sealed class RivalFactory(DbContextOptions<AppDbContext> options, IInterceptor interceptor) : IDbContextFactory<AppDbContext>
+    private sealed class RivalFactory(DbContextOptions<AppDbContext> options, IInterceptor interceptor, MyBudget.Security.IFieldProtector protector) : IDbContextFactory<AppDbContext>
     {
         public AppDbContext CreateDbContext() =>
-            new(new DbContextOptionsBuilder<AppDbContext>(options).AddInterceptors(interceptor).Options, new MyBudget.Tests.Infrastructure.FakeFieldProtector());
+            new(new DbContextOptionsBuilder<AppDbContext>(options).AddInterceptors(interceptor).Options, protector);
     }
 
     private sealed class BumpAnyGoalBalanceBeforeSave : SaveChangesInterceptor

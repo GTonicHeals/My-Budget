@@ -7,8 +7,8 @@
       { "icon": "bar-chart", "title": "Reports", "line": "See where your money goes, by category, merchant and month." }
     ],
     "changes": [
-      { "kind": "Added", "headline": "Spending reports show where your money goes.", "detail": "Totals, merchants, weekdays, subscriptions and habits for any date range.", "finance": true },
-      { "kind": "Added", "headline": "The vault keeps your account numbers encrypted.", "detail": "Only you can read them, and each entry is stored as ciphertext.", "finance": true },
+      { "kind": "Added", "headline": "Spending reports show where your money goes.", "detail": "Totals, merchants, weekdays, subscriptions and habits over the last 3, 6 or 12 months.", "finance": true },
+      { "kind": "Added", "headline": "The vault keeps your account numbers encrypted.", "detail": "Account, contract and notes fields are encrypted before they are saved.", "finance": true },
       { "kind": "Added", "headline": "This What's new page lists every release.", "detail": null, "finance": true },
       { "kind": "Added", "headline": "You can report a bug from inside the app.", "detail": null, "finance": true }
     ]

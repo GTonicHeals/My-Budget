@@ -99,6 +99,7 @@ if (!string.IsNullOrEmpty(sqliteDataSource))
 // Data Protection keys live outside the SQLite file, in App_Data/keys.
 var dataProtection = builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys")))
+    // Do not change this name, or DataProtectionFieldProtector.Purpose: either one permanently locks existing vault entries.
     .SetApplicationName("MyBudget");
 // DPAPI is Windows-only; elsewhere protect App_Data/keys with filesystem permissions instead.
 if (OperatingSystem.IsWindows())
@@ -188,6 +189,9 @@ builder.Services.AddRazorComponents();
 builder.Services.AddScoped<IdentityRedirectManager>();
 
 var app = builder.Build();
+
+// Fail fast on a malformed changelog.json instead of on the first request.
+_ = MyBudget.Features.Versioning.AppChangelog.Releases;
 
 // Apply pending migrations at startup (the SQLite directory was created above).
 using (var scope = app.Services.CreateScope())

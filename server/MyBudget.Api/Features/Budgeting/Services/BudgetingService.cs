@@ -615,7 +615,8 @@ public sealed class BudgetingService(
         if (daysToAnalyze <= 0) return [];
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var since = Today.AddDays(-daysToAnalyze);
+        var today = Today;
+        var since = today.AddDays(-daysToAnalyze);
 
         var groups = await db.Transactions
             .Where(t => t.UserId == userId
@@ -623,7 +624,8 @@ public sealed class BudgetingService(
                         && t.Category.Kind == CategoryKind.Expense
                         && t.Description != null
                         && t.Description != ""
-                        && t.Date >= since)
+                        && t.Date >= since
+                        && t.Date <= today)
             .GroupBy(t => t.Description!)
             .Select(g => new { Description = g.Key, Count = g.Count(), TotalMinor = g.Sum(t => t.AmountMinor) })
             .Where(g => g.Count >= HabitMinOccurrences && g.TotalMinor / g.Count < HabitMaxAverageCostMinor)

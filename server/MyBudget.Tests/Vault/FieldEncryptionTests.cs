@@ -72,3 +72,10 @@ public class FieldEncryptionTests(SqliteInMemoryFixture fx) : IClassFixture<Sqli
         }
     }
 }
+
+public class DataProtectionNamesTests
+{
+    [Fact]
+    public void Purpose_is_pinned_because_changing_it_locks_existing_vault_entries()
+        => MyBudget.Security.DataProtectionFieldProtector.Purpose.Should().Be("MyBudget.Vault.Fields.v1");
+}
