@@ -8,7 +8,7 @@ public class AppUser : IdentityUser
     public string? DisplayName { get; set; }
 
     /// <summary>Saved appearance choice; stored as the enum name.</summary>
-    public ThemeChoice Theme { get; set; } = ThemeChoice.BudgetLight;
+    public ThemeChoice Theme { get; set; } = ThemeChoiceExtensions.Default;
 
     /// <summary>When on, next month's budget is Locked automatically.</summary>
     public bool AutoLockNextMonthBudget { get; set; }

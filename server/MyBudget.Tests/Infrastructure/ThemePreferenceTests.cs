@@ -23,8 +23,12 @@ public class ThemePreferenceTests
         ThemeChoiceExtensions.ParseOrDefault("").Should().Be(ThemeChoiceExtensions.Default);
         ThemeChoiceExtensions.ParseOrDefault("nonsense").Should().Be(ThemeChoiceExtensions.Default);
         ThemeChoiceExtensions.ParseOrDefault("99").Should().Be(ThemeChoiceExtensions.Default);
-        ThemeChoiceExtensions.Default.IsDark().Should().BeTrue();
+        ThemeChoiceExtensions.Default.Should().Be(ThemeChoice.BudgetLight);
     }
+
+    [Fact]
+    public void New_user_theme_is_the_single_default() =>
+        new AppUser().Theme.Should().Be(ThemeChoiceExtensions.Default);
 
     [Theory]
     [InlineData("PokeMidnight", ThemeChoice.PokeMidnight)]

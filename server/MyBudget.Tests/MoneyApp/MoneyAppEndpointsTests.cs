@@ -28,12 +28,12 @@ public sealed class MoneyAppEndpointsTests : IDisposable
     }
 
     [Theory]
-    [InlineData(null, "dark")]
+    [InlineData(null, "light")]
     [InlineData("PokeMidnight", "dark")]
     [InlineData("BudgetDark", "dark")]
     [InlineData("PokeDaylight", "light")]
     [InlineData("BudgetLight", "light")]
-    [InlineData("garbage", "dark")]
+    [InlineData("garbage", "light")]
     public async Task ServeShell_sets_data_theme_from_pm_theme_cookie(string? cookie, string expected)
     {
         var index = Path.Combine(_dir, "index.html");

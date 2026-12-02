@@ -14,8 +14,8 @@ public static class ThemeChoiceExtensions
     /// <summary>Name of the cookie the SPA and the server shell share.</summary>
     public const string CookieName = "pm-theme";
 
-    /// <summary>Choice for a user who has never chosen (no stored value, no cookie): dark.</summary>
-    public const ThemeChoice Default = ThemeChoice.BudgetDark;
+    /// <summary>Choice for a user who has never chosen (no stored value, no cookie): light, matching the shipped index.html.</summary>
+    public const ThemeChoice Default = ThemeChoice.BudgetLight;
 
     /// <summary>True when the choice is a dark mode.</summary>
     public static bool IsDark(this ThemeChoice c) => c is ThemeChoice.PokeMidnight or ThemeChoice.BudgetDark;
