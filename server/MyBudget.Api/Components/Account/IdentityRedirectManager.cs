@@ -32,8 +32,29 @@ namespace MyBudget.Components.Account
             navigationManager.NavigateTo(uri);
         }
 
+        /// <summary>Honours a ReturnUrl only when it is a local path; anything else lands on the default.</summary>
         public void RedirectToReturnUrlOrDefault(string? returnUrl)
-            => RedirectTo(string.IsNullOrEmpty(returnUrl) ? DefaultLandingPath : returnUrl);
+            => RedirectTo(IsLocalUrl(returnUrl) ? returnUrl! : DefaultLandingPath);
+
+        /// <summary>
+        /// OS-independent local-URL rule (same as ASP.NET's <c>Url.IsLocalUrl</c>): a single leading slash
+        /// not followed by another slash or a backslash, or a <c>~/</c> app-relative path. Rejects absolute
+        /// URLs and the protocol-relative forms browsers treat as off-site.
+        /// </summary>
+        internal static bool IsLocalUrl(string? url)
+        {
+            if (string.IsNullOrEmpty(url))
+                return false;
+            if (url[0] == '/')
+                return url.Length == 1 || (url[1] != '/' && url[1] != Backslash && !HasControlChar(url));
+            if (url[0] == '~' && url.Length > 1 && url[1] == '/')
+                return url.Length == 2 || (url[2] != '/' && url[2] != Backslash && !HasControlChar(url));
+            return false;
+        }
+
+        private const char Backslash = (char)92;
+
+        private static bool HasControlChar(string url) => url.Any(char.IsControl);
 
         public void RedirectTo(string uri, Dictionary<string, object?> queryParameters)
         {

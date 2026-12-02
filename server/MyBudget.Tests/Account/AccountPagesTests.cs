@@ -74,6 +74,44 @@ public sealed class AccountPagesTests(AccountHostFixture fixture) : IClassFixtur
         login.Headers.GetValues("Set-Cookie").Should().Contain(c => c.StartsWith(".AspNetCore.Identity.Application="));
     }
 
+    [Theory]
+    [InlineData("//evil.com")]
+    [InlineData("https://evil.com")]
+    [InlineData("/\\evil.com")]
+    [InlineData("\\evil.com")]
+    [InlineData("http:evil.com")]
+    public async Task Login_ignores_off_site_return_url(string returnUrl)
+    {
+        var email = $"{Guid.NewGuid():N}@example.test";
+        await PostFormAsync(await fixture.Host.CreateClientAsync(null), "/Account/Register", "register", RegisterFields(email));
+
+        var login = await PostFormAsync(await fixture.Host.CreateClientAsync(null),
+            "/Account/Login?ReturnUrl=" + Uri.EscapeDataString(returnUrl),
+            "login", new() { ["Input.Email"] = email, ["Input.Password"] = Password });
+
+        login.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        var location = login.Headers.Location!;
+        var path = location.IsAbsoluteUri ? location.PathAndQuery : location.OriginalString;
+        // The framework may absolutise the Location; if so it must still point at this host (the test server).
+        if (location.IsAbsoluteUri)
+            location.Host.Should().Be("localhost", "a sign-in redirect must stay on this site");
+        path.Should().StartWith("/").And.NotStartWith("//").And.NotStartWith("/\\");
+        path.Should().Be("/money/");
+    }
+
+    [Fact]
+    public async Task Login_honours_local_return_url()
+    {
+        var email = $"{Guid.NewGuid():N}@example.test";
+        await PostFormAsync(await fixture.Host.CreateClientAsync(null), "/Account/Register", "register", RegisterFields(email));
+
+        var login = await PostFormAsync(await fixture.Host.CreateClientAsync(null),
+            "/Account/Login?ReturnUrl=" + Uri.EscapeDataString("/money/budget"),
+            "login", new() { ["Input.Email"] = email, ["Input.Password"] = Password });
+
+        LocationPath(login).Should().Be("/money/budget");
+    }
+
     [Fact]
     public async Task Wrong_password_is_refused()
     {
