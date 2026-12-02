@@ -57,3 +57,9 @@ public sealed record PayDebtRequest(decimal Amount, DateOnly Date, string? Note)
 
 /// <summary>Edit an existing manual payment.</summary>
 public sealed record UpdateDebtPaymentRequest(decimal Amount, DateOnly Date, string? Note);
+
+/// <summary>The net-worth view: Checking breakdown, owned goal and debt totals, and the goals themselves. <c>Shared</c> is empty until sharing exists.</summary>
+public sealed record AccountsStateResponse(
+    long CheckingMinor, long LifetimeIncomeMinor, long LifetimeExpenseMinor, long NetToSavingsMinor,
+    long SavingsTotalMinor, long TotalAssetsMinor, long DebtTotalMinor, long NetWorthMinor,
+    IReadOnlyList<SavingsAccountResponse> Owned, IReadOnlyList<SavingsAccountResponse> Shared);

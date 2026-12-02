@@ -15,7 +15,7 @@ namespace MyBudget.Tests.Budgeting;
 public class TransactionServiceTests(SqliteInMemoryFixture fx) : IClassFixture<SqliteInMemoryFixture>
 {
     private static readonly DateTimeOffset Now = new(2026, 5, 1, 12, 0, 0, TimeSpan.Zero);
-    private TransactionService NewService() => new(fx, new FixedTimeProvider(Now));
+    private TransactionService NewService() => new(fx, new FixedTimeProvider(Now), new BudgetingService(fx, new FixedTimeProvider(Now)));
 
     private int _foodCatId;
 

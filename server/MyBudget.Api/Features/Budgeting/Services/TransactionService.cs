@@ -12,8 +12,15 @@ namespace MyBudget.Features.Budgeting.Services;
 /// resolved by the caller) so a caller can never read or mutate another user's rows. A fresh short-lived
 /// <see cref="AppDbContext"/> is created per operation via the factory.
 /// </summary>
-public sealed class TransactionService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock)
+public sealed class TransactionService(
+    IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock, BudgetingService budgeting)
 {
+    /// <summary>Income-kind category for a positive reconciliation (the bank held more than the ledger).</summary>
+    public const string ReconciliationCreditCategoryName = "Reconciliation (Credit)";
+    /// <summary>Expense-kind category for a negative reconciliation (the bank held less than the ledger).</summary>
+    public const string ReconciliationDebitCategoryName = "Reconciliation (Debit)";
+    /// <summary>Stamped on every reconciliation adjustment so the true-up rows are identifiable in the ledger.</summary>
+    public const string ReconciliationDescription = "System Reconciliation True-Up";
     /// <summary>
     /// One page of the owner's ledger, filtered + sorted + paged entirely in SQL. Counts the filtered
     /// set (for the pager), then pulls only the requested page. See <see cref="TransactionQuery"/>.
@@ -146,6 +153,50 @@ public sealed class TransactionService(IDbContextFactory<AppDbContext> dbFactory
         entity.Date = input.Date;
         entity.Description = input.Description;
         entity.Merchant = input.Merchant;
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>
+    /// Trues up Checking to a real bank balance by posting one variance transaction (actual minus the derived
+    /// Checking balance). A positive variance is an Income-kind row, a negative one an Expense-kind row, since
+    /// the category kind is what moves Checking. A zero variance posts nothing, so re-running against the same
+    /// balance is a no-op. The row goes in an archived per-user reconciliation category, which keeps it out of
+    /// the category pickers while it still counts toward the balance.
+    /// </summary>
+    public async Task<bool> ReconcileCheckingBalanceAsync(
+        string userId, long actualBankBalanceMinor, DateOnly reconciliationDate, CancellationToken ct = default)
+    {
+        var internalMinor = await budgeting.GetCheckingBalanceMinorAsync(userId, ct);
+        var varianceMinor = actualBankBalanceMinor - internalMinor;
+        if (varianceMinor == 0)
+            return true;
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var (name, kind) = varianceMinor > 0
+            ? (ReconciliationCreditCategoryName, CategoryKind.Income)
+            : (ReconciliationDebitCategoryName, CategoryKind.Expense);
+        var category = await db.Categories.FirstOrDefaultAsync(c => c.UserId == userId && c.Name == name && c.Kind == kind, ct);
+        if (category is null)
+        {
+            category = new Category
+            {
+                UserId = userId, Name = name, Kind = kind, Icon = "balance", ColorHex = "#546E7A", IsArchived = true,
+            };
+            db.Categories.Add(category);
+        }
+
+        db.Transactions.Add(new Transaction
+        {
+            UserId = userId,
+            Category = category,
+            AmountMinor = Math.Abs(varianceMinor),
+            Currency = "CAD",
+            Date = reconciliationDate,
+            Type = TransactionType.Standard,
+            Description = ReconciliationDescription,
+            CreatedAt = clock.GetUtcNow(),
+        });
         await db.SaveChangesAsync(ct);
         return true;
     }
