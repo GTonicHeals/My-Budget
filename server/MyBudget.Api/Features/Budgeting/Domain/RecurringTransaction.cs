@@ -52,6 +52,12 @@ public class RecurringTransaction
     /// <summary>The user who created this profile; stamped onto generated transactions. Set null if that user is deleted.</summary>
     public string? CreatedByUserId { get; set; }
 
+    /// <summary>Set when this profile was brought from a partner's personal budget into a joint budget; null otherwise. No FK (the joint budget row is deleted on leave, after rows are sent back).</summary>
+    public int? ImportedViaJointBudgetId { get; set; }
+
+    /// <summary>The partner's original personal category for an imported profile; null if not imported or the category was deleted.</summary>
+    public int? ImportedFromCategoryId { get; set; }
+
     public Category Category { get; set; } = default!;
     public AppUser User { get; set; } = default!;
     public SavingsAccount? SavingsAccount { get; set; }

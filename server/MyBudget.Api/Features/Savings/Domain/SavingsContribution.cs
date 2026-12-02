@@ -44,6 +44,18 @@ public class SavingsContribution
     public int? CounterpartyAccountId { get; set; }
     public int? SourceTransactionId { get; set; }
 
+    /// <summary>
+    /// Joint budget: the budget owner whose Checking this leg moves. Null = <see cref="UserId"/>. Differs from
+    /// UserId when a partner allocates into their own savings from the joint budget. Set null if that user is deleted.
+    /// </summary>
+    public string? LedgerUserId { get; set; }
+
+    /// <summary>
+    /// Joint budget backfill: set on the partner's personal income-allocation legs that an import moved onto the
+    /// budget owner's Checking (with <see cref="LedgerUserId"/>), so leaving or revoking can put them back. Indexed, no FK.
+    /// </summary>
+    public int? ImportedViaJointBudgetId { get; set; }
+
     public SavingsAccount SavingsAccount { get; set; } = default!;
     public AppUser User { get; set; } = default!;
 }

@@ -467,6 +467,12 @@ namespace MyBudget.Data.Migrations
                     b.Property<int>("Frequency")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("ImportedFromCategoryId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ImportedViaJointBudgetId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
@@ -504,6 +510,10 @@ namespace MyBudget.Data.Migrations
 
                     b.HasIndex("DebtId");
 
+                    b.HasIndex("ImportedFromCategoryId");
+
+                    b.HasIndex("ImportedViaJointBudgetId");
+
                     b.HasIndex("SavingsAccountId");
 
                     b.HasIndex("UserId", "IsActive", "NextDueDate");
@@ -539,6 +549,12 @@ namespace MyBudget.Data.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ImportedFromCategoryId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ImportedViaJointBudgetId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Merchant")
                         .HasColumnType("TEXT");
 
@@ -554,6 +570,10 @@ namespace MyBudget.Data.Migrations
                     b.HasIndex("CategoryId");
 
                     b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("ImportedFromCategoryId");
+
+                    b.HasIndex("ImportedViaJointBudgetId");
 
                     b.HasIndex("UserId", "Date");
 
@@ -693,6 +713,12 @@ namespace MyBudget.Data.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("ImportedViaJointBudgetId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LedgerUserId")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Note")
                         .HasColumnType("TEXT");
 
@@ -711,11 +737,228 @@ namespace MyBudget.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ImportedViaJointBudgetId");
+
+                    b.HasIndex("LedgerUserId");
+
                     b.HasIndex("SavingsAccountId");
 
                     b.HasIndex("UserId", "SavingsAccountId", "Date");
 
                     b.ToTable("SavingsContributions");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Sharing.Domain.BudgetInvitation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("AcceptedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("AcceptedByUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("GrantedRole")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("InviteeEmail")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InviterUserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("InviterUserId", "InviteeEmail");
+
+                    b.ToTable("BudgetInvitations");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Sharing.Domain.BudgetNotification", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ActorUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("CategoryId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("CategoryName")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LedgerUserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Month")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("NewMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("OldMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("ReadAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecipientUserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("Year")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUserId");
+
+                    b.HasIndex("LedgerUserId");
+
+                    b.HasIndex("RecipientUserId", "ReadAt", "CreatedAt");
+
+                    b.ToTable("BudgetNotifications");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Sharing.Domain.BudgetShare", b =>
+                {
+                    b.Property<string>("OwnerUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MemberUserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("GrantedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("GrantedViaInvitationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("OwnerUserId", "MemberUserId");
+
+                    b.HasIndex("MemberUserId");
+
+                    b.ToTable("BudgetShares");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Sharing.Domain.DebtMember", b =>
+                {
+                    b.Property<int>("DebtId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("GrantedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("DebtId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("DebtMembers");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Sharing.Domain.JointBudget", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset?>("AcceptedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LedgerUserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PartnerUserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProposedByUserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LedgerUserId")
+                        .IsUnique();
+
+                    b.HasIndex("PartnerUserId")
+                        .IsUnique();
+
+                    b.HasIndex("ProposedByUserId");
+
+                    b.ToTable("JointBudgets");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Sharing.Domain.SavingsAccountMember", b =>
+                {
+                    b.Property<int>("SavingsAccountId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTimeOffset>("GrantedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("GrantedViaInvitationId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("SavingsAccountId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("SavingsAccountMembers");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -914,6 +1157,11 @@ namespace MyBudget.Data.Migrations
                         .HasForeignKey("DebtId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("MyBudget.Features.Budgeting.Domain.Category", null)
+                        .WithMany()
+                        .HasForeignKey("ImportedFromCategoryId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("MyBudget.Features.Savings.Domain.SavingsAccount", "SavingsAccount")
                         .WithMany()
                         .HasForeignKey("SavingsAccountId")
@@ -945,6 +1193,11 @@ namespace MyBudget.Data.Migrations
                     b.HasOne("MyBudget.Data.AppUser", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MyBudget.Features.Budgeting.Domain.Category", null)
+                        .WithMany()
+                        .HasForeignKey("ImportedFromCategoryId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("MyBudget.Data.AppUser", "User")
@@ -1001,8 +1254,128 @@ namespace MyBudget.Data.Migrations
 
             modelBuilder.Entity("MyBudget.Features.Savings.Domain.SavingsContribution", b =>
                 {
+                    b.HasOne("MyBudget.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("MyBudget.Features.Savings.Domain.SavingsAccount", "SavingsAccount")
                         .WithMany("Contributions")
+                        .HasForeignKey("SavingsAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MyBudget.Data.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SavingsAccount");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Sharing.Domain.BudgetInvitation", b =>
+                {
+                    b.HasOne("MyBudget.Data.AppUser", "Inviter")
+                        .WithMany()
+                        .HasForeignKey("InviterUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Inviter");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Sharing.Domain.BudgetNotification", b =>
+                {
+                    b.HasOne("MyBudget.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MyBudget.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("LedgerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MyBudget.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Sharing.Domain.BudgetShare", b =>
+                {
+                    b.HasOne("MyBudget.Data.AppUser", "Member")
+                        .WithMany()
+                        .HasForeignKey("MemberUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MyBudget.Data.AppUser", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Member");
+
+                    b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Sharing.Domain.DebtMember", b =>
+                {
+                    b.HasOne("MyBudget.Features.Debts.Domain.Debt", "Debt")
+                        .WithMany("Members")
+                        .HasForeignKey("DebtId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MyBudget.Data.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Debt");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Sharing.Domain.JointBudget", b =>
+                {
+                    b.HasOne("MyBudget.Data.AppUser", "LedgerUser")
+                        .WithMany()
+                        .HasForeignKey("LedgerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MyBudget.Data.AppUser", "PartnerUser")
+                        .WithMany()
+                        .HasForeignKey("PartnerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MyBudget.Data.AppUser", "ProposedByUser")
+                        .WithMany()
+                        .HasForeignKey("ProposedByUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("LedgerUser");
+
+                    b.Navigation("PartnerUser");
+
+                    b.Navigation("ProposedByUser");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Sharing.Domain.SavingsAccountMember", b =>
+                {
+                    b.HasOne("MyBudget.Features.Savings.Domain.SavingsAccount", "SavingsAccount")
+                        .WithMany("Members")
                         .HasForeignKey("SavingsAccountId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -1030,12 +1403,16 @@ namespace MyBudget.Data.Migrations
 
             modelBuilder.Entity("MyBudget.Features.Debts.Domain.Debt", b =>
                 {
+                    b.Navigation("Members");
+
                     b.Navigation("Payments");
                 });
 
             modelBuilder.Entity("MyBudget.Features.Savings.Domain.SavingsAccount", b =>
                 {
                     b.Navigation("Contributions");
+
+                    b.Navigation("Members");
                 });
 #pragma warning restore 612, 618
         }

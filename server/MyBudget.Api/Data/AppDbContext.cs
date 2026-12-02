@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Debts.Domain;
 using MyBudget.Features.Savings.Domain;
+using MyBudget.Features.Sharing.Domain;
 
 namespace MyBudget.Data;
 
@@ -19,6 +20,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<SavingsContribution> SavingsContributions => Set<SavingsContribution>();
     public DbSet<Debt> Debts => Set<Debt>();
     public DbSet<DebtPayment> DebtPayments => Set<DebtPayment>();
+    public DbSet<BudgetShare> BudgetShares => Set<BudgetShare>();
+    public DbSet<BudgetInvitation> BudgetInvitations => Set<BudgetInvitation>();
+    public DbSet<SavingsAccountMember> SavingsAccountMembers => Set<SavingsAccountMember>();
+    public DbSet<DebtMember> DebtMembers => Set<DebtMember>();
+    public DbSet<JointBudget> JointBudgets => Set<JointBudget>();
+    public DbSet<BudgetNotification> BudgetNotifications => Set<BudgetNotification>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -47,6 +54,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasOne(x => x.Category).WithMany(c => c.Transactions).HasForeignKey(x => x.CategoryId)
                 .OnDelete(DeleteBehavior.Restrict);
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            // Joint budget import tag: no FK on the joint budget (its row is deleted on leave, after rows are sent back).
+            e.HasIndex(x => x.ImportedViaJointBudgetId);
+            e.HasOne<Category>().WithMany().HasForeignKey(x => x.ImportedFromCategoryId).OnDelete(DeleteBehavior.SetNull);
         });
 
         builder.Entity<RecurringTransaction>(e =>
@@ -59,6 +69,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             // A category with recurring items can't be deleted; archive it instead.
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => x.ImportedViaJointBudgetId);
+            e.HasOne<Category>().WithMany().HasForeignKey(x => x.ImportedFromCategoryId).OnDelete(DeleteBehavior.SetNull);
             // Optional allocation targets; deleting the goal or debt clears the pointer but keeps the profile.
             e.HasOne(x => x.SavingsAccount).WithMany().HasForeignKey(x => x.SavingsAccountId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(x => x.Debt).WithMany().HasForeignKey(x => x.DebtId).OnDelete(DeleteBehavior.SetNull);
@@ -78,6 +90,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(x => new { x.UserId, x.SavingsAccountId, x.Date });
             e.HasOne(x => x.SavingsAccount).WithMany(a => a.Contributions).HasForeignKey(x => x.SavingsAccountId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.LedgerUserId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(x => x.ImportedViaJointBudgetId);
         });
 
         builder.Entity<Debt>(e =>
@@ -115,6 +129,64 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasIndex(x => new { x.UserId, x.Year, x.Month }).IsUnique();
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.LockedByUserId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<SavingsAccountMember>(e =>
+        {
+            // At most one membership row per (goal, user).
+            e.HasKey(x => new { x.SavingsAccountId, x.UserId });
+            e.HasOne(x => x.SavingsAccount).WithMany(a => a.Members).HasForeignKey(x => x.SavingsAccountId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            // "Which goals can this user see?" runs by UserId.
+            e.HasIndex(x => x.UserId);
+        });
+
+        builder.Entity<DebtMember>(e =>
+        {
+            // At most one membership row per (debt, user).
+            e.HasKey(x => new { x.DebtId, x.UserId });
+            e.HasOne(x => x.Debt).WithMany(d => d.Members).HasForeignKey(x => x.DebtId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.UserId);
+        });
+
+        builder.Entity<BudgetShare>(e =>
+        {
+            // At most one share per (owner, member) pair; a second accept violates this instead of duplicating.
+            e.HasKey(x => new { x.OwnerUserId, x.MemberUserId });
+            e.HasOne(x => x.Owner).WithMany().HasForeignKey(x => x.OwnerUserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.Member).WithMany().HasForeignKey(x => x.MemberUserId).OnDelete(DeleteBehavior.Cascade);
+            // "Whose budgets can this user see?" runs by MemberUserId.
+            e.HasIndex(x => x.MemberUserId);
+        });
+
+        builder.Entity<BudgetInvitation>(e =>
+        {
+            e.HasOne(x => x.Inviter).WithMany().HasForeignKey(x => x.InviterUserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(x => x.TokenHash).IsUnique();
+            // "Already invited this email?" is keyed by inviter.
+            e.HasIndex(x => new { x.InviterUserId, x.InviteeEmail });
+            e.Property(x => x.InviteeEmail).HasMaxLength(254);
+            e.Property(x => x.TokenHash).HasMaxLength(64);
+        });
+
+        builder.Entity<JointBudget>(e =>
+        {
+            e.HasOne(x => x.LedgerUser).WithMany().HasForeignKey(x => x.LedgerUserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.PartnerUser).WithMany().HasForeignKey(x => x.PartnerUserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.ProposedByUser).WithMany().HasForeignKey(x => x.ProposedByUserId).OnDelete(DeleteBehavior.Cascade);
+            // Rows are deleted on decline, cancel and leave, so these enforce "one joint budget per side".
+            e.HasIndex(x => x.LedgerUserId).IsUnique();
+            e.HasIndex(x => x.PartnerUserId).IsUnique();
+        });
+
+        builder.Entity<BudgetNotification>(e =>
+        {
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.RecipientUserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.LedgerUserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ActorUserId).OnDelete(DeleteBehavior.SetNull);
+            e.Property(x => x.CategoryName).HasMaxLength(50);
+            e.HasIndex(x => new { x.RecipientUserId, x.ReadAt, x.CreatedAt });
         });
     }
 }
