@@ -71,8 +71,10 @@ public static partial class ApiEndpoints
             }
         }).AddEndpointFilter<AntiforgeryFilter>();
 
-        // Recurring transactions arrive in a later slice, so there are never any upcoming bills yet.
-        budget.MapGet("/upcoming-bills", (int? days) => Results.Ok(Array.Empty<object>()));
+        // Next occurrence of each active recurring expense within the window (default 45 days, clamped to 1-366).
+        budget.MapGet("/upcoming-bills", async (int? days, ClaimsPrincipal user,
+            RecurringTransactionService recurring, CancellationToken ct) =>
+            Results.Ok(await recurring.GetUpcomingBillsAsync(UserId(user), Math.Clamp(days ?? 45, 1, 366), ct)));
 
         // Spend-vs-Cap for one month (expense rows only).
         budget.MapGet("/report", async (int year, int month, string? ownerId, ClaimsPrincipal user,
