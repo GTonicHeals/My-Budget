@@ -6,10 +6,50 @@ debts and accounts, with shared household budgets.
 Built with React 19, TypeScript, Vite, React Router, TanStack Query and Radix UI. Tested with
 Vitest, Testing Library and MSW.
 
-> **Frontend only.** This repo is the web client. It talks to a private ASP.NET Core JSON API
-> (`/api`, cookie auth + antiforgery `X-CSRF-TOKEN` header) that is not included here, so the
-> app needs that backend to do anything beyond the login redirect. The test suite mocks the API
-> with MSW and runs without it.
+## The server
+
+`server/` is an ASP.NET Core (.NET 10) backend for the client: a JSON API under `/api` (cookie auth plus
+an antiforgery `X-CSRF-TOKEN` header on every write), server-rendered sign-in and account pages under
+`/Account`, and the built client served at `/money/`. Data lives in a SQLite file; migrations are applied
+at startup. The test suite mocks the API with MSW on the client side and uses real SQLite on the server side.
+
+### Run with Docker
+
+```sh
+docker compose up
+```
+
+Then open <http://localhost:8080/>, register an account and sign in. The compose file maps port 8080 and
+keeps `App_Data/` on a named volume (`mybudget-data`).
+
+The container speaks plain HTTP, so `docker-compose.yml` sets `Cookies__RequireHttps=false`; without it the
+browser would drop the Secure-only sign-in cookies. For a real deployment put a TLS reverse proxy in front,
+remove that setting (cookies are Secure by default outside development) and make the proxy send
+`X-Forwarded-Proto` (and `X-Forwarded-For`); the app honours those headers and trusts any sender, so it must
+only be reachable through the proxy. Without `X-Forwarded-Proto: https` the sign-in pages fail over plain HTTP.
+
+### Run for development
+
+```sh
+dotnet run --project server/MyBudget.Api --launch-profile https   # API on https://localhost:7136
+npm run dev                                                        # Vite dev server, proxies /api and /Account
+```
+
+### Email (SMTP)
+
+Email is optional. Configure it with the `Email:Smtp:*` settings (environment variables use `__`, e.g.
+`Email__Smtp__Host`): `Host`, `Port` (587), `UseStartTls` (true), `Username`, `Password`, `FromAddress`,
+`FromName`.
+
+With a `Host` set, new accounts must confirm their email before signing in, and password reset emails are
+sent. **Without SMTP no email is sent at all**: accounts need no confirmation, and "forgot password" does
+nothing, so a forgotten password cannot be reset. Configure SMTP if more than one person will use it.
+
+### Backup
+
+`App_Data/` holds the SQLite database **and** the Data Protection keys (`App_Data/keys`). Back up both
+together: without the keys, existing sign-in cookies and tokens stop working. On Linux (including the
+container) the keys are stored unencrypted on disk, so protect the volume's access accordingly.
 
 ## Getting started
 

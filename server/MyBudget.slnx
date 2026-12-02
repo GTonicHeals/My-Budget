@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="MyBudget.Api/MyBudget.Api.csproj" />
+  <Project Path="MyBudget.Tests/MyBudget.Tests.csproj" />
+</Solution>

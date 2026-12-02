@@ -15,6 +15,7 @@ export default defineConfig({
     proxy: {
       "/api": { target: backend, secure: false, changeOrigin: false },
       "/Account": { target: backend, secure: false, changeOrigin: false },
+      "/account.css": { target: backend, secure: false, changeOrigin: false },
     },
   },
   test: {
