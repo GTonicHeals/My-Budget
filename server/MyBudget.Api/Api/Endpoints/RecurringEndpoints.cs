@@ -27,7 +27,7 @@ public static partial class ApiEndpoints
         });
 
         recurring.MapPost("", async (SaveRecurringRequest req, ClaimsPrincipal user,
-            RecurringTransactionService service, CancellationToken ct) =>
+            RecurringTransactionService service, ILogger<RecurringTransactionService> logger, CancellationToken ct) =>
         {
             if (AllocationRejection(req) is { } rejected)
                 return rejected;
@@ -35,14 +35,23 @@ public static partial class ApiEndpoints
             try
             {
                 await service.AddAsync(uid, ToInput(req), ct);
-                // A start date of today or earlier is due immediately.
-                await service.TryGenerateDueForUserAsync(uid, ct);
-                return Results.NoContent();
             }
             catch (RecurringTransactionException ex)
             {
                 return BadInput(ex.Message);
             }
+
+            // The item is saved. A start date of today or earlier is due immediately, but if generating fails the
+            // client must not see a 500 (a retry would duplicate the item); the next read or daily pass catches up.
+            try
+            {
+                await service.TryGenerateDueForUserAsync(uid, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Generating after creating a recurring item failed for user {UserId}.", uid);
+            }
+            return Results.NoContent();
         }).AddEndpointFilter<AntiforgeryFilter>();
 
         // A row that isn't the caller's is 404 (ids aren't probeable).

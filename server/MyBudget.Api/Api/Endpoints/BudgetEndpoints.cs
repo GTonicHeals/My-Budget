@@ -74,7 +74,12 @@ public static partial class ApiEndpoints
         // Next occurrence of each active recurring expense within the window (default 45 days, clamped to 1-366).
         budget.MapGet("/upcoming-bills", async (int? days, ClaimsPrincipal user,
             RecurringTransactionService recurring, CancellationToken ct) =>
-            Results.Ok(await recurring.GetUpcomingBillsAsync(UserId(user), Math.Clamp(days ?? 45, 1, 366), ct)));
+        {
+            var uid = UserId(user);
+            // Materialise anything due first so a bill due yesterday isn't missing from the list.
+            await recurring.TryGenerateDueForUserAsync(uid, ct);
+            return Results.Ok(await recurring.GetUpcomingBillsAsync(uid, Math.Clamp(days ?? 45, 1, 366), ct));
+        });
 
         // Spend-vs-Cap for one month (expense rows only).
         budget.MapGet("/report", async (int year, int month, string? ownerId, ClaimsPrincipal user,

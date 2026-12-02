@@ -13,7 +13,7 @@ namespace MyBudget.Features.Budgeting.Services;
 /// per operation via the factory.
 /// </summary>
 public sealed class RecurringTransactionService(
-    IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock, ILogger<RecurringTransactionService>? logger = null)
+    IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock, ILogger<RecurringTransactionService> logger)
 {
     // Defensive cap so a misconfigured profile (e.g. far-past start date) can never loop forever.
     public const int MaxCatchUpPerProfile = 500;
@@ -71,6 +71,8 @@ public sealed class RecurringTransactionService(
         string userId, RecurringTransactionInput input, CancellationToken ct = default)
     {
         var minor = ValidateAmount(input.Amount);
+        ValidateFrequency(input.Frequency);
+        ValidateStartDate(input.StartDate);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await EnsureOwnCategoryAsync(db, userId, input.CategoryId, checkArchived: true, ct);
 
@@ -103,10 +105,15 @@ public sealed class RecurringTransactionService(
         string userId, int id, RecurringTransactionInput input, CancellationToken ct = default)
     {
         var minor = ValidateAmount(input.Amount);
+        ValidateFrequency(input.Frequency);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var entity = await db.RecurringTransactions.FirstOrDefaultAsync(r => r.Id == id && r.UserId == userId, ct);
         if (entity is null)
             return false;
+        // Existing older items stay editable: the start-date limit applies only when the date changes.
+        var scheduleChanged = input.StartDate != entity.StartDate || input.Frequency != entity.Frequency;
+        if (input.StartDate != entity.StartDate)
+            ValidateStartDate(input.StartDate);
         await EnsureOwnCategoryAsync(db, userId, input.CategoryId, checkArchived: input.CategoryId != entity.CategoryId, ct);
 
         entity.CategoryId = input.CategoryId;
@@ -116,9 +123,18 @@ public sealed class RecurringTransactionService(
         entity.Merchant = input.Merchant;
         entity.Frequency = input.Frequency;
         entity.StartDate = input.StartDate;
-        // Re-anchor the schedule to the (possibly new) start date if nothing has been generated yet.
-        if (entity.LastGeneratedDate is null)
-            entity.NextDueDate = input.StartDate;
+        // Amount, category and description edits are future-only. A new start date or frequency re-anchors
+        // the schedule: the next occurrence is the first one on the new schedule after the last generated one.
+        if (scheduleChanged)
+        {
+            var next = input.StartDate;
+            if (entity.LastGeneratedDate is { } last)
+            {
+                while (next <= last)
+                    next = RecurringTransaction.NextAfter(next, input.Frequency, input.StartDate);
+            }
+            entity.NextDueDate = next;
+        }
         await db.SaveChangesAsync(ct);
         return true;
     }
@@ -130,6 +146,14 @@ public sealed class RecurringTransactionService(
         if (entity is null)
             return false;
 
+        // Resuming a paused item skips the paused period (no backfill): jump to the first occurrence on or
+        // after today. Pausing, or toggling an item that is already in that state, moves no dates.
+        if (isActive && !entity.IsActive)
+        {
+            var today = Today;
+            while (entity.NextDueDate < today)
+                entity.NextDueDate = RecurringTransaction.NextAfter(entity.NextDueDate, entity.Frequency, entity.StartDate);
+        }
         entity.IsActive = isActive;
         await db.SaveChangesAsync(ct);
         return true;
@@ -167,14 +191,40 @@ public sealed class RecurringTransactionService(
         }
         catch (DbUpdateConcurrencyException ex)
         {
-            logger?.LogWarning(ex, "Recurring generation lost a race twice; skipping it for this request.");
+            logger.LogWarning(ex, "Recurring generation lost a race twice; skipping it for this request.");
             return 0;
         }
     }
 
     /// <summary>Generates any transactions due across all users as of today. Used by the background pass. Returns the number created.</summary>
-    public Task<int> GenerateAllDueAsync(CancellationToken ct = default) =>
-        GenerateAsync(_ => true, ct);
+    public async Task<int> GenerateAllDueAsync(CancellationToken ct = default)
+    {
+        string[] userIds;
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+        {
+            var asOf = Today;
+            userIds = await db.RecurringTransactions
+                .Where(r => r.IsActive && r.NextDueDate <= asOf)
+                .Select(r => r.UserId)
+                .Distinct()
+                .ToArrayAsync(ct);
+        }
+
+        // One save (and concurrency retry) per user, so a single bad row can't block everyone else.
+        var created = 0;
+        foreach (var userId in userIds)
+        {
+            try
+            {
+                created += await GenerateDueForUserAsync(userId, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Recurring generation failed for user {UserId}; continuing with the next user.", userId);
+            }
+        }
+        return created;
+    }
 
     // NextDueDate is a concurrency token, so when another pass has already advanced an item between our read
     // and our save, our (atomic) SaveChanges writes nothing and throws. We then re-read and retry once; the
@@ -238,6 +288,19 @@ public sealed class RecurringTransactionService(
         }
 
         return created;
+    }
+
+    private static void ValidateFrequency(RecurrenceFrequency frequency)
+    {
+        if (!Enum.IsDefined(frequency))
+            throw new RecurringTransactionException("Pick how often it repeats.");
+    }
+
+    // A missing date binds to 0001-01-01 and a typo year would flood the ledger with backfill.
+    private void ValidateStartDate(DateOnly startDate)
+    {
+        if (startDate == default || startDate < Today.AddYears(-1))
+            throw new RecurringTransactionException("Pick a start date within the last year.");
     }
 
     private static long ValidateAmount(decimal amount)

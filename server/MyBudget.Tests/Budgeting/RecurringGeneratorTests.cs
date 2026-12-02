@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -35,6 +36,7 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
         var services = new ServiceCollection()
             .AddSingleton<TimeProvider>(new FixedTimeProvider(Now))
             .AddSingleton(factory)
+            .AddLogging()
             .AddScoped<RecurringTransactionService>()
             .BuildServiceProvider();
         return new RecurringTransactionGenerator(services.GetRequiredService<IServiceScopeFactory>(), logger);
@@ -45,7 +47,7 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
     {
         var catA = await SeedAsync("rg-a");
         var catB = await SeedAsync("rg-b");
-        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(Now));
+        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(Now), NullLogger<RecurringTransactionService>.Instance);
         await svc.AddAsync("rg-a", Weekly(catA, D(2027, 1, 17))); // Jan 17, 24, 31
         await svc.AddAsync("rg-b", Weekly(catB, D(2027, 1, 24))); // Jan 24, 31
 
@@ -61,7 +63,7 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
     public async Task RunOnce_after_a_user_read_does_not_duplicate()
     {
         var cat = await SeedAsync("rg-dup");
-        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(Now));
+        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(Now), NullLogger<RecurringTransactionService>.Instance);
         await svc.AddAsync("rg-dup", Weekly(cat, D(2027, 1, 17)));
 
         await GeneratorOver(fx, new ListLogger<RecurringTransactionGenerator>()).RunOnceAsync(default);
@@ -72,6 +74,8 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
         (await ctx.Transactions.CountAsync(t => t.UserId == "rg-dup")).Should().Be(3);
     }
 
+    // Note: the rival's full save runs inside SavingChangesAsync, which relies on EF beginning the pass's own
+    // transaction only after that hook returns, so the rival can use the shared in-memory connection first.
     // Deterministic overlap: the background pass reads the due items, and just before it saves, a per-user
     // read (the rival) generates and commits the same occurrences. The background pass hits the NextDueDate
     // concurrency token, retries and finds nothing left, so each occurrence exists exactly once.
@@ -81,7 +85,7 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
         const string user = "rg-overlap";
         var cat = await SeedAsync(user);
         var clock = new FixedTimeProvider(Now);
-        var plain = new RecurringTransactionService(fx, clock);
+        var plain = new RecurringTransactionService(fx, clock, NullLogger<RecurringTransactionService>.Instance);
         await plain.AddAsync(user, Weekly(cat, D(2027, 1, 17))); // due Jan 17, 24, 31
 
         var rival = new RunRivalBeforeSave(() => plain.TryGenerateDueForUserAsync(user));
@@ -99,10 +103,33 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
     }
 
     [Fact]
+    public async Task One_users_bad_row_does_not_stop_other_users_generating()
+    {
+        var catA = await SeedAsync("rg-bad");
+        var catB = await SeedAsync("rg-good");
+        var plain = new RecurringTransactionService(fx, new FixedTimeProvider(Now), NullLogger<RecurringTransactionService>.Instance);
+        await plain.AddAsync("rg-good", Weekly(catB, D(2027, 1, 24))); // Jan 24, 31
+        await using (var ctx = fx.NewContext())
+            await ctx.Database.ExecuteSqlRawAsync(
+                "INSERT INTO RecurringTransactions (UserId, CategoryId, AmountMinor, Currency, Frequency, StartDate, NextDueDate, IsActive, CreatedAt) " +
+                $"VALUES ('rg-bad', {catA}, 1000, 'CAD', 9, '2027-01-24', '2027-01-24', 1, '2027-01-01 00:00:00')");
+        var logger = new ListLogger<RecurringTransactionService>();
+        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(Now), logger);
+
+        var created = await svc.GenerateAllDueAsync();
+
+        created.Should().BeGreaterThanOrEqualTo(2);
+        await using var check = fx.NewContext();
+        (await check.Transactions.CountAsync(t => t.UserId == "rg-good")).Should().Be(2);
+        (await check.Transactions.CountAsync(t => t.UserId == "rg-bad")).Should().Be(0);
+        logger.Entries.Should().Contain(e => e.Level == LogLevel.Error && e.Exception is ArgumentOutOfRangeException);
+    }
+
+    [Fact]
     public async Task Pass_failure_is_logged_and_next_tick_runs()
     {
         var cat = await SeedAsync("rg-fail");
-        await new RecurringTransactionService(fx, new FixedTimeProvider(Now)).AddAsync("rg-fail", Weekly(cat, D(2027, 1, 31)));
+        await new RecurringTransactionService(fx, new FixedTimeProvider(Now), NullLogger<RecurringTransactionService>.Instance).AddAsync("rg-fail", Weekly(cat, D(2027, 1, 31)));
         var logger = new ListLogger<RecurringTransactionGenerator>();
         var generator = GeneratorOver(new FailsOnceFactory(fx), logger);
 
@@ -133,7 +160,7 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
     {
         const string user = "rg-besteffort";
         var cat = await SeedAsync(user);
-        var plain = new RecurringTransactionService(fx, new FixedTimeProvider(Now));
+        var plain = new RecurringTransactionService(fx, new FixedTimeProvider(Now), NullLogger<RecurringTransactionService>.Instance);
         var item = await plain.AddAsync(user, Weekly(cat, D(2027, 1, 17)));
         var logger = new ListLogger<RecurringTransactionService>();
         var racing = new RecurringTransactionService(
@@ -151,7 +178,7 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
     [Fact]
     public async Task Best_effort_generation_still_propagates_other_failures()
     {
-        var racing = new RecurringTransactionService(new FailsOnceFactory(fx), new FixedTimeProvider(Now));
+        var racing = new RecurringTransactionService(new FailsOnceFactory(fx), new FixedTimeProvider(Now), NullLogger<RecurringTransactionService>.Instance);
 
         var act = () => racing.TryGenerateDueForUserAsync("rg-nobody");
 

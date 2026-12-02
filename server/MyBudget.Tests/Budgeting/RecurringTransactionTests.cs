@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using MyBudget.Features.Budgeting.Domain;
@@ -12,7 +13,7 @@ public class RecurringTransactionTests(SqliteInMemoryFixture fx) : IClassFixture
     private static readonly DateTimeOffset Now = new(2026, 1, 29, 9, 0, 0, TimeSpan.Zero);
     private static DateOnly Today => DateOnly.FromDateTime(Now.UtcDateTime);
 
-    private RecurringTransactionService NewService() => new(fx, new FixedTimeProvider(Now));
+    private RecurringTransactionService NewService() => new(fx, new FixedTimeProvider(Now), NullLogger<RecurringTransactionService>.Instance);
 
     private async Task<int> SeedAsync(string userId, string name = "Salary", CategoryKind kind = CategoryKind.Income, bool archived = false)
     {

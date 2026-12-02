@@ -42,7 +42,7 @@ public sealed class BudgetMonthService(IDbContextFactory<AppDbContext> dbFactory
             .ToList();
 
         var upcomingIncomeMinor = await ProjectUpcomingIncomeAsync(
-            db, userId, categories.Where(c => !c.IsArchived).ToList(), firstOfMonth, firstOfNext, ct);
+            db, userId, categories, firstOfMonth, firstOfNext, ct);
 
         return new BudgetMonth(year, month, incomeMinor, upcomingIncomeMinor, groups);
     }
@@ -56,7 +56,8 @@ public sealed class BudgetMonthService(IDbContextFactory<AppDbContext> dbFactory
     /// [firstOfMonth, firstOfNext). Occurrences already generated are ordinary transactions (counted in the
     /// month's income) and <c>NextDueDate</c> always sits past the last generated one, so posted and
     /// projected income never double-count. Any month can be projected: a month whose items have all been
-    /// generated yields 0, a future month yields its scheduled occurrences. Allocations are deferred, so
+    /// generated yields 0, a future month yields its scheduled occurrences. Archived income categories are
+    /// included, because generation still posts into them. Allocations are deferred, so
     /// each occurrence counts at its full amount.
     /// </summary>
     private static async Task<long> ProjectUpcomingIncomeAsync(

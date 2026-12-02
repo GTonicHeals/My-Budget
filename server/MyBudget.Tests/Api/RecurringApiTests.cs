@@ -133,6 +133,75 @@ public sealed class RecurringApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Integer_frequency_is_400_and_saves_nothing()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var housing = await CategoryIdAsync(client, "Housing");
+        var json = $$"""{"categoryId":{{housing}},"amount":25,"frequency":9,"startDate":"2026-12-01"}""";
+
+        var res = await client.PostAsync("/api/recurring", new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+        res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ItemsAsync(client)).Should().BeEmpty();
+        await using var db = await DbAsync();
+        (await db.RecurringTransactions.AnyAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Missing_or_too_old_start_date_is_400_and_a_year_ago_is_allowed()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var housing = await CategoryIdAsync(client, "Housing");
+        var missing = $$"""{"categoryId":{{housing}},"amount":25,"frequency":"Monthly"}""";
+
+        var res = await client.PostAsync("/api/recurring", new StringContent(missing, System.Text.Encoding.UTF8, "application/json"));
+        res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()
+            .Should().Be("Pick a start date within the last year.");
+
+        (await client.PostAsJsonAsync("/api/recurring", Body(housing, startDate: "2024-11-15")))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await ItemsAsync(client)).Should().BeEmpty();
+
+        (await client.PostAsJsonAsync("/api/recurring", Body(housing, startDate: "2025-11-15")))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+    }
+
+    [Fact]
+    public async Task Put_on_an_old_item_that_keeps_its_start_date_is_allowed()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var housing = await CategoryIdAsync(client, "Housing");
+        await client.PostAsJsonAsync("/api/recurring", Body(housing, 25m, "Monthly", "2026-12-01"));
+        var id = (await ItemsAsync(client)).Single().GetProperty("id").GetInt32();
+        await using (var db = await DbAsync())
+            await db.Database.ExecuteSqlRawAsync("UPDATE RecurringTransactions SET StartDate = '2020-12-01', NextDueDate = '2026-12-01'");
+
+        (await client.PutAsJsonAsync($"/api/recurring/{id}", Body(housing, 99m, "Monthly", "2020-12-01")))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await client.PutAsJsonAsync($"/api/recurring/{id}", Body(housing, 99m, "Monthly", "2020-12-02")))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Upcoming_bills_generates_whatever_is_due_first()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var housing = await CategoryIdAsync(client, "Housing");
+        await client.PostAsJsonAsync("/api/recurring", Body(housing, 25m, "Monthly", "2026-12-14", "Rent"));
+        // Make it due yesterday without going through the API, as the passage of time would.
+        await using (var db = await DbAsync())
+            await db.Database.ExecuteSqlRawAsync("UPDATE RecurringTransactions SET NextDueDate = '2026-11-14'");
+
+        var bills = await client.GetFromJsonAsync<JsonElement>("/api/budget/upcoming-bills?days=45");
+
+        bills.EnumerateArray().Select(b => b.GetProperty("date").GetString()).Should().Equal("2026-12-14");
+        await using var after = await DbAsync();
+        (await after.Transactions.Select(t => t.Date).ToListAsync()).Should().Equal(new DateOnly(2026, 11, 14));
+    }
+
+    [Fact]
     public async Task Create_then_list_round_trips()
     {
         var client = await CsrfClientAsync("user-a");

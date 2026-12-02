@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using MyBudget.Features.Budgeting.Domain;
@@ -179,7 +180,7 @@ public class BudgetMonthServiceTests(SqliteInMemoryFixture fx) : IClassFixture<S
     private async Task<(string User, RecurringTransactionService Svc, int CategoryId)> SeedMidMonthWeeklyAsync(string user, decimal amount = 500m)
     {
         var cat = await SeedIncomeAsync(user, 0);
-        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(new DateTimeOffset(2026, 6, 12, 9, 0, 0, TimeSpan.Zero)));
+        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(new DateTimeOffset(2026, 6, 12, 9, 0, 0, TimeSpan.Zero)), NullLogger<RecurringTransactionService>.Instance);
         await svc.AddAsync(user, new RecurringTransactionInput(cat, amount, RecurrenceFrequency.Weekly, D(2026, 6, 3)));
         await svc.GenerateDueForUserAsync(user);
         return (user, svc, cat);
@@ -230,12 +231,25 @@ public class BudgetMonthServiceTests(SqliteInMemoryFixture fx) : IClassFixture<S
     }
 
     [Fact]
+    public async Task Upcoming_income_includes_archived_income_categories_because_generation_still_posts_into_them()
+    {
+        var (user, _, cat) = await SeedMidMonthWeeklyAsync("bm-up-archived");
+        await using (var ctx = fx.NewContext())
+        {
+            (await ctx.Categories.SingleAsync(c => c.Id == cat)).IsArchived = true;
+            await ctx.SaveChangesAsync();
+        }
+
+        (await Sut.GetMonthAsync(user, 2026, 6)).UpcomingIncomeMinor.Should().Be(2 * 50000);
+    }
+
+    [Fact]
     public async Task Upcoming_income_keeps_month_end_schedules_anchored()
     {
         // Monthly from Jan 31, generated through Feb 28: the next occurrence is Mar 31, not Mar 28.
         const string user = "bm-up-monthend";
         var cat = await SeedIncomeAsync(user, 0);
-        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(new DateTimeOffset(2026, 2, 28, 9, 0, 0, TimeSpan.Zero)));
+        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(new DateTimeOffset(2026, 2, 28, 9, 0, 0, TimeSpan.Zero)), NullLogger<RecurringTransactionService>.Instance);
         await svc.AddAsync(user, new RecurringTransactionInput(cat, 100m, RecurrenceFrequency.Monthly, D(2026, 1, 31)));
         await svc.GenerateDueForUserAsync(user);
 
