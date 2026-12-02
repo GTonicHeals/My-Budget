@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using MyBudget.Features.Budgeting.Domain;
+using MyBudget.Features.Debts.Domain;
+using MyBudget.Features.Savings.Domain;
 
 namespace MyBudget.Data;
 
@@ -13,6 +15,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<CarryOverPlanMonth> CarryOverPlanMonths => Set<CarryOverPlanMonth>();
     public DbSet<BudgetMonthLock> BudgetMonthLocks => Set<BudgetMonthLock>();
     public DbSet<RecurringTransaction> RecurringTransactions => Set<RecurringTransaction>();
+    public DbSet<SavingsAccount> SavingsAccounts => Set<SavingsAccount>();
+    public DbSet<SavingsContribution> SavingsContributions => Set<SavingsContribution>();
+    public DbSet<Debt> Debts => Set<Debt>();
+    public DbSet<DebtPayment> DebtPayments => Set<DebtPayment>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -53,6 +59,37 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             // A category with recurring items can't be deleted; archive it instead.
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.SetNull);
+            // Optional allocation targets; deleting the goal or debt clears the pointer but keeps the profile.
+            e.HasOne(x => x.SavingsAccount).WithMany().HasForeignKey(x => x.SavingsAccountId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(x => x.Debt).WithMany().HasForeignKey(x => x.DebtId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        builder.Entity<SavingsAccount>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.IsArchived });
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<SavingsContribution>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.SavingsAccountId, x.Date });
+            e.HasOne(x => x.SavingsAccount).WithMany(a => a.Contributions).HasForeignKey(x => x.SavingsAccountId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<Debt>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.IsArchived });
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<DebtPayment>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.DebtId, x.Date });
+            e.HasOne(x => x.Debt).WithMany(d => d.Payments).HasForeignKey(x => x.DebtId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<CarryOverPlan>(e =>
@@ -77,3 +114,4 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         });
     }
 }
+

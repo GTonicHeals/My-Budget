@@ -1,4 +1,6 @@
 using MyBudget.Data;
+using MyBudget.Features.Debts.Domain;
+using MyBudget.Features.Savings.Domain;
 
 namespace MyBudget.Features.Budgeting.Domain;
 
@@ -36,13 +38,46 @@ public class RecurringTransaction
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
+    // Optional automated savings allocation. When SavingsAccountId is set, each generated occurrence diverts
+    // part of the amount into that goal. A flat amount (minor units) takes precedence over a percentage.
+    public int? SavingsAccountId { get; set; }
+    public long? SavingsAllocationAmountMinor { get; set; }
+    public decimal? SavingsAllocationPercentage { get; set; }
+
+    // Optional automated debt payoff. When DebtId is set, each generated occurrence diverts a flat amount
+    // (minor units) toward that debt's balance, before the remainder is logged.
+    public int? DebtId { get; set; }
+    public long? DebtAllocationAmountMinor { get; set; }
+
     /// <summary>The user who created this profile; stamped onto generated transactions. Set null if that user is deleted.</summary>
     public string? CreatedByUserId { get; set; }
 
     public Category Category { get; set; } = default!;
     public AppUser User { get; set; } = default!;
+    public SavingsAccount? SavingsAccount { get; set; }
+    public Debt? Debt { get; set; }
 
-    /// <summary>Returns the date one cadence step after <paramref name="date"/>.</summary>
+    /// <summary>
+    /// How much of an <paramref name="incomeMinor"/> occurrence is diverted into the savings goal, clamped to
+    /// [0, incomeMinor]. A flat amount wins over a percentage; 0 when no goal is configured.
+    /// </summary>
+    public long ComputeAllocationMinor(long incomeMinor)
+    {
+        if (SavingsAccountId is null || incomeMinor <= 0)
+            return 0;
+
+        long allocation;
+        if (SavingsAllocationAmountMinor is { } flat)
+            allocation = flat;
+        else if (SavingsAllocationPercentage is { } pct)
+            allocation = (long)Math.Round(incomeMinor * (pct / 100m), MidpointRounding.AwayFromZero);
+        else
+            return 0;
+
+        return Math.Clamp(allocation, 0, incomeMinor);
+    }
+
+    /// <summary>Returns the date one  cadence step after <paramref name="date"/>.</summary>
     public static DateOnly Advance(DateOnly date, RecurrenceFrequency frequency) => frequency switch
     {
         RecurrenceFrequency.Weekly => date.AddDays(7),
@@ -68,3 +103,4 @@ public class RecurringTransaction
         return next;
     }
 }
+

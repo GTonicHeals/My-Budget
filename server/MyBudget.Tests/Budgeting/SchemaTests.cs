@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
+using MyBudget.Features.Debts.Domain;
+using MyBudget.Features.Savings.Domain;
 using MyBudget.Tests.Infrastructure;
 
 namespace MyBudget.Tests.Budgeting;
@@ -49,6 +51,95 @@ public class SchemaTests
     }
 
     [Fact]
+    public async Task Deleting_user_cascades_goals_contributions_debts_payments()
+    {
+        using var host = new ApiTestHost(createSchema: true);
+        using var scope = host.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var user = new AppUser { UserName = "saver@example.test", Email = "saver@example.test" };
+        Assert.True((await users.CreateAsync(user)).Succeeded);
+
+        await host.SeedAsync(db =>
+        {
+            db.SavingsAccounts.Add(new SavingsAccount
+            {
+                UserId = user.Id, Name = "Rainy day", CurrentBalanceMinor = 1000,
+                Contributions = [new SavingsContribution { UserId = user.Id, AmountMinor = 1000, Date = new DateOnly(2026, 5, 1), Source = SavingsContributionSource.Manual }],
+            });
+            db.Debts.Add(new Debt
+            {
+                UserId = user.Id, Name = "Card", OriginalPrincipalMinor = 5000, CurrentBalanceMinor = 4000,
+                Payments = [new DebtPayment { UserId = user.Id, AmountMinor = 1000, Date = new DateOnly(2026, 5, 1), Source = DebtPaymentSource.Manual }],
+            });
+            return Task.CompletedTask;
+        });
+
+        var result = await users.DeleteAsync(user);
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors.Select(e => e.Description)));
+
+        await using var check = await host.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal(0, await check.SavingsAccounts.CountAsync());
+        Assert.Equal(0, await check.SavingsContributions.CountAsync());
+        Assert.Equal(0, await check.Debts.CountAsync());
+        Assert.Equal(0, await check.DebtPayments.CountAsync());
+    }
+
+    [Fact]
+    public async Task Deleting_goal_nulls_recurring_allocation()
+    {
+        using var db = new SqliteInMemoryFixture();
+        int recurringId;
+        await using (var ctx = db.NewContext())
+        {
+            ctx.Users.Add(new AppUser { Id = "u1", UserName = "u1" });
+            var category = new Category { UserId = "u1", Name = "Salary", Kind = CategoryKind.Income };
+            var goal = new SavingsAccount { UserId = "u1", Name = "Trip" };
+            var item = new RecurringTransaction
+            {
+                UserId = "u1", Category = category, AmountMinor = 100_000, Frequency = RecurrenceFrequency.Monthly,
+                StartDate = new DateOnly(2026, 1, 1), NextDueDate = new DateOnly(2026, 2, 1),
+                SavingsAccount = goal, SavingsAllocationAmountMinor = 10_000,
+            };
+            ctx.RecurringTransactions.Add(item);
+            await ctx.SaveChangesAsync();
+            recurringId = item.Id;
+            ctx.SavingsAccounts.Remove(goal);
+            await ctx.SaveChangesAsync();
+        }
+
+        await using var read = db.NewContext();
+        var after = await read.RecurringTransactions.SingleAsync(r => r.Id == recurringId);
+        Assert.Null(after.SavingsAccountId);
+    }
+
+    [Fact]
+    public async Task Deleting_debt_nulls_recurring_allocation()
+    {
+        using var db = new SqliteInMemoryFixture();
+        int recurringId;
+        await using (var ctx = db.NewContext())
+        {
+            ctx.Users.Add(new AppUser { Id = "u1", UserName = "u1" });
+            var category = new Category { UserId = "u1", Name = "Salary", Kind = CategoryKind.Income };
+            var debt = new Debt { UserId = "u1", Name = "Card", OriginalPrincipalMinor = 9000, CurrentBalanceMinor = 9000 };
+            var item = new RecurringTransaction
+            {
+                UserId = "u1", Category = category, AmountMinor = 100_000, Frequency = RecurrenceFrequency.Monthly,
+                StartDate = new DateOnly(2026, 1, 1), NextDueDate = new DateOnly(2026, 2, 1),
+                Debt = debt, DebtAllocationAmountMinor = 5_000,
+            };
+            ctx.RecurringTransactions.Add(item);
+            await ctx.SaveChangesAsync();
+            recurringId = item.Id;
+            ctx.Debts.Remove(debt);
+            await ctx.SaveChangesAsync();
+        }
+
+        await using var read = db.NewContext();
+        var after = await read.RecurringTransactions.SingleAsync(r => r.Id == recurringId);
+        Assert.Null(after.DebtId);
+    }
+    [Fact]
     public async Task Amounts_round_trip_as_minor_units()
     {
         using var db = new SqliteInMemoryFixture();
@@ -67,3 +158,4 @@ public class SchemaTests
         Assert.Equal("CAD", tx.Currency);
     }
 }
+
