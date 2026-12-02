@@ -660,7 +660,7 @@ public sealed class DebtApiTests : IDisposable
     private sealed class RivalFactory(DbContextOptions<AppDbContext> options, IInterceptor interceptor) : IDbContextFactory<AppDbContext>
     {
         public AppDbContext CreateDbContext() =>
-            new(new DbContextOptionsBuilder<AppDbContext>(options).AddInterceptors(interceptor).Options);
+            new(new DbContextOptionsBuilder<AppDbContext>(options).AddInterceptors(interceptor).Options, new MyBudget.Tests.Infrastructure.FakeFieldProtector());
     }
 
     private sealed class BumpAnyDebtBalanceBeforeSave : SaveChangesInterceptor

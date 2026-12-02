@@ -50,6 +50,7 @@ nothing, so a forgotten password cannot be reset. Configure SMTP if more than on
 `App_Data/` holds the SQLite database **and** the Data Protection keys (`App_Data/keys`). Back up both
 together: without the keys, existing sign-in cookies and tokens stop working. On Linux (including the
 container) the keys are stored unencrypted on disk, so protect the volume's access accordingly.
+Losing `App_Data/keys` makes every vault entry permanently unreadable.
 
 ## Getting started
 

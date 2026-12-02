@@ -18,4 +18,7 @@ public class AppUser : IdentityUser
 
     /// <summary>The Budget owner new transactions are logged into by default; null = own budget. Loose pointer, no FK.</summary>
     public string? DefaultTransactionBudgetOwnerId { get; set; }
+
+    /// <summary>The Money app version (major.minor, e.g. "1.0") whose what's-new card this user last dismissed; null = never seen.</summary>
+    public string? LastSeenMoneyVersion { get; set; }
 }
