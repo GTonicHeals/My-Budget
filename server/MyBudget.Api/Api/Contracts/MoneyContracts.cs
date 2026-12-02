@@ -23,10 +23,10 @@ public sealed record SavingsStateResponse(
 /// <summary>Create or edit a goal. A null or 0 <c>Target</c> means an open-ended goal.</summary>
 public sealed record SaveSavingsRequest(string? Name, decimal? Target);
 
-public sealed record AdjustSavingsRequest(decimal Amount, DateOnly Date, bool IsWithdrawal, string? Note);
+public sealed record AdjustSavingsRequest(decimal Amount, DateOnly? Date, bool IsWithdrawal, string? Note);
 
 /// <summary>Edit an existing manual deposit or withdrawal.</summary>
-public sealed record UpdateSavingsContributionRequest(decimal Amount, DateOnly Date, bool IsWithdrawal, string? Note);
+public sealed record UpdateSavingsContributionRequest(decimal Amount, DateOnly? Date, bool IsWithdrawal, string? Note);
 
 /// <summary>True-up a stored balance to a real-world figure (goals, debts and Checking). Both fields are nullable so an absent one is a 400, not a silent 0 or 0001-01-01.</summary>
 public sealed record ReconcileRequest(decimal? ActualBalance, DateOnly? Date);
@@ -53,10 +53,10 @@ public sealed record DebtStateResponse(
 public sealed record SaveDebtRequest(string? Name, decimal OriginalPrincipal, decimal? CurrentBalance);
 
 /// <summary>Record a manual payment (clamped to the remaining balance).</summary>
-public sealed record PayDebtRequest(decimal Amount, DateOnly Date, string? Note);
+public sealed record PayDebtRequest(decimal Amount, DateOnly? Date, string? Note);
 
 /// <summary>Edit an existing manual payment.</summary>
-public sealed record UpdateDebtPaymentRequest(decimal Amount, DateOnly Date, string? Note);
+public sealed record UpdateDebtPaymentRequest(decimal Amount, DateOnly? Date, string? Note);
 
 /// <summary>The net-worth view: Checking breakdown, owned goal and debt totals, and the goals themselves. <c>Shared</c> is empty until sharing exists.</summary>
 public sealed record AccountsStateResponse(

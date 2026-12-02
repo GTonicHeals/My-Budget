@@ -44,8 +44,11 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
         }).ToList();
     }
 
-    // The monthly-normalised total of every active recurring allocation targeting each debt (only debts with at
-    // least one allocation appear in the result).
+    /// <summary>
+    /// The monthly-normalised total of every active recurring allocation targeting each debt (only debts with at
+    /// least one allocation appear in the result). It sums the configured flat amounts as the source does, so it
+    /// ignores the savings-first clamp that generation applies and can be optimistic about the payoff date.
+    /// </summary>
     private static async Task<Dictionary<int, long>> MonthlyAllocationsByDebtAsync(
         AppDbContext db, string userId, IEnumerable<int> debtIds, CancellationToken ct)
     {

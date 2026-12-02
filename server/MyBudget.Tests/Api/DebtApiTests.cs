@@ -100,6 +100,28 @@ public sealed class DebtApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Pay_and_edit_payment_without_a_date_are_400_and_write_nothing()
+    {
+        var client = await CsrfClientAsync("nodate-debt");
+        var debt = await CreateDebtAsync(client, "Card", 500m);
+        (await Pay(client, debt, 100m)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var paymentId = await FirstPaymentIdAsync(client, debt);
+
+        var pay = await client.PostAsJsonAsync($"/api/debts/{debt}/pay", new { amount = 50m });
+        var edit = await client.PutAsJsonAsync($"/api/debts/payments/{paymentId}", new { amount = 10m });
+
+        pay.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await DetailAsync(pay)).Should().Be("Pick a date.");
+        edit.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await DetailAsync(edit)).Should().Be("Pick a date.");
+        (await DebtAsync(client, debt)).GetProperty("balanceMinor").GetInt64().Should().Be(40_000);
+        var payments = await PaymentsAsync(client, debt);
+        payments.GetArrayLength().Should().Be(1);
+        payments[0].GetProperty("amountMinor").GetInt64().Should().Be(10_000);
+        await AssertBalanceIsOriginalMinusPaymentsAsync(debt);
+    }
+
+    [Fact]
     public async Task Debt_state_json_matches_contract()
     {
         var client = await CsrfClientAsync("user-a");

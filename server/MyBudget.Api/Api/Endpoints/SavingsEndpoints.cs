@@ -76,9 +76,13 @@ public static partial class ApiEndpoints
         {
             if (req.Amount <= 0)
                 return BadInput("Enter a positive amount.");
+            if (req.Date is not { } date)
+                return BadInput("Pick a date.");
             if (!TryMinor(req.Amount, out var rejected))
                 return rejected!;
-            return await svc.AdjustAsync(UserId(user), id, req.Amount, req.Date, req.IsWithdrawal, req.Note, ct)
+            if (await svc.IsArchivedAsync(UserId(user), id, ct))
+                return BadInput("This savings goal is archived. Restore it before adding or withdrawing.");
+            return await svc.AdjustAsync(UserId(user), id, req.Amount, date, req.IsWithdrawal, req.Note, ct)
                 ? Results.NoContent()
                 : BadInput("Couldn't record that — the pot may be read-only or unavailable.");
         }).AddEndpointFilter<AntiforgeryFilter>();
@@ -89,9 +93,11 @@ public static partial class ApiEndpoints
         {
             if (req.Amount <= 0)
                 return BadInput("Enter a positive amount.");
+            if (req.Date is not { } date)
+                return BadInput("Pick a date.");
             if (!TryMinor(req.Amount, out var rejected))
                 return rejected!;
-            return await svc.UpdateContributionAsync(UserId(user), id, req.Amount, req.Date, req.IsWithdrawal, req.Note, ct)
+            return await svc.UpdateContributionAsync(UserId(user), id, req.Amount, date, req.IsWithdrawal, req.Note, ct)
                 ? Results.NoContent()
                 : BadInput("Couldn't update that — the entry may be system-generated or unavailable.");
         }).AddEndpointFilter<AntiforgeryFilter>();

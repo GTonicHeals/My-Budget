@@ -72,11 +72,13 @@ public static partial class ApiEndpoints
         {
             if (req.Amount <= 0)
                 return BadInput("Enter a positive amount.");
+            if (req.Date is not { } date)
+                return BadInput("Pick a date.");
             if (!TryMinor(req.Amount, out var rejected))
                 return rejected!;
             if (await svc.IsArchivedAsync(UserId(user), id, ct))
                 return BadInput("This debt is archived. Restore it before paying.");
-            return await svc.RecordPaymentAsync(UserId(user), id, req.Amount, req.Date, req.Note, ct)
+            return await svc.RecordPaymentAsync(UserId(user), id, req.Amount, date, req.Note, ct)
                 ? Results.NoContent()
                 : BadInput("Couldn't record that — the debt may be cleared or unavailable.");
         }).AddEndpointFilter<AntiforgeryFilter>();
@@ -87,9 +89,11 @@ public static partial class ApiEndpoints
         {
             if (req.Amount <= 0)
                 return BadInput("Enter a positive amount.");
+            if (req.Date is not { } date)
+                return BadInput("Pick a date.");
             if (!TryMinor(req.Amount, out var rejected))
                 return rejected!;
-            return await svc.UpdatePaymentAsync(UserId(user), id, req.Amount, req.Date, req.Note, ct)
+            return await svc.UpdatePaymentAsync(UserId(user), id, req.Amount, date, req.Note, ct)
                 ? Results.NoContent()
                 : BadInput("Couldn't update that — the payment may be system-generated or unavailable.");
         }).AddEndpointFilter<AntiforgeryFilter>();

@@ -81,12 +81,13 @@ public sealed class BudgetMonthService(IDbContextFactory<AppDbContext> dbFactory
             .ToListAsync(ct);
 
         long upcomingMinor = 0;
+        // Items can share one debt, so its remaining balance runs down across all of them.
+        var debtRemaining = new Dictionary<int, long>();
         foreach (var item in items)
         {
             var due = item.NextDueDate;
             var goal = item.SavingsAccount is { IsArchived: false } ? item.SavingsAccount : null;
             var debt = item.Debt is { IsArchived: false } ? item.Debt : null;
-            var debtRemaining = debt?.CurrentBalanceMinor ?? 0;
             var guard = 0;
             while (due < firstOfNext && guard++ < MaxProjectedStepsPerProfile)
             {
@@ -96,9 +97,10 @@ public sealed class BudgetMonthService(IDbContextFactory<AppDbContext> dbFactory
                     var spendable = item.AmountMinor - (goal is null ? 0 : item.ComputeAllocationMinor(item.AmountMinor));
                     if (spendable > 0 && debt is not null && item.DebtAllocationAmountMinor is { } debtFlat && debtFlat > 0)
                     {
-                        var payment = Math.Clamp(debtFlat, 0, Math.Min(spendable, debtRemaining));
+                        var remaining = debtRemaining.TryGetValue(debt.Id, out var r) ? r : debt.CurrentBalanceMinor;
+                        var payment = Math.Clamp(debtFlat, 0, Math.Min(spendable, remaining));
                         spendable -= payment;
-                        debtRemaining -= payment;
+                        debtRemaining[debt.Id] = remaining - payment;
                     }
                     if (spendable > 0)
                         upcomingMinor += spendable;

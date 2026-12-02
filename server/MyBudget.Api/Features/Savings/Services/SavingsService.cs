@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using MyBudget.Common;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
+using MyBudget.Features.Budgeting.Services;
 using MyBudget.Features.Savings.Domain;
 using MyBudget.Features.Savings.Dtos;
 
@@ -108,11 +109,21 @@ public sealed class SavingsService(IDbContextFactory<AppDbContext> dbFactory, Ti
         return true;
     }
 
+    /// <summary>True when the caller owns an archived goal with this id.</summary>
+    public async Task<bool> IsArchivedAsync(string userId, int id, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.SavingsAccounts.AnyAsync(a => a.Id == id && a.UserId == userId && a.IsArchived, ct);
+    }
+
     /// <summary>
     /// Permanently removes a goal, its contribution trail and the matching mirror rows in the budgeting
     /// ledger. Only an archived goal is eligible, so the user has had a chance to reconsider. Mirror rows are
     /// matched by the "Savings Transfer" category plus a description ending ": {goal name}", the format
-    /// <see cref="AdjustAsync"/> and the Checking transfer write. Everything is removed in one transaction.
+    /// <see cref="AdjustAsync"/> and the Checking transfer write. Checking is derived from the goal's
+    /// IncomeAllocation contributions, so deleting them would move Checking by that sum rather than by what the
+    /// goal still holds. A Standard variance row in the archived reconciliation category makes Checking move by
+    /// exactly the goal's remaining balance: an empty goal changes nothing. Everything happens in one transaction.
     /// </summary>
     public async Task<bool> DeleteAccountAsync(string userId, int id, CancellationToken ct = default)
     {
@@ -123,8 +134,16 @@ public sealed class SavingsService(IDbContextFactory<AppDbContext> dbFactory, Ti
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
-        db.SavingsContributions.RemoveRange(
-            await db.SavingsContributions.Where(c => c.UserId == userId && c.SavingsAccountId == id).ToListAsync(ct));
+        var contributions = await db.SavingsContributions
+            .Where(c => c.UserId == userId && c.SavingsAccountId == id).ToListAsync(ct);
+        var allocatedMinor = contributions
+            .Where(c => c.Source == SavingsContributionSource.IncomeAllocation).Sum(c => c.AmountMinor);
+        db.SavingsContributions.RemoveRange(contributions);
+
+        // Removing the allocations raises Checking by allocatedMinor; it should rise by the balance only.
+        await TransactionService.AddReconciliationVarianceAsync(
+            db, userId, goal.CurrentBalanceMinor - allocatedMinor, DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime),
+            clock.GetUtcNow(), ct);
 
         var suffix = ": " + goal.Name;
         db.Transactions.RemoveRange(await db.Transactions

@@ -173,6 +173,22 @@ public sealed class TransactionService(
             return true;
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await AddReconciliationVarianceAsync(db, userId, varianceMinor, reconciliationDate, clock.GetUtcNow(), ct);
+        await db.SaveChangesAsync(ct);
+        return true;
+    }
+
+    /// <summary>
+    /// Stages one variance transaction (not saved) that moves Checking by <paramref name="varianceMinor"/>: a
+    /// positive variance is an Income-kind row, a negative one an Expense-kind row, both in the user's archived
+    /// reconciliation category (found or created). Zero stages nothing.
+    /// </summary>
+    public static async Task AddReconciliationVarianceAsync(
+        AppDbContext db, string userId, long varianceMinor, DateOnly date, DateTimeOffset createdAt, CancellationToken ct)
+    {
+        if (varianceMinor == 0)
+            return;
+
         var (name, kind) = varianceMinor > 0
             ? (ReconciliationCreditCategoryName, CategoryKind.Income)
             : (ReconciliationDebitCategoryName, CategoryKind.Expense);
@@ -192,13 +208,11 @@ public sealed class TransactionService(
             Category = category,
             AmountMinor = Math.Abs(varianceMinor),
             Currency = "CAD",
-            Date = reconciliationDate,
+            Date = date,
             Type = TransactionType.Standard,
             Description = ReconciliationDescription,
-            CreatedAt = clock.GetUtcNow(),
+            CreatedAt = createdAt,
         });
-        await db.SaveChangesAsync(ct);
-        return true;
     }
 
     public async Task<bool> DeleteAsync(string userId, int id, CancellationToken ct = default)

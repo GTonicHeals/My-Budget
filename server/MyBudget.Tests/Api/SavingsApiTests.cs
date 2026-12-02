@@ -517,6 +517,135 @@ public sealed class SavingsApiTests : IDisposable
         restored.GetProperty("destinations").GetArrayLength().Should().Be(1);
     }
 
+    private static async Task<long> NetWorthAsync(HttpClient c) =>
+        (await c.GetFromJsonAsync<JsonElement>("/api/accounts")).GetProperty("netWorthMinor").GetInt64();
+
+    private static async Task<long> CheckingAsync(HttpClient c) =>
+        (await StateAsync(c)).GetProperty("checkingMinor").GetInt64();
+
+    [Fact]
+    public async Task Delete_goal_moves_only_its_balance_back_to_checking_after_a_goal_to_goal_transfer()
+    {
+        var client = await CsrfClientAsync("del-a2b");
+        await AddIncomeAsync(client, 1000m);
+        var a = await CreateGoalAsync(client, "A");
+        var b = await CreateGoalAsync(client, "B");
+        (await client.PostAsJsonAsync("/api/savings/transfer", Transfer("Checking", 0, a, 300m))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.PostAsJsonAsync("/api/savings/transfer", Transfer("Savings", a, b, 300m))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var checkingBefore = await CheckingAsync(client);
+        var netWorthBefore = await NetWorthAsync(client);
+        checkingBefore.Should().Be(70_000);
+        await client.PostAsync($"/api/savings/{a}/archive", null);
+
+        (await client.DeleteAsync($"/api/savings/{a}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await CheckingAsync(client)).Should().Be(checkingBefore, "goal A was empty, so nothing returns to Checking");
+        (await NetWorthAsync(client)).Should().Be(netWorthBefore);
+        (await BalanceAsync(client, b)).Should().Be(30_000);
+        await using var db = await DbAsync();
+        var variance = await db.Transactions.Include(t => t.Category)
+            .SingleAsync(t => t.UserId == "del-a2b" && t.Category.Name == "Reconciliation (Debit)");
+        variance.AmountMinor.Should().Be(30_000);
+        variance.Type.Should().Be(TransactionType.Standard);
+        variance.Date.Should().Be(new DateOnly(2026, 11, 15));
+        variance.Category.IsArchived.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Delete_goal_moves_only_its_balance_back_to_checking_for_a_paycheck_funded_goal()
+    {
+        var client = await CsrfClientAsync("del-pay");
+        await AddIncomeAsync(client, 1000m);
+        var goal = await CreateGoalAsync(client, "Paycheck pot");
+        await _host.SeedAsync(async db =>
+        {
+            db.SavingsContributions.Add(new MyBudget.Features.Savings.Domain.SavingsContribution
+            {
+                UserId = "del-pay", SavingsAccountId = goal, AmountMinor = 5_000, Date = new DateOnly(2026, 11, 10),
+                Source = MyBudget.Features.Savings.Domain.SavingsContributionSource.Paycheck,
+            });
+            (await db.SavingsAccounts.SingleAsync(g => g.Id == goal)).CurrentBalanceMinor = 5_000;
+            await db.SaveChangesAsync();
+        });
+        await AssertBalanceEqualsContributionSumAsync(goal);
+        var checkingBefore = await CheckingAsync(client);
+        var netWorthBefore = await NetWorthAsync(client);
+        await client.PostAsync($"/api/savings/{goal}/archive", null);
+
+        (await client.DeleteAsync($"/api/savings/{goal}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await CheckingAsync(client)).Should().Be(checkingBefore + 5_000, "the goal's balance returns to Checking");
+        (await NetWorthAsync(client)).Should().Be(netWorthBefore);
+        await using var db = await DbAsync();
+        (await db.Transactions.Include(t => t.Category)
+            .SingleAsync(t => t.UserId == "del-pay" && t.Category.Name == "Reconciliation (Credit)"))
+            .AmountMinor.Should().Be(5_000);
+    }
+
+    [Fact]
+    public async Task Delete_empty_goal_with_no_allocations_leaves_checking_and_posts_nothing()
+    {
+        var client = await CsrfClientAsync("del-empty");
+        await AddIncomeAsync(client, 1000m);
+        var goal = await CreateGoalAsync(client, "Nothing");
+        await client.PostAsync($"/api/savings/{goal}/archive", null);
+
+        (await client.DeleteAsync($"/api/savings/{goal}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await CheckingAsync(client)).Should().Be(100_000);
+        await using var db = await DbAsync();
+        (await db.Transactions.CountAsync(t => t.UserId == "del-empty")).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Adjust_on_an_archived_goal_is_400_but_editing_an_existing_contribution_still_works()
+    {
+        var client = await CsrfClientAsync("arch-adj");
+        var goal = await CreateGoalAsync(client, "Old");
+        (await Adjust(client, goal, 20m)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var rowId = (await client.GetFromJsonAsync<JsonElement>($"/api/savings/{goal}/contributions"))
+            .EnumerateArray().Single().GetProperty("id").GetInt32();
+        await client.PostAsync($"/api/savings/{goal}/archive", null);
+
+        foreach (var withdrawal in new[] { false, true })
+        {
+            var res = await Adjust(client, goal, 5m, withdrawal);
+            res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await DetailAsync(res)).Should().Be("This savings goal is archived. Restore it before adding or withdrawing.");
+        }
+        (await BalanceAsync(client, goal)).Should().Be(2_000);
+        (await client.GetFromJsonAsync<JsonElement>($"/api/savings/{goal}/contributions")).GetArrayLength().Should().Be(1);
+
+        var edit = await client.PutAsJsonAsync($"/api/savings/contributions/{rowId}",
+            new { amount = 30m, date = "2026-11-12", isWithdrawal = false, note = (string?)null });
+        edit.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await BalanceAsync(client, goal)).Should().Be(3_000);
+        await AssertBalanceEqualsContributionSumAsync(goal);
+    }
+
+    [Fact]
+    public async Task Adjust_and_edit_contribution_without_a_date_are_400_and_write_nothing()
+    {
+        var client = await CsrfClientAsync("nodate-sav");
+        var goal = await CreateGoalAsync(client, "Trip");
+        (await Adjust(client, goal, 10m)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var rowId = (await client.GetFromJsonAsync<JsonElement>($"/api/savings/{goal}/contributions"))
+            .EnumerateArray().Single().GetProperty("id").GetInt32();
+
+        var adjust = await client.PostAsJsonAsync($"/api/savings/{goal}/adjust", new { amount = 5m, isWithdrawal = false });
+        var edit = await client.PutAsJsonAsync($"/api/savings/contributions/{rowId}", new { amount = 99m, isWithdrawal = false });
+
+        adjust.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await DetailAsync(adjust)).Should().Be("Pick a date.");
+        edit.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await DetailAsync(edit)).Should().Be("Pick a date.");
+        (await BalanceAsync(client, goal)).Should().Be(1_000);
+        var rows = await client.GetFromJsonAsync<JsonElement>($"/api/savings/{goal}/contributions");
+        rows.GetArrayLength().Should().Be(1);
+        rows[0].GetProperty("amountMinor").GetInt64().Should().Be(1_000);
+        await AssertBalanceEqualsContributionSumAsync(goal);
+    }
+
     [Fact]
     public async Task Delete_requires_archived()
     {
@@ -535,7 +664,9 @@ public sealed class SavingsApiTests : IDisposable
         state.GetProperty("archived").GetArrayLength().Should().Be(0);
         await using var db = await DbAsync();
         (await db.SavingsContributions.AnyAsync()).Should().BeFalse();
-        (await db.Transactions.AnyAsync(t => t.UserId == "user-a")).Should().BeFalse("the mirror rows go with the goal");
+        (await db.Transactions.Include(t => t.Category).Where(t => t.UserId == "user-a").ToListAsync())
+            .Should().ContainSingle("the mirror rows go with the goal; only the balance returning to Checking remains")
+            .Which.Category.Name.Should().Be("Reconciliation (Credit)");
     }
 
     [Fact]
