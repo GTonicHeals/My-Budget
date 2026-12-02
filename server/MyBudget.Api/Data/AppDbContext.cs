@@ -46,6 +46,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         builder.Entity<RecurringTransaction>(e =>
         {
             e.HasIndex(x => new { x.UserId, x.IsActive, x.NextDueDate });
+            // Generation advances NextDueDate; as a concurrency token, a second overlapping pass that read the same
+            // value fails its UPDATE instead of re-inserting the same occurrences.
+            e.Property(x => x.NextDueDate).IsConcurrencyToken();
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
             // A category with recurring items can't be deleted; archive it instead.
             e.HasOne(x => x.Category).WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);

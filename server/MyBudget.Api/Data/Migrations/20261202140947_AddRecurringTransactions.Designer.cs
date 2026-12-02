@@ -11,7 +11,7 @@ using MyBudget.Data;
 namespace MyBudget.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261202140716_AddRecurringTransactions")]
+    [Migration("20261202140947_AddRecurringTransactions")]
     partial class AddRecurringTransactions
     {
         /// <inheritdoc />
@@ -474,6 +474,7 @@ namespace MyBudget.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateOnly>("NextDueDate")
+                        .IsConcurrencyToken()
                         .HasColumnType("TEXT");
 
                     b.Property<DateOnly>("StartDate")

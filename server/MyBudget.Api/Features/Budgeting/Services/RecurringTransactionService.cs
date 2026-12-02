@@ -150,33 +150,40 @@ public sealed class RecurringTransactionService(IDbContextFactory<AppDbContext> 
     /// Generates any transactions due for a single user as of today. Returns the number created.
     /// Safe to call on every page load: it only writes when something is actually due.
     /// </summary>
-    public async Task<int> GenerateDueForUserAsync(string userId, CancellationToken ct = default)
-    {
-        var asOf = Today;
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var due = await db.RecurringTransactions
-            .Where(r => r.UserId == userId && r.IsActive && r.NextDueDate <= asOf)
-            .ToListAsync(ct);
-
-        var created = GenerateInto(db, due, asOf);
-        if (created > 0)
-            await db.SaveChangesAsync(ct);
-        return created;
-    }
+    public Task<int> GenerateDueForUserAsync(string userId, CancellationToken ct = default) =>
+        GenerateAsync(r => r.UserId == userId, ct);
 
     /// <summary>Generates any transactions due across all users as of today. Used by the background pass. Returns the number created.</summary>
-    public async Task<int> GenerateAllDueAsync(CancellationToken ct = default)
-    {
-        var asOf = Today;
-        await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var due = await db.RecurringTransactions
-            .Where(r => r.IsActive && r.NextDueDate <= asOf)
-            .ToListAsync(ct);
+    public Task<int> GenerateAllDueAsync(CancellationToken ct = default) =>
+        GenerateAsync(_ => true, ct);
 
-        var created = GenerateInto(db, due, asOf);
-        if (created > 0)
-            await db.SaveChangesAsync(ct);
-        return created;
+    // NextDueDate is a concurrency token, so when another pass has already advanced an item between our read
+    // and our save, our (atomic) SaveChanges writes nothing and throws. We then re-read and retry once; the
+    // second read sees the advanced dates and generates only what is still due.
+    private async Task<int> GenerateAsync(System.Linq.Expressions.Expression<Func<RecurringTransaction, bool>> scope, CancellationToken ct)
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var asOf = Today;
+            await using var db = await dbFactory.CreateDbContextAsync(ct);
+            var due = await db.RecurringTransactions
+                .Where(scope)
+                .Where(r => r.IsActive && r.NextDueDate <= asOf)
+                .ToListAsync(ct);
+
+            var created = GenerateInto(db, due, asOf);
+            if (created == 0)
+                return 0;
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return created;
+            }
+            catch (DbUpdateConcurrencyException) when (attempt == 0)
+            {
+                // Another pass won; discard this context's work and go round once more.
+            }
+        }
     }
 
     // For each profile, emits one Standard transaction per missed step up to asOf, advancing the schedule

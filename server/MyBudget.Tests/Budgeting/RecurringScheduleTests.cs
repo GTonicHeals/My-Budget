@@ -1,4 +1,6 @@
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using MyBudget.Data;
 using Microsoft.EntityFrameworkCore;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Budgeting.Dtos;
@@ -208,5 +210,51 @@ public class RecurringScheduleTests(SqliteInMemoryFixture fx) : IClassFixture<Sq
         await using var ctx = fx.NewContext();
         (await ctx.Transactions.CountAsync(t => t.UserId == "rs-mine")).Should().Be(1);
         (await ctx.Transactions.CountAsync(t => t.UserId == "rs-theirs")).Should().Be(0);
+    }
+
+    // Forces the race deterministically: pass A reads the due item, and just before A saves, an interceptor
+    // runs a full pass B (separate context) that generates and commits the same occurrences. A's save then
+    // hits the NextDueDate concurrency token, discards its work, re-reads and finds nothing left to do.
+    [Fact]
+    public async Task Overlapping_passes_do_not_double_generate()
+    {
+        const string user = "rs-race";
+        var cat = await SeedAsync(user);
+        var clock = new FixedTimeProvider(Start);
+        var plain = new RecurringTransactionService(fx, clock);
+        await plain.AddAsync(user, Input(cat, RecurrenceFrequency.Weekly, D(2027, 1, 17))); // due Jan 17, 24, 31
+
+        var interceptor = new RunOnceBeforeSave(() => plain.GenerateDueForUserAsync(user));
+        var racing = new RecurringTransactionService(new InterceptingFactory(fx, interceptor), clock);
+
+        var createdByLoser = await racing.GenerateDueForUserAsync(user);
+
+        interceptor.Ran.Should().BeTrue("pass B must have committed between A's read and A's save");
+        interceptor.InnerResult.Should().Be(3);
+        createdByLoser.Should().Be(0, "A lost the race; its retry finds nothing due");
+        await using var ctx = fx.NewContext();
+        (await ctx.Transactions.CountAsync(t => t.UserId == user)).Should().Be(3);
+    }
+
+    private sealed class RunOnceBeforeSave(Func<Task<int>> other) : SaveChangesInterceptor
+    {
+        public bool Ran { get; private set; }
+        public int InnerResult { get; private set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            if (!Ran)
+            {
+                Ran = true;
+                InnerResult = await other();
+            }
+            return result;
+        }
+    }
+
+    private sealed class InterceptingFactory(SqliteInMemoryFixture inner, IInterceptor interceptor) : IDbContextFactory<AppDbContext>
+    {
+        public AppDbContext CreateDbContext() => inner.CreateDbContext(interceptor);
     }
 }

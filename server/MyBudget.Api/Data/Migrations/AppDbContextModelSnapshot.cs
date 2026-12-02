@@ -471,6 +471,7 @@ namespace MyBudget.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateOnly>("NextDueDate")
+                        .IsConcurrencyToken()
                         .HasColumnType("TEXT");
 
                     b.Property<DateOnly>("StartDate")
