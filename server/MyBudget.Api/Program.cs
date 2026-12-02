@@ -92,6 +92,8 @@ if (OperatingSystem.IsWindows())
 // Injectable clock so month-boundary logic is deterministic under test.
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CategoryService>();
+builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.TransactionService>();
+
 
 // API JSON: camelCase (the default for web) with enums as their names.
 builder.Services.ConfigureHttpJsonOptions(o =>

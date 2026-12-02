@@ -21,3 +21,18 @@ public sealed record UpdateCategoryRequest(string Name, string? ColorHex, bool? 
 public sealed record SetGroupRequest(BudgetGroup Group);
 
 public sealed record SetShowWeeklyRequest(bool ShowWeekly);
+
+/// <summary>Add/edit a transaction. <c>Amount</c> is dollars (at most two decimals). <c>OwnerId</c> null/self = the caller's own budget.</summary>
+public sealed record AddTransactionRequest(
+    decimal Amount, int CategoryId, DateOnly Date, string? Description, string? Merchant, string? OwnerId = null);
+
+public sealed record TransactionResponse(
+    int Id, long AmountMinor, int CategoryId, DateOnly Date, string? Description, string? Merchant);
+
+/// <summary>One ledger row. <c>LoggedBy</c> is always null until sharing exists.</summary>
+public sealed record TransactionListItem(
+    int Id, long AmountMinor, int CategoryId, string CategoryName, CategoryKind Kind,
+    DateOnly Date, string? Description, string? Merchant, TransactionType Type, string? LoggedBy = null);
+
+public sealed record PagedTransactions(
+    IReadOnlyList<TransactionListItem> Items, int TotalItems, int Page, int PageSize, bool CanEdit = true);
