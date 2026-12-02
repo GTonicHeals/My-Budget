@@ -1,0 +1,141 @@
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using MyBudget.Api;
+using MyBudget.Data;
+
+var builder = WebApplication.CreateBuilder(args);
+
+builder.Services.AddAuthentication(options =>
+    {
+        options.DefaultScheme = IdentityConstants.ApplicationScheme;
+        options.DefaultSignInScheme = IdentityConstants.ExternalScheme;
+    })
+    .AddIdentityCookies();
+
+// In Development the http launch profile serves plain HTTP, so a Secure-only cookie policy would make
+// antiforgery throw on every request. Soften to SameAsRequest in Development; pin to Always elsewhere.
+var secureCookiePolicy = builder.Environment.IsDevelopment()
+    ? CookieSecurePolicy.SameAsRequest
+    : CookieSecurePolicy.Always;
+var antiforgeryCookieName = builder.Environment.IsDevelopment()
+    ? ".AspNetCore.Antiforgery.MyBudget"
+    : "__Host-MyBudgetAntiforgery";
+
+// SameSite=Lax (not Strict): following a link or launching the installed app is a cross-site top-level
+// navigation, on which a Strict cookie is withheld. Lax still withholds it on cross-site POSTs/fetches,
+// and every mutation is antiforgery-validated.
+builder.Services.ConfigureApplicationCookie(o =>
+{
+    o.Cookie.HttpOnly = true;
+    o.Cookie.SecurePolicy = secureCookiePolicy;
+    o.Cookie.SameSite = SameSiteMode.Lax;
+    o.ExpireTimeSpan = TimeSpan.FromHours(8);
+    o.SlidingExpiration = true;
+    // SPA-friendly: an unauthenticated/forbidden call under /api gets a status code, not a 302 to the
+    // login page (which a fetch() can't act on). Other routes keep the normal redirect.
+    o.Events.OnRedirectToLogin = ctx =>
+    {
+        if (ctx.Request.Path.StartsWithSegments("/api"))
+            ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        else
+            ctx.Response.Redirect(ctx.RedirectUri);
+        return Task.CompletedTask;
+    };
+    o.Events.OnRedirectToAccessDenied = ctx =>
+    {
+        if (ctx.Request.Path.StartsWithSegments("/api"))
+            ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
+        else
+            ctx.Response.Redirect(ctx.RedirectUri);
+        return Task.CompletedTask;
+    };
+});
+builder.Services.ConfigureExternalCookie(o =>
+{
+    o.Cookie.HttpOnly = true;
+    o.Cookie.SecurePolicy = secureCookiePolicy;
+    o.Cookie.SameSite = SameSiteMode.Lax;
+});
+
+builder.Services.AddAntiforgery(o =>
+{
+    o.Cookie.Name = antiforgeryCookieName;
+    o.Cookie.HttpOnly = true;
+    o.Cookie.SecurePolicy = secureCookiePolicy;
+    o.Cookie.SameSite = SameSiteMode.Strict;
+    o.HeaderName = "X-CSRF-TOKEN";
+});
+
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+
+// Ensure the directory backing the SQLite file exists before EF tries to open it.
+var sqliteDataSource = new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder(connectionString).DataSource;
+if (!string.IsNullOrEmpty(sqliteDataSource))
+{
+    var dbDirectory = Path.GetDirectoryName(Path.Combine(builder.Environment.ContentRootPath, sqliteDataSource));
+    if (!string.IsNullOrEmpty(dbDirectory))
+        Directory.CreateDirectory(dbDirectory);
+}
+
+// Data Protection keys live outside the SQLite file, in App_Data/keys.
+var dataProtection = builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys")))
+    .SetApplicationName("MyBudget");
+// DPAPI is Windows-only; elsewhere protect App_Data/keys with filesystem permissions instead.
+if (OperatingSystem.IsWindows())
+    dataProtection.ProtectKeysWithDpapi();
+
+// Injectable clock so month-boundary logic is deterministic under test.
+builder.Services.AddSingleton(TimeProvider.System);
+
+// API JSON: camelCase (the default for web) with enums as their names.
+builder.Services.ConfigureHttpJsonOptions(o =>
+    o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+
+builder.Services.AddAuthorization();
+builder.Services.AddProblemDetails();
+
+// Factory-based registration: services create a short-lived context per operation.
+builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseSqlite(connectionString));
+// Identity expects a scoped AppDbContext; resolve it from the factory so there is a single configuration.
+builder.Services.AddScoped<AppDbContext>(sp =>
+    sp.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext());
+
+builder.Services.AddIdentityCore<AppUser>(options =>
+    {
+        options.SignIn.RequireConfirmedAccount = true;
+        options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
+
+        options.Password.RequiredLength = 10;
+        options.Password.RequireDigit = true;
+        options.Password.RequireLowercase = true;
+        options.Password.RequireUppercase = true;
+        options.Password.RequireNonAlphanumeric = true;
+        options.Password.RequiredUniqueChars = 4;
+
+        options.Lockout.AllowedForNewUsers = true;
+        options.Lockout.MaxFailedAccessAttempts = 5;
+        options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+
+        options.User.RequireUniqueEmail = true;
+    })
+    .AddEntityFrameworkStores<AppDbContext>()
+    .AddSignInManager()
+    .AddDefaultTokenProviders();
+
+var app = builder.Build();
+
+if (!app.Environment.IsDevelopment())
+    app.UseExceptionHandler();
+
+app.UseAuthentication();
+app.UseAuthorization();
+
+app.MapApi();
+
+app.Run();
+
+// Exposed so integration tests can host the app with WebApplicationFactory<Program>.
+public partial class Program;
