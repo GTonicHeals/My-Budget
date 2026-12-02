@@ -269,6 +269,128 @@ public sealed class BudgetApiTests : IDisposable
         (await client.GetAsync("/api/budget/month?year=2026&month=11")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
+    private static readonly string[] CarryHistoryFields = ["months", "hasOlder", "prefill"];
+    private static readonly string[] CarryMonthFields = ["year", "month", "budgetMinor", "spentMinor", "leftoverMinor", "hasBudget", "carryOn"];
+    private static readonly string[] CarryPrefillFields = ["mode", "start", "keepStart", "rangeFrom", "rangeTo", "picks", "pickFacts", "autoMonths"];
+
+    [Fact]
+    public async Task Carry_history_json_matches_contract()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var groceries = await CategoryIdAsync(client, "Groceries");
+        await client.PostAsJsonAsync("/api/transactions", new { amount = 30, categoryId = groceries, date = "2026-10-10" });
+        await client.PostAsJsonAsync("/api/budget/cap", new { categoryId = groceries, year = 2026, month = 10, limit = 100, enableCarryOver = true, ownerId = (string?)null });
+        await client.PostAsJsonAsync("/api/budget/cap", new { categoryId = groceries, year = 2026, month = 11, limit = 100, enableCarryOver = true, ownerId = (string?)null });
+
+        var history = await client.GetFromJsonAsync<JsonElement>(
+            $"/api/budget/carry-history?categoryId={groceries}&year=2026&month=11&before=2026-11");
+
+        Names(history).Should().BeEquivalentTo(CarryHistoryFields);
+        var month = history.GetProperty("months").EnumerateArray().First();
+        Names(month).Should().BeEquivalentTo(CarryMonthFields);
+        month.GetProperty("leftoverMinor").GetInt64().Should().Be(7000);
+        var prefill = history.GetProperty("prefill");
+        Names(prefill).Should().BeEquivalentTo(CarryPrefillFields);
+        prefill.GetProperty("mode").ValueKind.Should().Be(JsonValueKind.String);
+        Names(prefill.GetProperty("start")).Should().BeEquivalentTo(["year", "month"]);
+        var pick = prefill.GetProperty("picks").EnumerateArray().First();
+        Names(pick).Should().BeEquivalentTo(["year", "month", "treatment"]);
+        pick.GetProperty("treatment").GetString().Should().Be("Count");
+    }
+
+    [Fact]
+    public async Task Overspend_carries_negative()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var groceries = await CategoryIdAsync(client, "Groceries");
+        await client.PostAsJsonAsync("/api/transactions", new { amount = 130, categoryId = groceries, date = "2026-11-10" });
+        foreach (var month in new[] { 11, 12 })
+            await client.PostAsJsonAsync("/api/budget/cap", new { categoryId = groceries, year = 2026, month, limit = 100, enableCarryOver = true, ownerId = (string?)null });
+
+        var report = await client.GetFromJsonAsync<JsonElement>("/api/budget/report?year=2026&month=12");
+
+        var row = report.GetProperty("rows").EnumerateArray().Single(r => r.GetProperty("categoryId").GetInt32() == groceries);
+        row.GetProperty("carryOverMinor").GetInt64().Should().Be(-3000);
+    }
+
+    [Fact]
+    public async Task Carry_plan_saves_and_turns_carry_over_on()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var groceries = await CategoryIdAsync(client, "Groceries");
+
+        var res = await client.PostAsJsonAsync("/api/budget/carry-plan", new
+        {
+            categoryId = groceries, year = 2026, month = 11, mode = "Fresh", rangeFrom = (object?)null, rangeTo = (object?)null,
+            months = Array.Empty<object>(), limit = 80.25, keepStart = false, ownerId = (string?)null,
+        });
+
+        res.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        await using var db = await DbAsync();
+        var cap = await db.Budgets.SingleAsync(b => b.CategoryId == groceries);
+        (cap.LimitMinor, cap.EnableCarryOver).Should().Be((8025L, true));
+        (await db.CarryOverPlans.SingleAsync(p => p.CategoryId == groceries)).Mode.Should().Be(CarryOverMode.Fresh);
+    }
+
+    [Fact]
+    public async Task Carry_plan_other_owner_is_403()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var groceries = await CategoryIdAsync(client, "Groceries");
+
+        (await client.GetAsync($"/api/budget/carry-history?categoryId={groceries}&year=2026&month=11&ownerId=someone-else"))
+            .StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.PostAsJsonAsync("/api/budget/carry-plan", new
+        {
+            categoryId = groceries, year = 2026, month = 11, mode = "Fresh", months = Array.Empty<object>(),
+            limit = 10, keepStart = false, ownerId = "someone-else",
+        })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        await using var db = await DbAsync();
+        (await db.CarryOverPlans.AnyAsync()).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Carry_plan_without_csrf_token_is_rejected()
+    {
+        await CsrfClientAsync("user-a");
+        var bare = await _host.CreateClientAsync("user-a");
+
+        var res = await bare.PostAsJsonAsync("/api/budget/carry-plan", new
+        {
+            categoryId = 1, year = 2026, month = 11, mode = "Fresh", months = Array.Empty<object>(), limit = 10, keepStart = false,
+        });
+
+        res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Carry_plan_rejects_bad_input_and_writes_nothing()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var groceries = await CategoryIdAsync(client, "Groceries");
+        var other = await CsrfClientAsync("user-b");
+        var foreign = await CategoryIdAsync(other, "Groceries");
+
+        object Body(int cat, decimal limit, int month = 11) => new
+        {
+            categoryId = cat, year = 2026, month, mode = "Fresh", months = Array.Empty<object>(), limit, keepStart = false,
+        };
+
+        foreach (var body in new[] { Body(groceries, 12.345m), Body(groceries, -5m), Body(groceries, 0m), Body(groceries, 10m, 13), Body(foreign, 10m) })
+        {
+            var res = await client.PostAsJsonAsync("/api/budget/carry-plan", body);
+            res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString().Should().NotBeNullOrWhiteSpace();
+        }
+
+        (await client.GetAsync($"/api/budget/carry-history?categoryId={foreign}&year=2026&month=11"))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await using var db = await DbAsync();
+        (await db.CarryOverPlans.AnyAsync()).Should().BeFalse();
+        (await db.Budgets.AnyAsync()).Should().BeFalse();
+    }
+
     private async Task<AppDbContext> DbAsync() =>
         await ((IDbContextFactory<AppDbContext>)_host.Services.GetService(typeof(IDbContextFactory<AppDbContext>))!).CreateDbContextAsync();
 }

@@ -1,4 +1,5 @@
 using MyBudget.Features.Budgeting.Domain;
+using MyBudget.Features.Budgeting.Dtos;
 
 namespace MyBudget.Api;
 
@@ -63,3 +64,11 @@ public sealed record SetDefaultRequest(int CategoryId, decimal Amount, bool Enab
 public sealed record CopyPreviousBudgetsRequest(int Year, int Month, string? OwnerId);
 
 public sealed record CopyPreviousBudgetsResponse(int Copied);
+
+/// <summary>
+/// Save a category's Carry-over plan for a month and turn Carry-over on for it. <c>Limit</c> is the month's
+/// Cap in dollars (the client sends <c>limitDollars</c> as <c>limit</c>). <c>OwnerId</c> null = own budget.
+/// </summary>
+public sealed record SaveCarryPlanRequest(
+    int CategoryId, int Year, int Month, CarryOverMode Mode, YearMonth? RangeFrom, YearMonth? RangeTo,
+    IReadOnlyList<CarryPick> Months, decimal Limit, bool KeepStart, string? OwnerId);

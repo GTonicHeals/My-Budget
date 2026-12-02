@@ -94,6 +94,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CategoryService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.TransactionService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetingService>();
+builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CarryOverPlanService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetMonthService>();
 
 
