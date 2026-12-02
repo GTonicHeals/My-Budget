@@ -105,7 +105,8 @@ namespace MyBudget.Components.Account
                     await client.DisconnectAsync(true);
             }
 
-            logger.LogInformation("Sent '{Subject}' email to {Recipient}.", subject, to);
+            // Success is routine: no recipient address in the log (it may not even be a user's).
+            logger.LogInformation("Sent '{Subject}' email.", subject);
         }
     }
 }

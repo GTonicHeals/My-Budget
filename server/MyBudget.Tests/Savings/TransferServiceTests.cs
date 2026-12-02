@@ -410,6 +410,33 @@ public class TransferServiceTests(SqliteInMemoryFixture fx) : IClassFixture<Sqli
         shared.OwnerDisplayName.Should().Be("Pat");
     }
 
+    [Theory]
+    [InlineData(null, "pat.private@example.test", "pat.private")]
+    [InlineData("   ", "pat.private@example.test", "pat.private")]
+    [InlineData(null, "@example.test", "Member")]
+    [InlineData(null, null, "Member")]
+    public async Task GetTransferDestinations_owner_name_never_shows_an_email(string? displayName, string? email, string expected)
+    {
+        var acting = "tr-dest-noname-actor-" + Guid.NewGuid().ToString("N");
+        var partner = "tr-dest-noname-partner-" + Guid.NewGuid().ToString("N");
+        await SeedUserAsync(acting);
+        await using (var ctx = fx.NewContext())
+        {
+            var p = TestData.User(partner);
+            p.DisplayName = displayName;
+            p.Email = email;
+            p.NormalizedEmail = email?.ToUpperInvariant();
+            ctx.Users.Add(p);
+            await ctx.SaveChangesAsync();
+        }
+        var theirs = await SeedGoalAsync(partner, "Their goal", 0);
+        await GrantMembershipAsync(acting, theirs);
+
+        var shared = (await NewService().GetTransferDestinationsAsync(acting)).Single(d => d.Account.Id == theirs);
+
+        shared.OwnerDisplayName.Should().Be(expected).And.NotContain("@");
+    }
+
     [Fact]
     public async Task GetTransferDestinations_leaves_out_archived_shared_goals_and_strangers_goals()
     {

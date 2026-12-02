@@ -550,17 +550,8 @@ public sealed class BudgetingService(
         return at >= 0 && at < email!.Length - 1 ? email[(at + 1)..].Trim() : null;
     }
 
-    private static string OwnerLabel(string? displayName, string? email, string fallback)
-    {
-        if (!string.IsNullOrWhiteSpace(displayName)) return displayName.Trim();
-        if (!string.IsNullOrWhiteSpace(email))
-        {
-            var at = email.IndexOf('@');
-            var local = at > 0 ? email[..at] : (at < 0 ? email : "");
-            if (!string.IsNullOrWhiteSpace(local)) return local.Trim();
-        }
-        return fallback;
-    }
+    private static string OwnerLabel(string? displayName, string? email, string fallback) =>
+        PersonLabel.SafeName(displayName, email, fallback);
 
     /// <summary>
     /// The owner the Budgets page should open on by default for this user, or null for "my own". A stale

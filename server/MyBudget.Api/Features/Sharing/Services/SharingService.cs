@@ -90,9 +90,10 @@ public sealed class SharingService(
         }
         catch (Exception ex)
         {
+            // The invitee's address is personal data (often not a user at all), so it is never logged.
             logger.LogError(ex,
-                "Failed to deliver budget sharing invitation {InvitationId} from {Inviter} to {Recipient}",
-                invitation.Id, inviterUserId, normalisedEmail);
+                "Failed to deliver budget sharing invitation {InvitationId} from {Inviter}",
+                invitation.Id, inviterUserId);
             return new CreateInvitationResult(CreateInvitationStatus.EmailDeliveryFailed, invitation.Id);
         }
 
@@ -624,8 +625,8 @@ public sealed class SharingService(
         if (string.IsNullOrWhiteSpace(raw))
             return null;
         var trimmed = raw.Trim();
-        try { _ = new MailAddress(trimmed); }
+        // The bare address: "Bob <bob@x.test>" is stored, matched and mailed as "bob@x.test".
+        try { return new MailAddress(trimmed).Address.ToLowerInvariant(); }
         catch (FormatException) { return null; }
-        return trimmed.ToLowerInvariant();
     }
 }

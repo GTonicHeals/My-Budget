@@ -146,8 +146,9 @@ public sealed class SavingsService(IDbContextFactory<AppDbContext> dbFactory, Ti
     /// directly, or in a joint ledger stamped with them as creator), never another user's identical-looking
     /// row. Checking is derived from the goal's IncomeAllocation contributions, so deleting them would move
     /// the Checking of every ledger they were drawn from by that sum rather than by what the goal still holds.
-    /// A Standard variance row per affected ledger makes Checking move by exactly the goal's remaining balance
-    /// (returned to the owner's own ledger): an empty goal changes nothing. Everything happens in one transaction.
+    /// A Standard variance row per affected ledger makes Checking move by exactly the goal's remaining balance,
+    /// returned to the Checking the owner draws on now (their own ledger, or the joint ledger while they are an Active
+    /// partner): an empty goal changes nothing. Everything happens in one transaction.
     /// </summary>
     public async Task<bool> DeleteAccountAsync(string userId, int id, CancellationToken ct = default)
     {
@@ -167,7 +168,7 @@ public sealed class SavingsService(IDbContextFactory<AppDbContext> dbFactory, Ti
         db.SavingsContributions.RemoveRange(contributions);
 
         // Removing the allocations raises each ledger's Checking by what it funded; only the balance should
-        // return, and to the owner's own ledger.
+        // return, and to the Checking the owner draws on now (the joint ledger while they are an Active partner).
         var home = await JointLedger.ResolveLedgerAsync(db, userId, ct);
         var now = clock.GetUtcNow();
         var today = DateOnly.FromDateTime(now.UtcDateTime);

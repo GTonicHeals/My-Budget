@@ -179,7 +179,7 @@ public sealed class TransferService(IDbContextFactory<AppDbContext> dbFactory, T
                 IsOwned: r.Account.UserId == userId,
                 OwnerDisplayName: r.Account.UserId == userId
                     ? null
-                    : (string.IsNullOrWhiteSpace(r.DisplayName) ? r.Email : r.DisplayName)))
+                    : PersonLabel.SafeName(r.DisplayName, r.Email, "Member")))
             .ToList();
     }
 

@@ -1,5 +1,7 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using MyBudget.Features.Budgeting.Domain;
+using MyBudget.Features.Budgeting.Services;
 using MyBudget.Features.Savings.Domain;
 using MyBudget.Features.Savings.Dtos;
 using MyBudget.Features.Savings.Services;
@@ -194,5 +196,39 @@ public class SharedGoalTests(SqliteInMemoryFixture fx) : IClassFixture<SqliteInM
         (await svc.GetArchivedAccountsAsync(t.Member)).Should().ContainSingle(s => s.Account.Id == t.GoalId && !s.IsOwned);
         (await svc.IsArchivedAsync(t.Member, t.GoalId)).Should().BeTrue();
         (await svc.IsArchivedAsync(t.Stranger, t.GoalId)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Deleting_a_goal_a_member_funded_from_their_Checking_posts_an_offset_on_the_members_own_ledger()
+    {
+        // Neither user is in a joint budget. The member drew 300 from their own Checking into the owner's goal.
+        var t = await SeedAsync(SavingsAccountRole.Editor, archived: true);
+        await using (var ctx = fx.NewContext())
+        {
+            var salary = new Category { UserId = t.Member, Name = "Salary", Kind = CategoryKind.Income };
+            ctx.Categories.Add(salary);
+            ctx.Transactions.Add(new Transaction { UserId = t.Member, Category = salary, AmountMinor = 100_000, Date = Today });
+            ctx.SavingsContributions.Add(new SavingsContribution
+            {
+                UserId = t.Member, SavingsAccountId = t.GoalId, AmountMinor = 30_000, Date = Today,
+                Source = SavingsContributionSource.IncomeAllocation,
+            });
+            (await ctx.SavingsAccounts.SingleAsync(a => a.Id == t.GoalId)).CurrentBalanceMinor = 40_000;
+            await ctx.SaveChangesAsync();
+        }
+        var budgeting = new BudgetingService(fx, new FixedTimeProvider(Now));
+        (await budgeting.GetCheckingBalanceMinorAsync(t.Member)).Should().Be(70_000);
+
+        (await NewService().DeleteAccountAsync(t.Owner, t.GoalId)).Should().BeTrue();
+
+        (await budgeting.GetCheckingBalanceMinorAsync(t.Member)).Should().Be(70_000, "the member's Checking keeps the 300 it spent");
+        (await budgeting.GetCheckingBalanceMinorAsync(t.Owner)).Should().Be(40_000, "the goal's balance returns to the owner");
+        await using var db = fx.NewContext();
+        var offset = await db.Transactions.Include(x => x.Category)
+            .SingleAsync(x => x.UserId == t.Member && x.Description == TransactionService.ReconciliationDescription);
+        offset.AmountMinor.Should().Be(30_000);
+        offset.Category.Kind.Should().Be(CategoryKind.Expense);
+        offset.CreatedByUserId.Should().Be(t.Owner);
+        offset.Date.Should().Be(Today);
     }
 }

@@ -136,6 +136,31 @@ public sealed class SharingServiceTests(SqliteInMemoryFixture fx) : IClassFixtur
         invite.IsActive(Now).Should().BeTrue("the owner can still cancel it, and it counts as pending");
         log.Lines.Should().NotBeEmpty();
         log.Lines.Should().NotContain(l => l.Contains("token=") || l.Contains(invite.TokenHash));
+        log.Lines.Should().NotContain(l => l.Contains(p.MemberEmail, StringComparison.OrdinalIgnoreCase),
+            "the invitee's address is personal data and is never logged");
+    }
+
+    [Fact]
+    public async Task Invite_in_display_name_form_stores_and_sends_to_the_bare_address()
+    {
+        var p = await SeedPairAsync();
+        var mail = new FakeEmailSender();
+
+        var res = await NewService(p.Lookup, mail)
+            .CreateBudgetInvitationAsync(p.Owner, $"Bob <{p.MemberEmail.ToUpperInvariant()}>", BudgetRole.Editor, Url);
+
+        res.Status.Should().Be(CreateInvitationStatus.Sent);
+        mail.Sent.Should().ContainSingle().Which.To.Should().Be(p.MemberEmail);
+        await using var db = fx.NewContext();
+        (await db.BudgetInvitations.SingleAsync(i => i.Id == res.InvitationId)).InviteeEmail.Should().Be(p.MemberEmail);
+    }
+
+    [Fact]
+    public async Task Invite_self_in_display_name_form_is_CannotInviteSelf()
+    {
+        var p = await SeedPairAsync();
+        var res = await NewService(p.Lookup).CreateBudgetInvitationAsync(p.Owner, $"Me <{p.OwnerEmail}>", BudgetRole.Editor, Url);
+        res.Status.Should().Be(CreateInvitationStatus.CannotInviteSelf);
     }
 
     [Fact]

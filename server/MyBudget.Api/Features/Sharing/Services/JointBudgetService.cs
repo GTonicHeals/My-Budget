@@ -336,11 +336,25 @@ public sealed class JointBudgetService(
     public async Task EndForAccountDeletionAsync(string userId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var jointId = await EndForAccountDeletionAsync(db, userId, clock.GetUtcNow(), ct);
+        await tx.CommitAsync(ct);
+
+        if (jointId is { } id)
+            Log(id, "ended by account deletion");
+    }
+
+    /// <summary>
+    /// <see cref="EndForAccountDeletionAsync(string, CancellationToken)"/> on the caller's context: call inside the caller's
+    /// DB transaction. Saves. Returns the ended joint row's id, or null when the user was in none.
+    /// </summary>
+    internal static async Task<int?> EndForAccountDeletionAsync(AppDbContext db, string userId, DateTimeOffset now,
+        CancellationToken ct)
+    {
         var joint = await db.JointBudgets.FirstOrDefaultAsync(j => j.LedgerUserId == userId || j.PartnerUserId == userId, ct);
         if (joint is null)
-            return;
+            return null;
 
-        await using var tx = await db.Database.BeginTransactionAsync(ct);
         // Without this, deleting the LEDGER user would cascade the partner's imported rows away.
         await JointUnwind.SendBackAsync(db, joint, ct);
         db.JointBudgets.Remove(joint);
@@ -349,13 +363,10 @@ public sealed class JointBudgetService(
             // The survivor is told; the notification is keyed to their own ledger so the deleted user's cascade
             // (BudgetNotification.LedgerUserId) can't take it, and the actor id is nulled by the delete ("Your partner").
             var survivor = Other(joint, userId);
-            BudgetNotificationRows.AddJointEvent(db, survivor, userId, survivor, BudgetNotificationKind.JointLeft,
-                clock.GetUtcNow());
+            BudgetNotificationRows.AddJointEvent(db, survivor, userId, survivor, BudgetNotificationKind.JointLeft, now);
         }
         await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
-
-        Log(joint.Id, "ended by account deletion");
+        return joint.Id;
     }
 
     /// <summary>Saves; false when the joint row changed underneath us (e.g. a concurrent cancel/decline deleted it), which

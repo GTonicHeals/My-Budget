@@ -40,7 +40,7 @@ public sealed class BudgetNotificationService(IDbContextFactory<AppDbContext> db
             : await db.Categories.AsNoTracking().Where(c => renamedIds.Contains(c.Id))
                 .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
 
-        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         var items = rows.Select(r =>
         {
             // Never the email: a partner with no display name is just "Partner".

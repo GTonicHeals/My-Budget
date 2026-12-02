@@ -11,8 +11,8 @@ using MyBudget.Features.Sharing.Services;
 namespace MyBudget.Tests.Api;
 
 /// <summary>
-/// Really deleting a joint LEDGER user through the same calls DeletePersonalData makes (EndForAccountDeletionAsync, then
-/// UserManager.DeleteAsync) against the migrated schema: the delete succeeds, the partner's imported rows survive under the
+/// Really deleting a joint LEDGER user through the call DeletePersonalData makes (AccountDeletionService, which ends the
+/// joint budget, then deletes through UserManager) against the migrated schema: the delete succeeds, the partner's imported rows survive under the
 /// partner, and the partner is told.
 /// </summary>
 public sealed class JointAccountDeletionTests : IDisposable
@@ -56,11 +56,9 @@ public sealed class JointAccountDeletionTests : IDisposable
 
         using (var scope = H.Services.CreateScope())
         {
-            var joint = scope.ServiceProvider.GetRequiredService<IJointBudgetService>();
             var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
             var ledgerUser = await users.FindByIdAsync(j.Ledger);
-            await joint.EndForAccountDeletionAsync(j.Ledger);
-            var result = await users.DeleteAsync(ledgerUser!);
+            var result = await scope.ServiceProvider.GetRequiredService<AccountDeletionService>().DeleteAsync(ledgerUser!);
             result.Succeeded.Should().BeTrue(string.Join("; ", result.Errors.Select(e => e.Description)));
         }
 

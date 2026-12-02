@@ -68,6 +68,37 @@ public class BudgetNotificationServiceTests(SqliteInMemoryFixture fx) : IClassFi
         feed.Items.Single().Text.Should().Be("Partner left the joint budget").And.NotContain("@").And.NotContain("example");
     }
 
+    /// <summary>A clock whose server-local zone is far ahead of UTC, so local and UTC dates fall in different years.</summary>
+    private sealed class AheadOfUtcClock(DateTimeOffset utcNow) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => utcNow;
+        public override TimeZoneInfo LocalTimeZone { get; } =
+            TimeZoneInfo.CreateCustomTimeZone("utc-plus-14", TimeSpan.FromHours(14), "UTC+14", "UTC+14");
+    }
+
+    [Fact]
+    public async Task This_year_is_the_UTC_year_not_the_server_local_one()
+    {
+        // 20:00 UTC on 31 Dec 2026 is already 2027 at UTC+14; the feed must still treat December 2026 as this year.
+        var (r, a) = ("ns-utc-R", "ns-utc-A");
+        await using (var db = fx.NewContext())
+        {
+            var au = TestData.User(a); au.DisplayName = "Sam";
+            db.Users.AddRange(TestData.User(r), au);
+            db.BudgetNotifications.Add(new BudgetNotification
+            {
+                RecipientUserId = r, ActorUserId = a, LedgerUserId = r, Kind = BudgetNotificationKind.CopiedPrevious,
+                Year = 2026, Month = 12, CreatedAt = T0,
+            });
+            await db.SaveChangesAsync();
+        }
+        var clock = new AheadOfUtcClock(new DateTimeOffset(2026, 12, 31, 20, 0, 0, TimeSpan.Zero));
+
+        var feed = await new BudgetNotificationService(fx, clock).GetAsync(r, 50);
+
+        feed.Items.Single().Text.Should().Be("Sam copied last month's budgets into December");
+    }
+
     [Fact]
     public async Task Null_actor_reads_Your_partner()
     {
