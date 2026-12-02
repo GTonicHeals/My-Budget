@@ -109,6 +109,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 // One protector for the whole app; EF value converters capture it, so it must not vary by instance.
 builder.Services.AddSingleton<MyBudget.Security.IFieldProtector, MyBudget.Security.DataProtectionFieldProtector>();
 builder.Services.AddScoped<MyBudget.Features.Vault.Services.UtilityAccountService>();
+builder.Services.AddScoped<MyBudget.Features.Versioning.MoneyWhatsNewService>();
 builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IJointBudgetResolver, MyBudget.Features.Sharing.Services.JointBudgetResolver>();
 builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IUserLookup, MyBudget.Features.Sharing.Services.IdentityUserLookup>();
 builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IJointBudgetService, MyBudget.Features.Sharing.Services.JointBudgetService>();

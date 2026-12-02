@@ -1,0 +1,66 @@
+[
+  {
+    "version": "0.5.0",
+    "date": null,
+    "moneyVersion": "0.5",
+    "highlights": [
+      { "icon": "bar-chart", "title": "Reports", "line": "See where your money goes, by category, merchant and month." }
+    ],
+    "changes": [
+      { "kind": "Added", "headline": "Spending reports show where your money goes.", "detail": "Totals, merchants, weekdays, subscriptions and habits for any date range.", "finance": true },
+      { "kind": "Added", "headline": "The vault keeps your account numbers encrypted.", "detail": "Only you can read them, and each entry is stored as ciphertext.", "finance": true },
+      { "kind": "Added", "headline": "This What's new page lists every release.", "detail": null, "finance": true },
+      { "kind": "Added", "headline": "You can report a bug from inside the app.", "detail": null, "finance": true }
+    ]
+  },
+  {
+    "version": "0.4.0",
+    "date": "2026-12-02",
+    "moneyVersion": "0.4",
+    "highlights": [
+      { "icon": "users", "title": "Family", "line": "Share a budget with the people you plan with." }
+    ],
+    "changes": [
+      { "kind": "Added", "headline": "Invite family and choose what each person can see.", "detail": null, "finance": true },
+      { "kind": "Added", "headline": "Joint budgets let two people plan from one ledger.", "detail": null, "finance": true },
+      { "kind": "Added", "headline": "Notifications tell you when a shared budget changes.", "detail": null, "finance": true }
+    ]
+  },
+  {
+    "version": "0.3.0",
+    "date": "2026-12-02",
+    "moneyVersion": "0.3",
+    "highlights": [
+      { "icon": "target", "title": "Goals and debts", "line": "Savings goals, a debt payoff plan and a Checking balance." }
+    ],
+    "changes": [
+      { "kind": "Added", "headline": "Savings goals with deposits, withdrawals and transfers.", "detail": null, "finance": true },
+      { "kind": "Added", "headline": "Debts with payments and a payoff estimate.", "detail": null, "finance": true },
+      { "kind": "Added", "headline": "Checking shows what is left after goals and debts.", "detail": null, "finance": true }
+    ]
+  },
+  {
+    "version": "0.2.0",
+    "date": "2026-12-02",
+    "moneyVersion": "0.2",
+    "highlights": [
+      { "icon": "list", "title": "Recurring", "line": "Bills and income that repeat on their own." }
+    ],
+    "changes": [
+      { "kind": "Added", "headline": "Recurring transactions post on schedule.", "detail": "Set them up once, switch them off any time.", "finance": true }
+    ]
+  },
+  {
+    "version": "0.1.0",
+    "date": "2026-12-02",
+    "moneyVersion": "0.1",
+    "highlights": [
+      { "icon": "wallet", "title": "Budgets", "line": "Set a monthly cap for each category." },
+      { "icon": "house", "title": "Home", "line": "What is left this month, at a glance." }
+    ],
+    "changes": [
+      { "kind": "Added", "headline": "Accounts, categories and transactions.", "detail": null, "finance": true },
+      { "kind": "Added", "headline": "Monthly budgets with carry-over from the month before.", "detail": null, "finance": true }
+    ]
+  }
+]
