@@ -106,6 +106,7 @@ if (OperatingSystem.IsWindows())
 
 // Injectable clock so month-boundary logic is deterministic under test.
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IJointBudgetResolver, MyBudget.Features.Sharing.Services.JointBudgetResolver>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CategoryService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.TransactionService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetingService>();

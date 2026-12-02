@@ -3,6 +3,7 @@ using MyBudget.Common;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Budgeting.Dtos;
+using MyBudget.Features.Sharing.Services;
 
 namespace MyBudget.Features.Budgeting.Services;
 
@@ -15,6 +16,40 @@ public sealed class CarryOverPlanService(IDbContextFactory<AppDbContext> dbFacto
     private static YearMonth Ym(int idx) => new(idx / 12, idx % 12 + 1);
 
     private sealed record BudgetRow(long LimitMinor, bool Carry);
+
+    /// <summary>
+    /// History for the picker, read by the owner or any share member. Null when the viewer can't read the
+    /// owner's budget or the category isn't the owner's.
+    /// </summary>
+    public async Task<CarryHistory?> GetHistoryForOwnerAsync(
+        string viewerUserId, string ownerUserId, int categoryId, int year, int month, YearMonth? before,
+        CancellationToken ct = default)
+    {
+        if (!await HasAccessAsync(viewerUserId, ownerUserId, LedgerAccess.Read, ct))
+            return null;
+        return await GetHistoryAsync(ownerUserId, categoryId, year, month, before, ct);
+    }
+
+    /// <summary>
+    /// Saves the plan and turns Carry-over on for the viewed month. False when the editor lacks write access
+    /// (owner or Editor/Owner share); throws <see cref="CarryPlanException"/> on invalid input.
+    /// </summary>
+    public async Task<bool> SaveForOwnerAsync(
+        string editorUserId, string ownerUserId, SaveCarryPlan input, CancellationToken ct = default)
+    {
+        if (!await HasAccessAsync(editorUserId, ownerUserId, LedgerAccess.Edit, ct))
+            return false;
+        await SaveAsync(ownerUserId, input, ct);
+        return true;
+    }
+
+    private async Task<bool> HasAccessAsync(string callerUserId, string ownerUserId, LedgerAccess needed, CancellationToken ct)
+    {
+        if (callerUserId == ownerUserId)
+            return true;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await LedgerAccessCheck.GetAsync(db, callerUserId, ownerUserId, ct) >= needed;
+    }
 
     /// <summary>
     /// History for the picker. <paramref name="userId"/> is the already-resolved Budget owner. Null when

@@ -55,7 +55,7 @@ public sealed class SettingsApiTests : IDisposable
         s.GetProperty("autoLockNextMonth").GetBoolean().Should().BeFalse();
         s.GetProperty("defaultBudgetOwnerId").ValueKind.Should().Be(JsonValueKind.Null);
         s.GetProperty("defaultTransactionBudgetOwnerId").ValueKind.Should().Be(JsonValueKind.Null);
-        s.GetProperty("jointBudgets").ValueKind.Should().Be(JsonValueKind.Null);
+        s.GetProperty("jointBudgets").GetArrayLength().Should().Be(0);
         s.GetProperty("joint").ValueKind.Should().Be(JsonValueKind.Null);
         var owner = s.GetProperty("owners").EnumerateArray().Should().ContainSingle().Subject;
         Names(owner).Should().BeEquivalentTo(["ownerId", "label", "isSelf", "canEdit"]);
@@ -63,6 +63,119 @@ public sealed class SettingsApiTests : IDisposable
         owner.GetProperty("label").GetString().Should().Be("Ash");
         owner.GetProperty("isSelf").GetBoolean().Should().BeTrue();
         owner.GetProperty("canEdit").GetBoolean().Should().BeTrue();
+    }
+
+    private async Task<HttpClient> SeededClientAsync(string userId)
+    {
+        var client = await _host.CreateClientAsync(userId);
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", await _host.GetCsrfTokenAsync(client));
+        return client;
+    }
+
+    [Fact]
+    public async Task Settings_for_a_joint_budget_name_the_partner_and_ignore_the_personal_defaults()
+    {
+        var j = await JointSeed.SeedActiveAsync(_host, "sj");
+        await _host.SeedAsync(db =>
+        {
+            // A personal default that the joint budget overrides while it is Active, and the ledger's auto-lock.
+            db.Users.Single(u => u.Id == j.Partner).DefaultBudgetViewUserId = j.Stranger;
+            db.Users.Single(u => u.Id == j.Ledger).AutoLockNextMonthBudget = true;
+            return Task.CompletedTask;
+        });
+
+        var asPartner = await (await SeededClientAsync(j.Partner)).GetFromJsonAsync<JsonElement>("/api/settings");
+        var asLedger = await (await SeededClientAsync(j.Ledger)).GetFromJsonAsync<JsonElement>("/api/settings");
+
+        var joint = asPartner.GetProperty("joint");
+        Names(joint).Should().BeEquivalentTo(["status", "ledgerIsMine", "partnerName"]);
+        (joint.GetProperty("status").GetString(), joint.GetProperty("ledgerIsMine").GetBoolean(), joint.GetProperty("partnerName").GetString())
+            .Should().Be(("Active", false, "Alex"));
+        var ledgerJoint = asLedger.GetProperty("joint");
+        (ledgerJoint.GetProperty("ledgerIsMine").GetBoolean(), ledgerJoint.GetProperty("partnerName").GetString()).Should().Be((true, "Sam"));
+        asPartner.GetProperty("defaultBudgetOwnerId").ValueKind.Should().Be(JsonValueKind.Null);
+        asPartner.GetProperty("defaultTransactionBudgetOwnerId").ValueKind.Should().Be(JsonValueKind.Null);
+        asPartner.GetProperty("autoLockNextMonth").GetBoolean().Should().BeTrue("auto-lock is the ledger's flag");
+        // The partner's owners list shows their own budget only; the joint budget is not a separate choice.
+        asPartner.GetProperty("owners").EnumerateArray().Select(o => o.GetProperty("ownerId").GetString()).Should().Equal(j.Partner);
+        asPartner.GetProperty("jointBudgets").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Settings_lists_budgets_the_user_may_log_into_by_share_role()
+    {
+        var j = await JointSeed.SeedActiveAsync(_host, "sl");
+        await _host.SeedAsync(db =>
+        {
+            db.BudgetShares.Add(new MyBudget.Features.Sharing.Domain.BudgetShare
+            {
+                OwnerUserId = j.Stranger, MemberUserId = j.Ledger,
+                Role = MyBudget.Features.Sharing.Domain.BudgetRole.Viewer, GrantedAt = DateTimeOffset.UnixEpoch,
+            });
+            return Task.CompletedTask;
+        });
+
+        var s = await (await SeededClientAsync(j.Ledger)).GetFromJsonAsync<JsonElement>("/api/settings");
+
+        var owners = s.GetProperty("owners").EnumerateArray().ToList();
+        owners.Select(o => (o.GetProperty("ownerId").GetString(), o.GetProperty("canEdit").GetBoolean()))
+            .Should().Equal((j.Ledger, true), (j.Stranger, false));
+        s.GetProperty("jointBudgets").GetArrayLength().Should().Be(0, "a Viewer share can't be logged into");
+    }
+
+    [Fact]
+    public async Task Default_owner_accepts_a_budget_shared_with_the_user_and_reads_back_until_revoked()
+    {
+        var j = await JointSeed.SeedActiveAsync(_host, "sd");
+        var client = await SeededClientAsync(j.Partner);
+        // Partner has an Editor share from the ledger user; drop the joint budget so the defaults are live.
+        await _host.SeedAsync(db => { db.JointBudgets.RemoveRange(db.JointBudgets); return Task.CompletedTask; });
+
+        (await client.PostAsJsonAsync("/api/settings/default-budget-view", new { ownerId = j.Ledger })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.PostAsJsonAsync("/api/settings/default-transaction-budget", new { ownerId = j.Ledger })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var s = await client.GetFromJsonAsync<JsonElement>("/api/settings");
+        s.GetProperty("defaultBudgetOwnerId").GetString().Should().Be(j.Ledger);
+        s.GetProperty("defaultTransactionBudgetOwnerId").GetString().Should().Be(j.Ledger);
+        s.GetProperty("jointBudgets").EnumerateArray().Select(o => o.GetProperty("ownerId").GetString()).Should().Equal(j.Ledger);
+
+        await _host.SeedAsync(db => { db.BudgetShares.RemoveRange(db.BudgetShares); return Task.CompletedTask; });
+        var after = await client.GetFromJsonAsync<JsonElement>("/api/settings");
+        after.GetProperty("defaultBudgetOwnerId").ValueKind.Should().Be(JsonValueKind.Null);
+        after.GetProperty("defaultTransactionBudgetOwnerId").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Default_transaction_budget_needs_an_editor_share_but_default_view_only_any_share()
+    {
+        var j = await JointSeed.SeedActiveAsync(_host, "sv");
+        await _host.SeedAsync(db =>
+        {
+            db.BudgetShares.Add(new MyBudget.Features.Sharing.Domain.BudgetShare
+            {
+                OwnerUserId = j.Stranger, MemberUserId = j.Ledger,
+                Role = MyBudget.Features.Sharing.Domain.BudgetRole.Viewer, GrantedAt = DateTimeOffset.UnixEpoch,
+            });
+            return Task.CompletedTask;
+        });
+        var client = await SeededClientAsync(j.Ledger);
+
+        (await client.PostAsJsonAsync("/api/settings/default-budget-view", new { ownerId = j.Stranger })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await client.PostAsJsonAsync("/api/settings/default-transaction-budget", new { ownerId = j.Stranger })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+    }
+
+    [Fact]
+    public async Task Partner_toggling_auto_lock_changes_the_ledger_users_flag()
+    {
+        var j = await JointSeed.SeedActiveAsync(_host, "sa");
+        var client = await SeededClientAsync(j.Partner);
+
+        var res = await client.PostAsJsonAsync("/api/settings/budget-autolock", new { enabled = true });
+
+        res.StatusCode.Should().Be(HttpStatusCode.OK);
+        await using var db = await _host.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        (await db.Users.SingleAsync(u => u.Id == j.Ledger)).AutoLockNextMonthBudget.Should().BeTrue();
+        (await db.Users.SingleAsync(u => u.Id == j.Partner)).AutoLockNextMonthBudget.Should().BeFalse();
+        (await db.BudgetMonthLocks.AnyAsync(l => l.UserId == j.Ledger && l.LockedAuto)).Should().BeTrue();
     }
 
     [Fact]

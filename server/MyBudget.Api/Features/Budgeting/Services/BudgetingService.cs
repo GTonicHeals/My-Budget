@@ -4,12 +4,14 @@ using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Budgeting.Dtos;
 using MyBudget.Features.Savings.Domain;
+using MyBudget.Features.Sharing.Domain;
+using MyBudget.Features.Sharing.Services;
 
 namespace MyBudget.Features.Budgeting.Services;
 
 /// <summary>
 /// Read/write reporting over Caps and transactions (planned vs actual per month). Every method takes the
-/// already-resolved Budget owner's user id; in this slice that is always the caller.
+/// already-resolved Budget owner's user id; the <c>ForOwner</c> methods also take the caller and gate on their share role.
 /// </summary>
 public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock)
 {
@@ -27,6 +29,19 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         return await BuildMonthlyReportAsync(db, userId, year, month, ct, today: Today);
+    }
+
+    /// <summary>
+    /// Viewer-aware report: the owner, or any <see cref="BudgetShare"/> member of the owner, reads the owner's
+    /// month. An empty list otherwise, so a stranger's budget can't be surfaced by passing an arbitrary owner id.
+    /// </summary>
+    public async Task<IReadOnlyList<CategorySpendRow>> GetMonthlyReportForOwnerAsync(
+        string viewerUserId, string ownerUserId, int year, int month, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        if (await LedgerAccessCheck.GetAsync(db, viewerUserId, ownerUserId, ct) == LedgerAccess.None)
+            return [];
+        return await BuildMonthlyReportAsync(db, ownerUserId, year, month, ct, today: Today);
     }
 
     /// <remarks>
@@ -274,6 +289,52 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
     }
 
     /// <summary>
+    /// Viewer-aware write. The owner edits their own Caps directly; a member may only write when their
+    /// <see cref="BudgetShare"/> grants <see cref="BudgetRole.Editor"/> (or Owner). False when the editor lacks
+    /// write access, leaving the owner's data untouched.
+    /// </summary>
+    public async Task<bool> UpsertBudgetForOwnerAsync(
+        string editorUserId, string ownerUserId, int categoryId, int year, int month, decimal limit,
+        bool enableCarryOver = false, CancellationToken ct = default)
+    {
+        if (!await CanEditAsync(editorUserId, ownerUserId, ct))
+            return false;
+        await UpsertBudgetAsync(ownerUserId, categoryId, year, month, limit, enableCarryOver, ct);
+        return true;
+    }
+
+    /// <summary>Same Editor/Owner gate as <see cref="UpsertBudgetForOwnerAsync"/>, for the Default cap.</summary>
+    public async Task<bool> SetCategoryDefaultForOwnerAsync(
+        string editorUserId, string ownerUserId, int categoryId, decimal amount,
+        bool enableCarryOver = false, CancellationToken ct = default)
+    {
+        if (!await CanEditAsync(editorUserId, ownerUserId, ct))
+            return false;
+        await SetCategoryDefaultAsync(ownerUserId, categoryId, amount, enableCarryOver, ct);
+        return true;
+    }
+
+    /// <summary>
+    /// <see cref="CopyPreviousMonthAsync"/> with the same Editor/Owner gate: null when the editor lacks write
+    /// access, otherwise the number of Caps copied.
+    /// </summary>
+    public async Task<int?> CopyPreviousMonthForOwnerAsync(
+        string editorUserId, string ownerUserId, int year, int month, CancellationToken ct = default)
+    {
+        if (!await CanEditAsync(editorUserId, ownerUserId, ct))
+            return null;
+        return await CopyPreviousMonthAsync(ownerUserId, year, month, ct);
+    }
+
+    private async Task<bool> CanEditAsync(string editorUserId, string ownerUserId, CancellationToken ct)
+    {
+        if (editorUserId == ownerUserId)
+            return true;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await LedgerAccessCheck.GetAsync(db, editorUserId, ownerUserId, ct) == LedgerAccess.Edit;
+    }
+
+    /// <summary>
     /// Sets (or clears) a category's Default cap. A non-positive amount clears it (and its Carry-over
     /// flag). Owner-scoped: a category the user doesn't own is ignored.
     /// </summary>
@@ -383,18 +444,81 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
         => (await GetCheckingBreakdownAsync(userId, ct)).CheckingMinor;
 
     /// <summary>
-    /// The Budget owners this user may view. Sharing doesn't exist yet, so this is always the user
-    /// themself, labelled by display name, else the email's local part (never a full address), else "Me".
+    /// The Budget owners this user may view: themself first, then every owner who shared their budget with
+    /// the user via a <see cref="BudgetShare"/>. The role decides <c>CanEdit</c>. Labels are a display name,
+    /// else the email's local part (never a full address), else "Me" / "Member", made unique across the list.
     /// </summary>
     public async Task<IReadOnlyList<BudgetOwnerOption>> GetViewableBudgetOwnersAsync(
         string viewerUserId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+
         var self = await db.Users
             .Where(u => u.Id == viewerUserId)
             .Select(u => new { u.Email, u.DisplayName })
             .FirstOrDefaultAsync(ct);
-        return [new BudgetOwnerOption(viewerUserId, OwnerLabel(self?.DisplayName, self?.Email, "Me"), IsSelf: true, CanEdit: true)];
+
+        var owners = new List<BudgetOwnerOption>
+        {
+            new(viewerUserId, OwnerLabel(self?.DisplayName, self?.Email, "Me"), IsSelf: true, CanEdit: true),
+        };
+
+        var shared = await (
+            from s in db.BudgetShares
+            join u in db.Users on s.OwnerUserId equals u.Id
+            where s.MemberUserId == viewerUserId
+            select new { s.OwnerUserId, u.Email, u.DisplayName, s.Role })
+            .ToListAsync(ct);
+
+        // Joint household: the other partner's budget is never a separate choice. For the partner it IS
+        // their default (the ledger); for the ledger user it's the partner's dormant budget. Third-party
+        // shares stay listed.
+        var joint = await JointLedger.FindActiveAsync(db, viewerUserId, ct);
+        if (joint is not null)
+        {
+            var other = joint.LedgerUserId == viewerUserId ? joint.PartnerUserId : joint.LedgerUserId;
+            shared.RemoveAll(s => s.OwnerUserId == other);
+        }
+
+        var labels = DistinctOwnerLabels(owners[0].Label,
+            shared.Select(s => (Label: OwnerLabel(s.DisplayName, s.Email, "Member"), Email: (string?)s.Email)).ToList());
+        owners.AddRange(shared
+            .Select((s, i) => new { s.OwnerUserId, s.Role, Label = labels[i] })
+            .OrderBy(s => s.Label, StringComparer.OrdinalIgnoreCase)
+            .Select(s => new BudgetOwnerOption(
+                s.OwnerUserId, s.Label, IsSelf: false, CanEdit: s.Role is BudgetRole.Editor or BudgetRole.Owner)));
+        return owners;
+    }
+
+    /// <summary>
+    /// Makes shared owners' labels unique (the picker must tell them apart): a label that collides with
+    /// the viewer's own or another owner's gets its email domain appended ("alex (gmail.com)"); if that
+    /// still collides, a running number ("Sam (2)"). The viewer's own label is left as is.
+    /// </summary>
+    private static List<string> DistinctOwnerLabels(string selfLabel, IReadOnlyList<(string Label, string? Email)> shared)
+    {
+        var cmp = StringComparer.OrdinalIgnoreCase;
+        var result = shared.Select(s => s.Label).ToList();
+        var groups = Enumerable.Range(0, shared.Count).GroupBy(i => shared[i].Label, cmp);
+        foreach (var g in groups)
+        {
+            var idx = g.ToList();
+            if (idx.Count == 1 && !cmp.Equals(g.Key, selfLabel)) continue;
+            var withDomain = idx.Select(i => DomainOf(shared[i].Email) is { } d ? $"{g.Key} ({d})" : null).ToList();
+            var domainsWork = withDomain.All(l => l is not null)
+                && withDomain.Distinct(cmp).Count() == idx.Count
+                && !withDomain.Contains(selfLabel, cmp)
+                && !withDomain.Any(l => shared.Any(s => cmp.Equals(s.Label, l)));
+            for (var k = 0; k < idx.Count; k++)
+                result[idx[k]] = domainsWork ? withDomain[k]! : $"{g.Key} ({k + 2})";
+        }
+        return result;
+    }
+
+    private static string? DomainOf(string? email)
+    {
+        var at = email?.IndexOf('@') ?? -1;
+        return at >= 0 && at < email!.Length - 1 ? email[(at + 1)..].Trim() : null;
     }
 
     private static string OwnerLabel(string? displayName, string? email, string fallback)
@@ -407,5 +531,50 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
             if (!string.IsNullOrWhiteSpace(local)) return local.Trim();
         }
         return fallback;
+    }
+
+    /// <summary>
+    /// The owner the Budgets page should open on by default for this user, or null for "my own". A stale
+    /// pointer (the share was revoked, or it points at the user themselves) resolves to null, so the page
+    /// falls back to the self view cleanly.
+    /// </summary>
+    public async Task<string?> GetDefaultBudgetViewUserIdAsync(string userId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var pref = await db.Users.Where(u => u.Id == userId)
+            .Select(u => u.DefaultBudgetViewUserId).FirstOrDefaultAsync(ct);
+        if (pref is null || pref == userId)
+            return null;
+        var stillShared = await db.BudgetShares.AnyAsync(
+            s => s.OwnerUserId == pref && s.MemberUserId == userId, ct);
+        return stillShared ? pref : null;
+    }
+
+    /// <summary>
+    /// Saves the default budget-view preference. "Myself" is stored as null. A non-null owner is rejected
+    /// (false) unless the user holds a share from that owner, so the preference can never point somewhere the
+    /// user isn't allowed to view.
+    /// </summary>
+    public async Task<bool> SetDefaultBudgetViewUserIdAsync(
+        string userId, string? ownerUserId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is null)
+            return false;
+
+        string? normalised = null;
+        if (ownerUserId is not null && ownerUserId != userId)
+        {
+            var shared = await db.BudgetShares.AnyAsync(
+                s => s.OwnerUserId == ownerUserId && s.MemberUserId == userId, ct);
+            if (!shared)
+                return false;
+            normalised = ownerUserId;
+        }
+
+        user.DefaultBudgetViewUserId = normalised;
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 }

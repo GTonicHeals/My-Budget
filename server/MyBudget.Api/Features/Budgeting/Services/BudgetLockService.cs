@@ -54,10 +54,12 @@ public sealed class BudgetLockService(IDbContextFactory<AppDbContext> dbFactory,
 
     /// <summary>
     /// Lock (or unlock) the upcoming month. No precondition: locking is allowed with nothing assigned.
-    /// A manual Lock clears the auto flag; unlock keeps the row but nulls the stamp.
+    /// A manual Lock clears the auto flag; unlock keeps the row but nulls the stamp. <paramref name="userId"/>
+    /// is the ledger user; <paramref name="actorUserId"/> is who pressed the button (a joint partner), recorded
+    /// as <see cref="BudgetMonthLock.LockedByUserId"/> only when it isn't the ledger user.
     /// </summary>
     public async Task<NextMonthLockStatus> LockNextMonthAsync(
-        string userId, bool lockIt, CancellationToken ct = default)
+        string userId, bool lockIt, string? actorUserId = null, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
         var (y, m) = NextMonth(now);
@@ -77,15 +79,33 @@ public sealed class BudgetLockService(IDbContextFactory<AppDbContext> dbFactory,
             }
             row.LockedAt = now;
             row.LockedAuto = false;
+            row.LockedByUserId = actorUserId is null || actorUserId == userId ? null : actorUserId;
         }
         else if (row is not null)
         {
             row.LockedAt = null;
             row.LockedAuto = false;
+            row.LockedByUserId = null;
         }
 
         await db.SaveChangesAsync(ct);
         return await BuildStatusAsync(db, userId, y, m, autoLock, ct);
+    }
+
+    /// <summary>
+    /// Sets the auto-lock preference of <paramref name="userId"/> (the ledger user, for a joint partner) and
+    /// returns the upcoming month's state; turning it on stamps the Lock immediately.
+    /// </summary>
+    public async Task<NextMonthLockStatus> SetAutoLockAsync(string userId, bool enabled, CancellationToken ct = default)
+    {
+        await using (var db = await dbFactory.CreateDbContextAsync(ct))
+        {
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId, ct)
+                ?? throw new BudgetLockException("We couldn't find your account.");
+            user.AutoLockNextMonthBudget = enabled;
+            await db.SaveChangesAsync(ct);
+        }
+        return await GetNextMonthStatusAsync(userId, ct);
     }
 
     private static async Task<NextMonthLockStatus> BuildStatusAsync(

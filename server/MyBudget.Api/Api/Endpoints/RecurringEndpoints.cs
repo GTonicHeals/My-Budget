@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Budgeting.Dtos;
 using MyBudget.Features.Budgeting.Services;
+using MyBudget.Features.Sharing.Services;
 
 namespace MyBudget.Api;
 
@@ -17,12 +18,16 @@ public static partial class ApiEndpoints
     {
         var recurring = api.MapGroup("/recurring");
 
-        // Materialises anything due first (idempotent), then lists the caller's items.
-        recurring.MapGet("", async (ClaimsPrincipal user, RecurringTransactionService service, CancellationToken ct) =>
+        // Joint household: schedules live in the caller's ledger (their own, or the joint ledger for an Active
+        // Editor partner); the goal and debt options stay the actor's own.
+        // Materialises anything due first (idempotent), then lists the ledger's items.
+        recurring.MapGet("", async (ClaimsPrincipal user, RecurringTransactionService service,
+            IJointBudgetResolver joint, CancellationToken ct) =>
         {
             var uid = UserId(user);
-            await service.TryGenerateDueForUserAsync(uid, ct);
-            var items = (await service.GetAllAsync(uid, ct)).Select(ToResponse).ToList();
+            var ledger = await joint.GetLedgerUserIdAsync(uid, ct);
+            await service.TryGenerateDueForUserAsync(ledger, ct);
+            var items = (await service.GetAllAsync(ledger, ct)).Select(ToResponse).ToList();
             var (goals, debts) = await service.GetAllocationOptionsAsync(uid, ct);
             return Results.Ok(new RecurringStateResponse(
                 items,
@@ -31,12 +36,14 @@ public static partial class ApiEndpoints
         });
 
         recurring.MapPost("", async (SaveRecurringRequest req, ClaimsPrincipal user,
-            RecurringTransactionService service, ILogger<RecurringTransactionService> logger, CancellationToken ct) =>
+            RecurringTransactionService service, IJointBudgetResolver joint,
+            ILogger<RecurringTransactionService> logger, CancellationToken ct) =>
         {
             var uid = UserId(user);
+            var ledger = await joint.GetLedgerUserIdAsync(uid, ct);
             try
             {
-                await service.AddAsync(uid, ToInput(req), ct);
+                await service.AddAsync(ledger, ToInput(req), uid, ct);
             }
             catch (RecurringTransactionException ex)
             {
@@ -47,22 +54,22 @@ public static partial class ApiEndpoints
             // client must not see a 500 (a retry would duplicate the item); the next read or daily pass catches up.
             try
             {
-                await service.TryGenerateDueForUserAsync(uid, ct);
+                await service.TryGenerateDueForUserAsync(ledger, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogError(ex, "Generating after creating a recurring item failed for user {UserId}.", uid);
+                logger.LogError(ex, "Generating after creating a recurring item failed for user {UserId}.", ledger);
             }
             return Results.NoContent();
         }).AddEndpointFilter<AntiforgeryFilter>();
 
-        // A row that isn't the caller's is 404 (ids aren't probeable).
+        // A row that isn't in the caller's ledger is 404 (ids aren't probeable).
         recurring.MapPut("/{id:int}", async (int id, SaveRecurringRequest req, ClaimsPrincipal user,
-            RecurringTransactionService service, CancellationToken ct) =>
+            RecurringTransactionService service, IJointBudgetResolver joint, CancellationToken ct) =>
         {
             try
             {
-                return await service.UpdateAsync(UserId(user), id, ToInput(req), ct) ? Results.NoContent() : Results.NotFound();
+                return await service.UpdateAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, ToInput(req), ct) ? Results.NoContent() : Results.NotFound();
             }
             catch (RecurringTransactionException ex)
             {
@@ -75,11 +82,11 @@ public static partial class ApiEndpoints
         }).AddEndpointFilter<AntiforgeryFilter>();
 
         recurring.MapPost("/{id:int}/toggle", async (int id, SetRecurringActiveRequest req, ClaimsPrincipal user,
-            RecurringTransactionService service, CancellationToken ct) =>
+            RecurringTransactionService service, IJointBudgetResolver joint, CancellationToken ct) =>
         {
             try
             {
-                return await service.SetActiveAsync(UserId(user), id, req.IsActive, ct) ? Results.NoContent() : Results.NotFound();
+                return await service.SetActiveAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, req.IsActive, ct) ? Results.NoContent() : Results.NotFound();
             }
             catch (DbUpdateConcurrencyException)
             {
@@ -88,11 +95,11 @@ public static partial class ApiEndpoints
         }).AddEndpointFilter<AntiforgeryFilter>();
 
         recurring.MapDelete("/{id:int}", async (int id, ClaimsPrincipal user,
-            RecurringTransactionService service, CancellationToken ct) =>
+            RecurringTransactionService service, IJointBudgetResolver joint, CancellationToken ct) =>
         {
             try
             {
-                return await service.DeleteAsync(UserId(user), id, ct) ? Results.NoContent() : Results.NotFound();
+                return await service.DeleteAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, ct) ? Results.NoContent() : Results.NotFound();
             }
             catch (DbUpdateConcurrencyException)
             {

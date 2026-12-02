@@ -45,6 +45,48 @@ public sealed class ApiSecurityTests(ApiTestHostFixture fixture) : IClassFixture
         res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
+    // Every budget write route, including the ones that can name another owner's budget.
+    public static TheoryData<string, string> BudgetWriteRoutes => new()
+    {
+        { "POST", "/api/budget/cap" }, { "POST", "/api/budget/default" }, { "POST", "/api/budget/copy-previous" },
+        { "POST", "/api/budget/carry-plan" }, { "POST", "/api/budget/lock" },
+        { "POST", "/api/transactions" }, { "PUT", "/api/transactions/1" }, { "DELETE", "/api/transactions/1" },
+        { "POST", "/api/categories" }, { "PUT", "/api/categories/1" }, { "POST", "/api/categories/1/archive" },
+        { "POST", "/api/recurring" }, { "PUT", "/api/recurring/1" }, { "DELETE", "/api/recurring/1" },
+        { "POST", "/api/settings/default-budget-view" }, { "POST", "/api/settings/default-transaction-budget" },
+        { "POST", "/api/settings/budget-autolock" },
+    };
+
+    [Theory]
+    [MemberData(nameof(BudgetWriteRoutes))]
+    public async Task Budget_write_routes_answer_anonymous_callers_with_401_not_a_redirect(string method, string path)
+    {
+        var client = await Host.CreateClientAsync(null);
+
+        var res = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path)
+        {
+            Content = JsonContent.Create(new { }),
+        });
+
+        res.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        res.Headers.Location.Should().BeNull();
+    }
+
+    [Theory]
+    [MemberData(nameof(BudgetWriteRoutes))]
+    public async Task Budget_write_routes_reject_a_missing_csrf_token_before_checking_any_budget(string method, string path)
+    {
+        var client = await Host.CreateClientAsync("user-a");
+        await Host.GetCsrfTokenAsync(client); // cookie present, header deliberately absent
+
+        var res = await client.SendAsync(new HttpRequestMessage(new HttpMethod(method), path)
+        {
+            Content = JsonContent.Create(new { ownerId = "someone-else" }),
+        });
+
+        res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
     [Fact]
     public async Task Mutation_with_csrf_header_passes()
     {

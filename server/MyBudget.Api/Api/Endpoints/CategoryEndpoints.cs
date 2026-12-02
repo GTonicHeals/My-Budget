@@ -1,7 +1,8 @@
 using System.Security.Claims;
-using MyBudget.Features.Budgeting;
 using MyBudget.Features.Budgeting.Domain;
+using MyBudget.Features.Budgeting.Dtos;
 using MyBudget.Features.Budgeting.Services;
+using MyBudget.Features.Sharing.Services;
 
 namespace MyBudget.Api;
 
@@ -11,34 +12,43 @@ public static partial class ApiEndpoints
     {
         var categories = api.MapGroup("/categories");
 
-        // Active categories for the pickers. Seeds the default set on a user's first call.
-        categories.MapGet("", async (string? ownerId, ClaimsPrincipal user, CategoryService service, CancellationToken ct) =>
+        // Active categories for the pickers. ownerId returns that owner's categories when the caller may read
+        // their budget (the owner or any share member), else 403. Seeds the default set on a user's first call.
+        categories.MapGet("", async (string? ownerId, ClaimsPrincipal user, CategoryService service,
+            TransactionService transactions, IJointBudgetResolver joint, CancellationToken ct) =>
         {
             var uid = UserId(user);
-            if (!BudgetAccess.IsOwnBudget(uid, ownerId))
-                return BudgetAccess.Forbidden();
-            await service.EnsureDefaultsAsync(uid, ct);
-            var rows = await service.GetActiveAsync(uid, ct);
+            var (_, owner) = await ResolveOwnerAsync(joint, uid, ownerId, ct);
+            if (owner != uid && await transactions.GetLedgerAccessAsync(uid, owner, ct) == LedgerAccess.None)
+                return NoBudgetAccess();
+            if (owner == uid)
+                await service.EnsureDefaultsAsync(uid, ct);
+            var rows = await service.GetActiveAsync(owner, ct);
             return Results.Ok(rows.Select(c => new CategoryResponse(c.Id, c.Name, c.Kind, c.Group, c.ColorHex, c.Icon)));
         });
 
-        // Every category the user owns, archived included.
-        categories.MapGet("/all", async (ClaimsPrincipal user, CategoryService service, CancellationToken ct) =>
+        // Every category of the caller's ledger (their own, or the joint ledger's), archived included.
+        categories.MapGet("/all", async (ClaimsPrincipal user, CategoryService service,
+            IJointBudgetResolver joint, CancellationToken ct) =>
         {
             var uid = UserId(user);
-            await service.EnsureDefaultsAsync(uid, ct);
-            var rows = await service.GetAllAsync(uid, ct);
+            var ledger = await joint.GetLedgerUserIdAsync(uid, ct);
+            if (ledger == uid)
+                await service.EnsureDefaultsAsync(uid, ct);
+            var rows = await service.GetAllAsync(ledger, ct);
             return Results.Ok(rows.Select(c =>
                 new CategoryAdminResponse(c.Id, c.Name, c.Kind, c.Group, c.ColorHex, c.Icon, c.IsArchived, c.ShowWeekly)));
         });
 
         // A CategoryException on create/update is a validation message (empty/too long/duplicate name,
         // or a category that isn't the caller's): surface it as 400 ProblemDetails for the SPA to show.
-        categories.MapPost("", async (CreateCategoryRequest req, ClaimsPrincipal user, CategoryService service, CancellationToken ct) =>
+        // Writes go to the caller's ledger: their own budget, or the joint ledger for an Active Editor partner.
+        categories.MapPost("", async (CreateCategoryRequest req, ClaimsPrincipal user, CategoryService service,
+            IJointBudgetResolver joint, CancellationToken ct) =>
         {
             try
             {
-                var uid = UserId(user);
+                var uid = await joint.GetLedgerUserIdAsync(UserId(user), ct);
                 var created = await service.CreateAsync(uid, req.Name, req.Kind, req.ColorHex, req.ShowWeekly, ct);
                 // Expense categories carry a zero-based group; apply it when it isn't the default Essentials.
                 var group = req.Kind == CategoryKind.Expense ? req.Group : BudgetGroup.Essentials;
@@ -55,11 +65,11 @@ public static partial class ApiEndpoints
         }).AddEndpointFilter<AntiforgeryFilter>();
 
         categories.MapPut("/{id:int}", async (int id, UpdateCategoryRequest req, ClaimsPrincipal user,
-            CategoryService service, CancellationToken ct) =>
+            CategoryService service, IJointBudgetResolver joint, CancellationToken ct) =>
         {
             try
             {
-                await service.UpdateAsync(UserId(user), id, req.Name, req.ColorHex, req.ShowWeekly, ct);
+                await service.UpdateAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, req.Name, req.ColorHex, req.ShowWeekly, ct);
                 return Results.NoContent();
             }
             catch (CategoryException ex)
@@ -69,21 +79,23 @@ public static partial class ApiEndpoints
         }).AddEndpointFilter<AntiforgeryFilter>();
 
         categories.MapPost("/{id:int}/group", (int id, SetGroupRequest req, ClaimsPrincipal user,
-            CategoryService service, CancellationToken ct) =>
-            OwnedAsync(() => service.SetGroupAsync(UserId(user), id, req.Group, ct)))
+            CategoryService service, IJointBudgetResolver joint, CancellationToken ct) =>
+            OwnedAsync(async () => await service.SetGroupAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, req.Group, ct)))
             .AddEndpointFilter<AntiforgeryFilter>();
 
         categories.MapPost("/{id:int}/weekly", (int id, SetShowWeeklyRequest req, ClaimsPrincipal user,
-            CategoryService service, CancellationToken ct) =>
-            OwnedAsync(() => service.SetShowWeeklyAsync(UserId(user), id, req.ShowWeekly, ct)))
+            CategoryService service, IJointBudgetResolver joint, CancellationToken ct) =>
+            OwnedAsync(async () => await service.SetShowWeeklyAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, req.ShowWeekly, ct)))
             .AddEndpointFilter<AntiforgeryFilter>();
 
-        categories.MapPost("/{id:int}/archive", (int id, ClaimsPrincipal user, CategoryService service, CancellationToken ct) =>
-            OwnedAsync(() => service.ArchiveAsync(UserId(user), id, ct)))
+        categories.MapPost("/{id:int}/archive", (int id, ClaimsPrincipal user, CategoryService service,
+            IJointBudgetResolver joint, CancellationToken ct) =>
+            OwnedAsync(async () => await service.ArchiveAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, ct)))
             .AddEndpointFilter<AntiforgeryFilter>();
 
-        categories.MapPost("/{id:int}/restore", (int id, ClaimsPrincipal user, CategoryService service, CancellationToken ct) =>
-            OwnedAsync(() => service.RestoreAsync(UserId(user), id, ct)))
+        categories.MapPost("/{id:int}/restore", (int id, ClaimsPrincipal user, CategoryService service,
+            IJointBudgetResolver joint, CancellationToken ct) =>
+            OwnedAsync(async () => await service.RestoreAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, ct)))
             .AddEndpointFilter<AntiforgeryFilter>();
     }
 

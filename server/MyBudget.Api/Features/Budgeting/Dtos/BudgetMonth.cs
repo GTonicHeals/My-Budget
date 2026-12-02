@@ -74,4 +74,6 @@ public sealed record BudgetMonth(
     public bool NoneOver =>
         Groups.SelectMany(g => g.Categories).Any(c => c.HasBudget)
         && Groups.SelectMany(g => g.Categories).All(c => c.Status != BudgetStatus.Over);
+
+    public static BudgetMonth Empty(int year, int month) => new(year, month, 0, 0, []);
 }

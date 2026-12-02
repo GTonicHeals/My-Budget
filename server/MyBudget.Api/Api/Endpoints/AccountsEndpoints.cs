@@ -40,7 +40,7 @@ public static partial class ApiEndpoints
                 return BadInput("Pick a date.");
             if (!Money.TryToMinor(actual, out var actualMinor, out var error))
                 return BadInput(error);
-            return await txns.ReconcileCheckingBalanceAsync(UserId(user), actualMinor, date, ct)
+            return await txns.ReconcileCheckingBalanceAsync(UserId(user), actualMinor, date, ct: ct)
                 ? Results.NoContent()
                 : BadInput("Couldn't reconcile checking.");
         }).AddEndpointFilter<AntiforgeryFilter>();
