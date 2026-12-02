@@ -4,19 +4,34 @@ using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Debts.Domain;
 using MyBudget.Features.Debts.Dtos;
+using MyBudget.Features.Sharing.Domain;
+using MyBudget.Features.Sharing.Services;
 
 namespace MyBudget.Features.Debts.Services;
 
 /// <summary>
-/// The caller's liabilities plus their payment ledger, a "negative savings goal". Recording a payment lowers the
-/// denormalised <see cref="Debt.CurrentBalanceMinor"/>, appends a <see cref="DebtPayment"/> row and mirrors the cash
-/// movement into the budgeting ledger as a Transfer-typed transaction, all in one SaveChanges so they cannot
-/// drift. The balance is an EF concurrency token: a stale writer throws <see cref="DbUpdateConcurrencyException"/>
+/// The caller's liabilities (their own plus debts shared with them) and each debt's payment ledger, a "negative
+/// savings goal". A debt's owner is <see cref="Debt.UserId"/>; anyone else needs a <see cref="DebtMember"/> row.
+/// A Viewer reads; an Editor also pays and corrects payments; only the owner renames, re-baselines, reconciles
+/// and archives. Access is checked on every call, so a revoked or demoted member is refused on the very next
+/// request. Recording a payment lowers the denormalised <see cref="Debt.CurrentBalanceMinor"/>, appends a
+/// <see cref="DebtPayment"/> row and mirrors the cash movement into the payer's budgeting ledger (the joint
+/// ledger for a joint partner) as a Transfer-typed transaction, all in one SaveChanges so they cannot drift. The balance is an EF concurrency token: a stale writer throws <see cref="DbUpdateConcurrencyException"/>
 /// instead of losing an update. A short-lived context is created per operation.
 /// </summary>
 public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock)
 {
     public const string PaymentCategoryName = DebtLedger.PaymentCategoryName;
+
+    /// <summary>Debts the user owns or is a member of (any role).</summary>
+    private static IQueryable<Debt> Accessible(AppDbContext db, string userId) =>
+        db.Debts.Where(d => d.UserId == userId || db.DebtMembers.Any(m => m.DebtId == d.Id && m.UserId == userId));
+
+    /// <summary>Debts the user may pay: their own, or ones where they are an Editor (or Owner) member.</summary>
+    private static IQueryable<Debt> Payable(AppDbContext db, string userId) =>
+        db.Debts.Where(d => d.UserId == userId
+            || db.DebtMembers.Any(m => m.DebtId == d.Id && m.UserId == userId
+                && (m.Role == DebtRole.Editor || m.Role == DebtRole.Owner)));
 
     public Task<List<DebtSummary>> GetDebtsAsync(string userId, CancellationToken ct = default)
         => ListAsync(userId, archived: false, ct);
@@ -27,17 +42,18 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
     private async Task<List<DebtSummary>> ListAsync(string userId, bool archived, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var debts = await db.Debts
-            .Where(d => d.UserId == userId && d.IsArchived == archived)
+        var debts = await Accessible(db, userId)
+            .Where(d => d.IsArchived == archived)
             .OrderBy(d => d.Name)
             .ToListAsync(ct);
 
-        var monthlyByDebt = await MonthlyAllocationsByDebtAsync(db, userId, debts.Select(d => d.Id), ct);
+        var monthlyByDebt = await MonthlyAllocationsByDebtAsync(db, debts.Select(d => d.Id), ct);
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
         return debts.Select(d => new DebtSummary(d)
         {
-            IsOwned = true,
+            // A debt shared with the caller is listed but not owned, so net-worth totals leave it out.
+            IsOwned = d.UserId == userId,
             EstimatedPayoffDate = monthlyByDebt.TryGetValue(d.Id, out var monthly)
                 ? DebtForecast.EstimatePayoffDate(d.CurrentBalanceMinor, monthly, today)
                 : null,
@@ -46,19 +62,23 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
 
     /// <summary>
     /// The monthly-normalised total of every active recurring allocation targeting each debt (only debts with at
-    /// least one allocation appear in the result). It sums the configured flat amounts as the source does, so it
-    /// ignores the savings-first clamp that generation applies and can be optimistic about the payoff date.
+    /// least one allocation appear in the result). Every allocation by the debt's owner or one of its members
+    /// counts, since they all draw down the same balance; a stranger's never does. It sums the configured flat
+    /// amounts as the source does, so it ignores the savings-first clamp that generation applies and can be
+    /// optimistic about the payoff date.
     /// </summary>
     private static async Task<Dictionary<int, long>> MonthlyAllocationsByDebtAsync(
-        AppDbContext db, string userId, IEnumerable<int> debtIds, CancellationToken ct)
+        AppDbContext db, IEnumerable<int> debtIds, CancellationToken ct)
     {
         var ids = debtIds.ToList();
         if (ids.Count == 0)
             return [];
 
         var rows = await db.RecurringTransactions
-            .Where(r => r.UserId == userId && r.IsActive && r.DebtId != null && ids.Contains(r.DebtId.Value)
-                        && r.DebtAllocationAmountMinor != null && r.DebtAllocationAmountMinor > 0)
+            .Where(r => r.IsActive && r.DebtId != null && ids.Contains(r.DebtId.Value)
+                        && r.DebtAllocationAmountMinor != null && r.DebtAllocationAmountMinor > 0
+                        && (db.Debts.Any(d => d.Id == r.DebtId && d.UserId == r.UserId)
+                            || db.DebtMembers.Any(m => m.DebtId == r.DebtId && m.UserId == r.UserId)))
             .Select(r => new { DebtId = r.DebtId!.Value, Amount = r.DebtAllocationAmountMinor!.Value, r.Frequency })
             .ToListAsync(ct);
 
@@ -67,25 +87,28 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
             .ToDictionary(g => g.Key, g => DebtForecast.MonthlyAllocationMinor(g.Select(r => (r.Amount, r.Frequency))));
     }
 
-    /// <summary>True when the caller owns a debt with this id (archived or not).</summary>
-    public async Task<bool> OwnsDebtAsync(string userId, int id, CancellationToken ct = default)
+    /// <summary>True when the caller owns the debt or is a member of it (archived or not).</summary>
+    public async Task<bool> HasAccessAsync(string userId, int id, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Debts.AnyAsync(d => d.Id == id && d.UserId == userId, ct);
+        return await Accessible(db, userId).AnyAsync(d => d.Id == id, ct);
     }
 
-    /// <summary>True when the caller owns an archived debt with this id.</summary>
+    /// <summary>True when the debt is archived and the caller owns it or is a member.</summary>
     public async Task<bool> IsArchivedAsync(string userId, int id, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await db.Debts.AnyAsync(d => d.Id == id && d.UserId == userId && d.IsArchived, ct);
+        return await Accessible(db, userId).AnyAsync(d => d.Id == id && d.IsArchived, ct);
     }
 
-    /// <summary>The debt's payments, newest first; empty when the debt is missing or isn't the caller's.</summary>
+    /// <summary>
+    /// The debt's payments, newest first, including rows other members filed; empty when the debt is missing or
+    /// the caller is neither its owner nor a member.
+    /// </summary>
     public async Task<List<DebtPayment>> GetPaymentsAsync(string userId, int debtId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        if (!await db.Debts.AnyAsync(d => d.Id == debtId && d.UserId == userId, ct))
+        if (!await Accessible(db, userId).AnyAsync(d => d.Id == debtId, ct))
             return [];
 
         return await db.DebtPayments
@@ -149,9 +172,10 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
     }
 
     /// <summary>
-    /// Records a manual payment and mirrors it into the budgeting ledger. The payment is clamped to the remaining
-    /// balance (a debt cannot be overpaid below zero) and the whole change commits atomically. Returns false when
-    /// the amount is non-positive, the debt isn't the caller's, it is archived, or it is already paid off.
+    /// Records a manual payment and mirrors it into the payer's budgeting ledger. The payment is clamped to the
+    /// remaining balance (a debt cannot be overpaid below zero) and the whole change commits atomically. Returns
+    /// false when the amount is non-positive, the caller can't pay the debt (not theirs, not shared with them, or
+    /// shared as Viewer), it is archived, or it is already paid off.
     /// </summary>
     public async Task<bool> RecordPaymentAsync(
         string userId, int debtId, decimal amount, DateOnly date, string? note = null, CancellationToken ct = default)
@@ -160,7 +184,7 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
             return false;
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var debt = await db.Debts.FirstOrDefaultAsync(d => d.Id == debtId && d.UserId == userId, ct);
+        var debt = await Payable(db, userId).FirstOrDefaultAsync(d => d.Id == debtId, ct);
         if (debt is null || debt.IsArchived || debt.CurrentBalanceMinor <= 0)
             return false;
 
@@ -183,10 +207,12 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
 
         // Mirror the cash movement as a Transfer-typed row (never income or spending). The category goes in by
         // navigation, so a brand-new category and this row are inserted together in the one SaveChanges.
-        var category = await DebtLedger.EnsurePaymentCategoryAsync(db, userId, ct);
+        var ledger = await JointLedger.ResolveLedgerAsync(db, userId, ct);
+        var category = await DebtLedger.EnsurePaymentCategoryAsync(db, ledger, ct);
         db.Transactions.Add(new Transaction
         {
-            UserId = userId,
+            UserId = ledger,
+            CreatedByUserId = ledger == userId ? null : userId,
             Category = category,
             AmountMinor = payMinor,
             Currency = debt.Currency,
@@ -203,8 +229,9 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
     /// <summary>
     /// Edits a manual payment in place. The balance is recomputed (the old payment is backed out, then the new
     /// amount re-applied, clamped so the balance cannot go negative) and the informational mirror row is
-    /// re-pointed best-effort. Only <see cref="DebtPaymentSource.Manual"/> rows are editable. Returns false for a
-    /// non-positive amount, a missing, locked or foreign payment. Atomic.
+    /// re-pointed best-effort. Only <see cref="DebtPaymentSource.Manual"/> rows are editable. Access mirrors
+    /// <see cref="RecordPaymentAsync"/>: the owner or an Editor member, who may correct any manual payment on the
+    /// debt. Returns false for a non-positive amount, a missing or locked payment, or no write access. Atomic.
     /// </summary>
     public async Task<bool> UpdatePaymentAsync(string userId, int paymentId, decimal amount,
         DateOnly date, string? note = null, CancellationToken ct = default)
@@ -213,11 +240,11 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
             return false;
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var payment = await db.DebtPayments.FirstOrDefaultAsync(p => p.Id == paymentId && p.UserId == userId, ct);
+        var payment = await db.DebtPayments.FirstOrDefaultAsync(p => p.Id == paymentId, ct);
         if (payment is null || payment.Source != DebtPaymentSource.Manual)
             return false;
 
-        var debt = await db.Debts.FirstOrDefaultAsync(d => d.Id == payment.DebtId && d.UserId == userId, ct);
+        var debt = await Payable(db, userId).FirstOrDefaultAsync(d => d.Id == payment.DebtId, ct);
         if (debt is null)
             return false;
 
@@ -230,10 +257,11 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
             return false;
         debt.CurrentBalanceMinor = balanceBefore - newMinor;
 
-        // Re-point the mirror row by the convention RecordPaymentAsync wrote; skip silently if it can't be found.
+        // Re-point the mirror row by the convention RecordPaymentAsync wrote (the payer's own ledger, or a joint
+        // ledger stamped with the payer as creator); skip silently if it can't be found.
         var description = MirrorDescription(debt.Name);
         var mirror = await db.Transactions.FirstOrDefaultAsync(
-            t => t.UserId == payment.UserId
+            t => ((t.UserId == payment.UserId && t.CreatedByUserId == null) || t.CreatedByUserId == payment.UserId)
                  && t.Type == TransactionType.Transfer
                  && t.Category.Name == DebtLedger.PaymentCategoryName
                  && t.Date == payment.Date
@@ -259,7 +287,8 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
     /// Brings the stored balance in line with a real-world figure (for example a statement) by setting it and
     /// recording a signed <see cref="DebtPaymentSource.Reconciliation"/> row for the variance: positive when the
     /// balance fell, negative when it rose. No cash moves, so no mirror row is posted. A negative figure is
-    /// clamped to zero. A zero variance is a no-op that still returns true. Atomic.
+    /// clamped to zero. A zero variance is a no-op that still returns true. Owner only (re-baselining is an owner
+    /// action, like <see cref="UpdateDebtAsync"/>). Atomic.
     /// </summary>
     public async Task<bool> ReconcileAsync(string userId, int debtId, decimal actualBalance,
         DateOnly date, CancellationToken ct = default)

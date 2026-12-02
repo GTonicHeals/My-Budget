@@ -4,6 +4,7 @@ using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Budgeting.Services;
 using MyBudget.Features.Savings.Domain;
 using MyBudget.Features.Savings.Services;
+using MyBudget.Features.Sharing.Domain;
 using MyBudget.Tests.Infrastructure;
 
 namespace MyBudget.Tests.Savings;
@@ -325,5 +326,219 @@ public class TransferServiceTests(SqliteInMemoryFixture fx) : IClassFixture<Sqli
         (await ctx.SavingsAccounts.SingleAsync(x => x.Id == b)).CurrentBalanceMinor.Should().Be(0);
         (await ctx.SavingsContributions.CountAsync(c => (c.SavingsAccountId == a || c.SavingsAccountId == b)
                                                          && c.Source == SavingsContributionSource.Transfer)).Should().Be(0);
+    }
+
+    // ----- Shared goals (family members) -----
+
+    private async Task GrantMembershipAsync(string memberUserId, int accountId, SavingsAccountRole role = SavingsAccountRole.Editor)
+    {
+        await using var ctx = fx.NewContext();
+        ctx.SavingsAccountMembers.Add(new SavingsAccountMember
+        {
+            SavingsAccountId = accountId, UserId = memberUserId, Role = role, GrantedAt = Now,
+        });
+        await ctx.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Savings_transfer_to_shared_destination_owned_by_another_user_succeeds()
+    {
+        const string acting = "tr-cross-actor";
+        const string partner = "tr-cross-partner";
+        await SeedUserAsync(acting);
+        await SeedUserAsync(partner);
+        var mine = await SeedGoalAsync(acting, "Mine", 30_000);
+        var theirs = await SeedGoalAsync(partner, "Partner goal", 0);
+        await GrantMembershipAsync(acting, theirs);
+        var svc = NewService();
+
+        await svc.ExecuteSavingsTransferAsync(acting, mine, theirs, 100m, Today, "split");
+
+        await using var ctx = fx.NewContext();
+        (await ctx.SavingsAccounts.SingleAsync(x => x.Id == mine)).CurrentBalanceMinor.Should().Be(20_000);
+        (await ctx.SavingsAccounts.SingleAsync(x => x.Id == theirs)).CurrentBalanceMinor.Should().Be(10_000);
+        (await ctx.SavingsContributions.Where(c => c.SavingsAccountId == theirs && c.Source == SavingsContributionSource.Transfer).ToListAsync())
+            .Should().ContainSingle().Which.UserId.Should().Be(acting, "the acting member files the leg");
+        await AssertBalanceEqualsContributionSumAsync(mine, theirs);
+    }
+
+    [Fact]
+    public async Task Allocate_from_checking_to_shared_destination_succeeds()
+    {
+        const string acting = "tr-alloc-actor";
+        const string partner = "tr-alloc-partner";
+        await SeedUserAsync(acting);
+        await SeedUserAsync(partner);
+        await SeedIncomeAsync(acting, 100_000);
+        var theirs = await SeedGoalAsync(partner, "Joint vacation", 0);
+        await GrantMembershipAsync(acting, theirs);
+        var svc = NewService();
+
+        await svc.AllocateFromCheckingAsync(acting, theirs, 250m, Today);
+
+        await using var ctx = fx.NewContext();
+        (await ctx.SavingsAccounts.SingleAsync(a => a.Id == theirs)).CurrentBalanceMinor.Should().Be(25_000);
+        (await svc.GetCheckingBalanceMinorAsync(acting)).Should().Be(75_000, "the actor's Checking pays for it");
+        (await svc.GetCheckingBalanceMinorAsync(partner)).Should().Be(0, "the owner's Checking is untouched");
+    }
+
+    [Fact]
+    public async Task GetTransferDestinations_includes_shared_goals_with_owner_display_name()
+    {
+        const string acting = "tr-dest-actor";
+        const string partner = "tr-dest-partner";
+        await SeedUserAsync(acting);
+        await using (var ctx = fx.NewContext())
+        {
+            var p = TestData.User(partner);
+            p.DisplayName = "Pat";
+            ctx.Users.Add(p);
+            await ctx.SaveChangesAsync();
+        }
+        var mine = await SeedGoalAsync(acting, "Mine", 0);
+        var theirs = await SeedGoalAsync(partner, "Pat's goal", 0);
+        await GrantMembershipAsync(acting, theirs);
+        var svc = NewService();
+
+        var dests = await svc.GetTransferDestinationsAsync(acting);
+
+        dests.Should().HaveCount(2);
+        dests.Single(d => d.Account.Id == mine).Should().Match<MyBudget.Features.Savings.Dtos.TransferDestination>(
+            d => d.IsOwned && d.OwnerDisplayName == null);
+        var shared = dests.Single(d => d.Account.Id == theirs);
+        shared.IsOwned.Should().BeFalse();
+        shared.OwnerDisplayName.Should().Be("Pat");
+    }
+
+    [Theory]
+    [InlineData(null, "pat.private@example.test", "pat.private")]
+    [InlineData("   ", "pat.private@example.test", "pat.private")]
+    [InlineData(null, "@example.test", "Member")]
+    [InlineData(null, null, "Member")]
+    public async Task GetTransferDestinations_owner_name_never_shows_an_email(string? displayName, string? email, string expected)
+    {
+        var acting = "tr-dest-noname-actor-" + Guid.NewGuid().ToString("N");
+        var partner = "tr-dest-noname-partner-" + Guid.NewGuid().ToString("N");
+        await SeedUserAsync(acting);
+        await using (var ctx = fx.NewContext())
+        {
+            var p = TestData.User(partner);
+            p.DisplayName = displayName;
+            p.Email = email;
+            p.NormalizedEmail = email?.ToUpperInvariant();
+            ctx.Users.Add(p);
+            await ctx.SaveChangesAsync();
+        }
+        var theirs = await SeedGoalAsync(partner, "Their goal", 0);
+        await GrantMembershipAsync(acting, theirs);
+
+        var shared = (await NewService().GetTransferDestinationsAsync(acting)).Single(d => d.Account.Id == theirs);
+
+        shared.OwnerDisplayName.Should().Be(expected).And.NotContain("@");
+    }
+
+    [Fact]
+    public async Task GetTransferDestinations_leaves_out_archived_shared_goals_and_strangers_goals()
+    {
+        const string acting = "tr-dest-arch";
+        const string partner = "tr-dest-arch-partner";
+        await SeedUserAsync(acting);
+        await SeedUserAsync(partner);
+        var archived = await SeedGoalAsync(partner, "Old", 0, archived: true);
+        await SeedGoalAsync(partner, "Unshared", 0);
+        await GrantMembershipAsync(acting, archived);
+        var svc = NewService();
+
+        (await svc.GetTransferDestinationsAsync(acting)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Savings_transfer_to_viewer_destination_is_rejected()
+    {
+        const string acting = "tr-viewer-actor";
+        const string partner = "tr-viewer-partner";
+        await SeedUserAsync(acting);
+        await SeedUserAsync(partner);
+        var mine = await SeedGoalAsync(acting, "Mine", 30_000);
+        var theirs = await SeedGoalAsync(partner, "Partner goal", 0);
+        await GrantMembershipAsync(acting, theirs, SavingsAccountRole.Viewer);
+        var svc = NewService();
+
+        // A Viewer can see the goal but not write to it: the same "destination not found" as any other
+        // goal the caller can't fund.
+        await ((Func<Task>)(() => svc.ExecuteSavingsTransferAsync(acting, mine, theirs, 50m, Today)))
+            .Should().ThrowAsync<TransferException>().WithMessage("*Destination*");
+        // Nor can a Viewer move money out of it.
+        await ((Func<Task>)(() => svc.ExecuteSavingsTransferAsync(acting, theirs, mine, 50m, Today)))
+            .Should().ThrowAsync<TransferException>().WithMessage("*Source*");
+
+        await using var ctx = fx.NewContext();
+        (await ctx.SavingsAccounts.SingleAsync(x => x.Id == mine)).CurrentBalanceMinor.Should().Be(30_000);
+        (await ctx.SavingsAccounts.SingleAsync(x => x.Id == theirs)).CurrentBalanceMinor.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetTransferDestinations_excludes_viewer_grants()
+    {
+        const string acting = "tr-viewer-dest";
+        const string partner = "tr-viewer-dest-partner";
+        await SeedUserAsync(acting);
+        await SeedUserAsync(partner);
+        var mine = await SeedGoalAsync(acting, "Mine", 0);
+        var theirs = await SeedGoalAsync(partner, "Partner goal", 0);
+        await GrantMembershipAsync(acting, theirs, SavingsAccountRole.Viewer);
+        var svc = NewService();
+
+        var dests = await svc.GetTransferDestinationsAsync(acting);
+
+        dests.Should().ContainSingle(d => d.Account.Id == mine);
+        dests.Should().NotContain(d => d.Account.Id == theirs);
+    }
+
+    [Fact]
+    public async Task Allocate_from_checking_to_viewer_destination_is_rejected_without_touching_checking()
+    {
+        const string acting = "tr-alloc-viewer-actor";
+        const string partner = "tr-alloc-viewer-partner";
+        await SeedUserAsync(acting);
+        await SeedUserAsync(partner);
+        await SeedIncomeAsync(acting, 100_000);
+        var theirs = await SeedGoalAsync(partner, "Partner goal", 0);
+        await GrantMembershipAsync(acting, theirs, SavingsAccountRole.Viewer);
+        var svc = NewService();
+        var checkingBefore = await svc.GetCheckingBalanceMinorAsync(acting);
+
+        await ((Func<Task>)(() => svc.AllocateFromCheckingAsync(acting, theirs, 250m, Today)))
+            .Should().ThrowAsync<TransferException>().WithMessage("*Destination*");
+
+        (await svc.GetCheckingBalanceMinorAsync(acting)).Should().Be(checkingBefore);
+        await using var ctx = fx.NewContext();
+        (await ctx.SavingsAccounts.SingleAsync(a => a.Id == theirs)).CurrentBalanceMinor.Should().Be(0);
+        (await ctx.SavingsContributions.AnyAsync(c => c.SavingsAccountId == theirs)).Should().BeFalse();
+        (await ctx.Transactions.AnyAsync(t => t.UserId == acting && t.Type == TransactionType.Transfer)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_member_revoked_mid_session_can_no_longer_transfer_into_the_goal()
+    {
+        const string acting = "tr-revoked-actor";
+        const string partner = "tr-revoked-partner";
+        await SeedUserAsync(acting);
+        await SeedUserAsync(partner);
+        var mine = await SeedGoalAsync(acting, "Mine", 30_000);
+        var theirs = await SeedGoalAsync(partner, "Partner goal", 0);
+        await GrantMembershipAsync(acting, theirs);
+        var svc = NewService();
+        await svc.ExecuteSavingsTransferAsync(acting, mine, theirs, 10m, Today);
+
+        await using (var ctx = fx.NewContext())
+        {
+            ctx.SavingsAccountMembers.RemoveRange(ctx.SavingsAccountMembers.Where(m => m.SavingsAccountId == theirs));
+            await ctx.SaveChangesAsync();
+        }
+
+        await ((Func<Task>)(() => svc.ExecuteSavingsTransferAsync(acting, mine, theirs, 10m, Today)))
+            .Should().ThrowAsync<TransferException>().WithMessage("*Destination*");
+        (await svc.GetTransferDestinationsAsync(acting)).Should().ContainSingle(d => d.Account.Id == mine);
     }
 }

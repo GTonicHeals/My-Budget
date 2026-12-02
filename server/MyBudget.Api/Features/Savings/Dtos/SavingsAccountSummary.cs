@@ -5,7 +5,7 @@ namespace MyBudget.Features.Savings.Dtos;
 /// <summary>A savings goal plus the derived progress figures used by the UI.</summary>
 public sealed record SavingsAccountSummary(SavingsAccount Account)
 {
-    /// <summary>Always true until sharing exists; shared goals will be listed but kept out of net-worth totals.</summary>
+    /// <summary>False for a goal shared with the user: listed, but kept out of net-worth totals.</summary>
     public bool IsOwned { get; init; } = true;
 
     public long BalanceMinor => Account.CurrentBalanceMinor;

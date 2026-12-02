@@ -2,6 +2,8 @@ using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
+using MyBudget.Features.Sharing.Domain;
+using MyBudget.Features.Sharing.Services;
 
 namespace MyBudget.Features.Budgeting.Services;
 
@@ -11,7 +13,8 @@ namespace MyBudget.Features.Budgeting.Services;
 /// hides one from pickers while every historical transaction, Cap and report keeps working,
 /// since all references are by id. Callers pass the already-resolved Budget owner's user id.
 /// </summary>
-public sealed class CategoryService(IDbContextFactory<AppDbContext> dbFactory)
+public sealed class CategoryService(
+    IDbContextFactory<AppDbContext> dbFactory, IBudgetNotificationWriter? notifications = null)
 {
     public async Task<List<Category>> GetActiveAsync(string userId, CancellationToken ct = default)
     {
@@ -48,7 +51,7 @@ public sealed class CategoryService(IDbContextFactory<AppDbContext> dbFactory)
     /// </summary>
     public async Task<Category> CreateAsync(
         string userId, string name, CategoryKind kind, string? colorHex = null, bool showWeekly = false,
-        CancellationToken ct = default)
+        string? actorUserId = null, CancellationToken ct = default)
     {
         name = NormalizeName(name);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
@@ -61,6 +64,7 @@ public sealed class CategoryService(IDbContextFactory<AppDbContext> dbFactory)
         };
         db.Categories.Add(category);
         await db.SaveChangesAsync(ct);
+        await NotifyAsync(userId, actorUserId, BudgetNotificationKind.CategoryAdded, category.Id, category.Name, ct);
         return category;
     }
 
@@ -72,25 +76,28 @@ public sealed class CategoryService(IDbContextFactory<AppDbContext> dbFactory)
     /// </summary>
     public async Task UpdateAsync(
         string userId, int categoryId, string name, string? colorHex, bool? showWeekly = null,
-        CancellationToken ct = default)
+        string? actorUserId = null, CancellationToken ct = default)
     {
         name = NormalizeName(name);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var category = await GetOwnedAsync(db, userId, categoryId, ct);
         await EnsureNameAvailableAsync(db, userId, name, excludeId: categoryId, ct);
 
+        var oldName = category.Name;
         category.Name = name;
         category.ColorHex = NormalizeColor(colorHex);
         if (showWeekly is { } weekly)
             category.ShowWeekly = weekly && category.Kind == CategoryKind.Expense;
         await db.SaveChangesAsync(ct);
+        if (oldName != name)
+            await NotifyAsync(userId, actorUserId, BudgetNotificationKind.CategoryRenamed, categoryId, oldName, ct);
     }
 
     /// <summary>
     /// Hides a category from pickers and future reports. Nothing is deleted; <see cref="RestoreAsync"/>
     /// brings it back at any time.
     /// </summary>
-    public async Task ArchiveAsync(string userId, int categoryId, CancellationToken ct = default)
+    public async Task ArchiveAsync(string userId, int categoryId, string? actorUserId = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var category = await GetOwnedAsync(db, userId, categoryId, ct);
@@ -98,9 +105,10 @@ public sealed class CategoryService(IDbContextFactory<AppDbContext> dbFactory)
             return;
         category.IsArchived = true;
         await db.SaveChangesAsync(ct);
+        await NotifyAsync(userId, actorUserId, BudgetNotificationKind.CategoryArchived, categoryId, category.Name, ct);
     }
 
-    public async Task RestoreAsync(string userId, int categoryId, CancellationToken ct = default)
+    public async Task RestoreAsync(string userId, int categoryId, string? actorUserId = null, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var category = await GetOwnedAsync(db, userId, categoryId, ct);
@@ -108,6 +116,7 @@ public sealed class CategoryService(IDbContextFactory<AppDbContext> dbFactory)
             return;
         category.IsArchived = false;
         await db.SaveChangesAsync(ct);
+        await NotifyAsync(userId, actorUserId, BudgetNotificationKind.CategoryRestored, categoryId, category.Name, ct);
     }
 
     /// <summary>
@@ -133,6 +142,14 @@ public sealed class CategoryService(IDbContextFactory<AppDbContext> dbFactory)
         category.ShowWeekly = showWeekly && category.Kind == CategoryKind.Expense;
         await db.SaveChangesAsync(ct);
     }
+
+    // The writer owns the joint/partner checks and never throws; with no actor the budget owner is the actor.
+    private Task NotifyAsync(string ledgerUserId, string? actorUserId, BudgetNotificationKind kind,
+        int categoryId, string categoryName, CancellationToken ct) =>
+        notifications is null
+            ? Task.CompletedTask
+            : notifications.NotifyPlanChangeAsync(new PlanChange(
+                ledgerUserId, actorUserId ?? ledgerUserId, kind, categoryId, categoryName), ct);
 
     private static string NormalizeName(string name)
     {

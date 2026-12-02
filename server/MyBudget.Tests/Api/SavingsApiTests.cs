@@ -875,4 +875,198 @@ public sealed class SavingsApiTests : IDisposable
         }
 
     }
+
+    // ----- shared goals (family members) -----
+
+    private async Task ShareGoalAsync(int goal, string member, MyBudget.Features.Sharing.Domain.SavingsAccountRole role) =>
+        await _host.SeedAsync(db =>
+        {
+            db.SavingsAccountMembers.Add(new MyBudget.Features.Sharing.Domain.SavingsAccountMember
+            {
+                SavingsAccountId = goal, UserId = member, Role = role, GrantedAt = DateTimeOffset.UnixEpoch,
+            });
+            return Task.CompletedTask;
+        });
+
+    private async Task UnshareGoalAsync(int goal) =>
+        await _host.SeedAsync(db =>
+        {
+            db.SavingsAccountMembers.RemoveRange(db.SavingsAccountMembers.Where(m => m.SavingsAccountId == goal));
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public async Task A_shared_goal_is_listed_for_the_member_as_not_owned_and_offered_as_a_destination_when_Editor()
+    {
+        var owner = await CsrfClientAsync("sh-owner");
+        await _host.SeedAsync(db => { db.Users.Single(u => u.Id == "sh-owner").DisplayName = "Pat"; return Task.CompletedTask; });
+        var goal = await CreateGoalAsync(owner, "Joint trip", 500m);
+        await Adjust(owner, goal, 40m);
+        var viewerGoal = await CreateGoalAsync(owner, "Read only");
+        var editor = await CsrfClientAsync("sh-editor");
+        await ShareGoalAsync(goal, "sh-editor", MyBudget.Features.Sharing.Domain.SavingsAccountRole.Editor);
+        await ShareGoalAsync(viewerGoal, "sh-editor", MyBudget.Features.Sharing.Domain.SavingsAccountRole.Viewer);
+
+        var state = await StateAsync(editor);
+
+        var listed = state.GetProperty("accounts").EnumerateArray().ToList();
+        listed.Select(g => g.GetProperty("name").GetString()).Should().BeEquivalentTo(["Joint trip", "Read only"]);
+        listed.Should().OnlyContain(g => !g.GetProperty("isOwned").GetBoolean());
+        state.GetProperty("destinations").EnumerateArray().Should().ContainSingle()
+            .Which.Should().Match<JsonElement>(d =>
+                d.GetProperty("id").GetInt32() == goal && !d.GetProperty("isOwned").GetBoolean()
+                && d.GetProperty("ownerDisplayName").GetString() == "Pat");
+        (await GoalAsync(owner, goal)).GetProperty("isOwned").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_Viewer_reads_the_goal_but_every_write_is_refused_and_changes_nothing()
+    {
+        var owner = await CsrfClientAsync("sv-owner");
+        var goal = await CreateGoalAsync(owner, "Shared", 100m);
+        await Adjust(owner, goal, 50m);
+        var contribution = (await owner.GetFromJsonAsync<JsonElement>($"/api/savings/{goal}/contributions"))
+            .EnumerateArray().Single().GetProperty("id").GetInt32();
+        var viewer = await CsrfClientAsync("sv-viewer");
+        await AddIncomeAsync(viewer, 100m);
+        var own = await CreateGoalAsync(viewer, "Own");
+        await Adjust(viewer, own, 5m);
+        await ShareGoalAsync(goal, "sv-viewer", MyBudget.Features.Sharing.Domain.SavingsAccountRole.Viewer);
+
+        (await viewer.GetAsync($"/api/savings/{goal}/contributions")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var results = new (string Route, HttpResponseMessage Res, HttpStatusCode Expected)[]
+        {
+            ("POST adjust", await Adjust(viewer, goal, 10m), HttpStatusCode.BadRequest),
+            ("PUT contribution", await viewer.PutAsJsonAsync($"/api/savings/contributions/{contribution}",
+                new { amount = 999m, date = "2026-11-12", isWithdrawal = false, note = "x" }), HttpStatusCode.BadRequest),
+            ("POST reconcile", await viewer.PostAsJsonAsync($"/api/savings/{goal}/reconcile", new { actualBalance = 1m, date = "2026-11-12" }), HttpStatusCode.BadRequest),
+            ("transfer into", await viewer.PostAsJsonAsync("/api/savings/transfer", Transfer("Savings", own, goal, 1m)), HttpStatusCode.BadRequest),
+            ("transfer from Checking into", await viewer.PostAsJsonAsync("/api/savings/transfer", Transfer("Checking", 0, goal, 1m)), HttpStatusCode.BadRequest),
+            ("PUT goal", await viewer.PutAsJsonAsync($"/api/savings/{goal}", new { name = "Hacked", target = 1m }), HttpStatusCode.NotFound),
+            ("POST archive", await viewer.PostAsync($"/api/savings/{goal}/archive", null), HttpStatusCode.NotFound),
+            ("DELETE", await viewer.DeleteAsync($"/api/savings/{goal}"), HttpStatusCode.NotFound),
+        };
+        foreach (var (route, res, expected) in results)
+            res.StatusCode.Should().Be(expected, route);
+
+        (await BalanceAsync(owner, goal)).Should().Be(5_000);
+        await AssertBalanceEqualsContributionSumAsync(goal);
+        await using var db = await DbAsync();
+        (await db.SavingsContributions.CountAsync(c => c.SavingsAccountId == goal)).Should().Be(1);
+        (await db.Transactions.CountAsync(t => t.UserId == "sv-viewer" && t.Type == TransactionType.Transfer))
+            .Should().Be(1, "only the deposit into their own goal; the refused writes leave no mirror row");
+    }
+
+    [Fact]
+    public async Task An_Editor_adjusts_edits_reconciles_and_transfers_into_a_shared_goal()
+    {
+        var owner = await CsrfClientAsync("se-owner");
+        var goal = await CreateGoalAsync(owner, "Shared", 1_000m);
+        await Adjust(owner, goal, 100m);
+        var editor = await CsrfClientAsync("se-editor");
+        await AddIncomeAsync(editor, 500m);
+        var own = await CreateGoalAsync(editor, "Own");
+        await Adjust(editor, own, 80m);
+        await ShareGoalAsync(goal, "se-editor", MyBudget.Features.Sharing.Domain.SavingsAccountRole.Editor);
+
+        (await Adjust(editor, goal, 25m)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await Adjust(editor, goal, 5m, withdrawal: true)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await editor.PostAsJsonAsync("/api/savings/transfer", Transfer("Savings", own, goal, 30m))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await editor.PostAsJsonAsync("/api/savings/transfer", Transfer("Checking", 0, goal, 70m))).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var mine = (await editor.GetFromJsonAsync<JsonElement>($"/api/savings/{goal}/contributions"))
+            .EnumerateArray().Single(c => c.GetProperty("note").GetString() is null && c.GetProperty("amountMinor").GetInt64() == 2_500)
+            .GetProperty("id").GetInt32();
+        (await editor.PutAsJsonAsync($"/api/savings/contributions/{mine}",
+            new { amount = 20m, date = "2026-11-12", isWithdrawal = false, note = "fixed" })).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // 100 + 25 - 5 + 30 + 70, then the 25 edited to 20 = 215.
+        (await BalanceAsync(editor, goal)).Should().Be(21_500);
+        (await BalanceAsync(owner, goal)).Should().Be(21_500);
+        await AssertBalanceEqualsContributionSumAsync(goal);
+
+        (await editor.PostAsJsonAsync($"/api/savings/{goal}/reconcile", new { actualBalance = 200m, date = "2026-11-12" }))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await BalanceAsync(owner, goal)).Should().Be(20_000);
+        await AssertBalanceEqualsContributionSumAsync(goal);
+        // The Editor's Checking paid for the transfer; the owner's did not move.
+        (await StateAsync(editor)).GetProperty("checkingMinor").GetInt64().Should().Be(50_000 - 7_000);
+        (await StateAsync(owner)).GetProperty("checkingMinor").GetInt64().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_member_revoked_mid_session_gets_404_on_the_next_read_and_the_next_write_is_refused()
+    {
+        var owner = await CsrfClientAsync("sr-owner");
+        var goal = await CreateGoalAsync(owner, "Shared", 100m);
+        var member = await CsrfClientAsync("sr-member");
+        await ShareGoalAsync(goal, "sr-member", MyBudget.Features.Sharing.Domain.SavingsAccountRole.Editor);
+        (await Adjust(member, goal, 10m)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await member.GetAsync($"/api/savings/{goal}/contributions")).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        await UnshareGoalAsync(goal);
+
+        (await member.GetAsync($"/api/savings/{goal}/contributions")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Adjust(member, goal, 10m)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await StateAsync(member)).GetProperty("accounts").GetArrayLength().Should().Be(0);
+        (await BalanceAsync(owner, goal)).Should().Be(1_000);
+    }
+
+    [Fact]
+    public async Task A_stranger_gets_404_on_a_shared_goals_history_and_the_goal_is_not_in_their_state()
+    {
+        var owner = await CsrfClientAsync("ss-owner");
+        var goal = await CreateGoalAsync(owner, "Shared", 100m);
+        var member = await CsrfClientAsync("ss-member");
+        await ShareGoalAsync(goal, "ss-member", MyBudget.Features.Sharing.Domain.SavingsAccountRole.Editor);
+        var stranger = await CsrfClientAsync("ss-stranger");
+
+        (await stranger.GetAsync($"/api/savings/{goal}/contributions")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Adjust(stranger, goal, 5m)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await StateAsync(stranger)).GetProperty("accounts").GetArrayLength().Should().Be(0);
+        (await member.GetAsync($"/api/savings/{goal}/contributions")).StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task An_Editor_cannot_adjust_an_archived_shared_goal_but_sees_it_in_the_archived_list()
+    {
+        var owner = await CsrfClientAsync("sa-owner");
+        var goal = await CreateGoalAsync(owner, "Shared", 100m);
+        var member = await CsrfClientAsync("sa-member");
+        await ShareGoalAsync(goal, "sa-member", MyBudget.Features.Sharing.Domain.SavingsAccountRole.Editor);
+        (await owner.PostAsync($"/api/savings/{goal}/archive", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var res = await Adjust(member, goal, 10m);
+
+        res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await DetailAsync(res)).Should().Contain("archived");
+        var state = await StateAsync(member);
+        state.GetProperty("accounts").GetArrayLength().Should().Be(0);
+        state.GetProperty("archived").EnumerateArray().Should().ContainSingle(g => g.GetProperty("id").GetInt32() == goal);
+        (await BalanceAsync(owner, goal)).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_goal_granted_through_the_family_endpoint_is_visible_to_the_member()
+    {
+        var owner = await CsrfClientAsync("sf-owner");
+        var member = await CsrfClientAsync("sf-member");
+        await _host.SeedAsync(db =>
+        {
+            db.BudgetShares.Add(new MyBudget.Features.Sharing.Domain.BudgetShare
+            {
+                OwnerUserId = "sf-owner", MemberUserId = "sf-member",
+                Role = MyBudget.Features.Sharing.Domain.BudgetRole.Viewer, GrantedAt = DateTimeOffset.UnixEpoch,
+            });
+            return Task.CompletedTask;
+        });
+        var goal = await CreateGoalAsync(owner, "Granted", 100m);
+
+        (await owner.PostAsJsonAsync("/api/family/savings-grant", new { savingsAccountId = goal, memberUserId = "sf-member", role = "Editor" }))
+            .StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Adjust(member, goal, 10m)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await owner.PostAsJsonAsync("/api/family/savings-revoke", new { savingsAccountId = goal, memberUserId = "sf-member" }))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await member.GetAsync($"/api/savings/{goal}/contributions")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+    }
 }

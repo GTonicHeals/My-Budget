@@ -31,6 +31,8 @@ public static partial class ApiEndpoints
         MapDebts(api);
         MapAccounts(api);
         MapSettings(api);
+        MapFamily(api);
+        MapNotifications(api);
     }
 
     /// <summary>The caller's user id, from the authenticated principal.</summary>

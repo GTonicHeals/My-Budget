@@ -8,6 +8,7 @@
 @inject SignInManager<AppUser> SignInManager
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<DeletePersonalData> Logger
+@inject MyBudget.Features.Sharing.Services.AccountDeletionService AccountDeletion
 
 <PageTitle>Delete Personal Data</PageTitle>
 
@@ -75,7 +76,9 @@
             return;
         }
 
-        var result = await UserManager.DeleteAsync(user);
+        // Ends any joint budget and keeps every other user's goals, debts and Checking whole, then deletes the user,
+        // all in one transaction.
+        var result = await AccountDeletion.DeleteAsync(user);
         if (!result.Succeeded)
         {
             throw new InvalidOperationException("Unexpected error occurred deleting user.");

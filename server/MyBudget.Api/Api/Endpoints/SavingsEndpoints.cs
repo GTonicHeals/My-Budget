@@ -39,11 +39,11 @@ public static partial class ApiEndpoints
                 destinations.Select(d => new TransferDestinationResponse(d.Account.Id, d.Account.Name, d.IsOwned, d.OwnerDisplayName)).ToList()));
         });
 
-        // A goal's activity, newest first. A goal that isn't the caller's is 404.
+        // A goal's activity, newest first, for its owner or a member. Anyone else gets 404.
         savings.MapGet("/{id:int}/contributions", async (int id, ClaimsPrincipal user, SavingsService svc, CancellationToken ct) =>
         {
             var uid = UserId(user);
-            if (!await svc.OwnsAccountAsync(uid, id, ct))
+            if (!await svc.HasAccessAsync(uid, id, ct))
                 return Results.NotFound();
             var rows = await svc.GetContributionsAsync(uid, id, ct);
             return Results.Ok(rows.Select(c => new SavingsContributionResponse(c.Id, c.AmountMinor, c.Date, c.Source.ToString(), c.Note)).ToList());
@@ -71,7 +71,8 @@ public static partial class ApiEndpoints
                 ? Results.NoContent() : Results.NotFound();
         }).AddEndpointFilter<AntiforgeryFilter>();
 
-        // Manual deposit or withdrawal. A missing or foreign goal is a generic 400 that doesn't say which.
+        // Manual deposit or withdrawal (owner or Editor member). A missing, foreign or read-only goal is a generic
+        // 400 that doesn't say which.
         savings.MapPost("/{id:int}/adjust", async (int id, AdjustSavingsRequest req, ClaimsPrincipal user, SavingsService svc, CancellationToken ct) =>
         {
             if (req.Amount <= 0)
@@ -87,7 +88,8 @@ public static partial class ApiEndpoints
                 : BadInput("Couldn't record that — the pot may be read-only or unavailable.");
         }).AddEndpointFilter<AntiforgeryFilter>();
 
-        // Correct a manual entry in place. A bad amount, a system row or a foreign entry is a generic 400.
+        // Correct a manual entry in place (owner or Editor member). A bad amount, a system row or a foreign or
+        // read-only entry is a generic 400.
         savings.MapPut("/contributions/{id:int}", async (int id, UpdateSavingsContributionRequest req,
             ClaimsPrincipal user, SavingsService svc, CancellationToken ct) =>
         {
@@ -130,7 +132,8 @@ public static partial class ApiEndpoints
             await svc.DeleteAccountAsync(UserId(user), id, ct) ? Results.NoContent() : Results.NotFound()
         ).AddEndpointFilter<AntiforgeryFilter>();
 
-        // Move funds from Checking or another goal into a goal. Domain failures are 400.
+        // Move funds from Checking or another goal into a goal; the goals involved must be the caller's or shared
+        // with them as Editor. Domain failures are 400.
         savings.MapPost("/transfer", async (SavingsTransferRequest req, ClaimsPrincipal user,
             ITransferService transfers, TimeProvider clock, CancellationToken ct) =>
         {

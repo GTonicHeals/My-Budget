@@ -106,6 +106,13 @@ if (OperatingSystem.IsWindows())
 
 // Injectable clock so month-boundary logic is deterministic under test.
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IJointBudgetResolver, MyBudget.Features.Sharing.Services.JointBudgetResolver>();
+builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IUserLookup, MyBudget.Features.Sharing.Services.IdentityUserLookup>();
+builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IJointBudgetService, MyBudget.Features.Sharing.Services.JointBudgetService>();
+builder.Services.AddScoped<MyBudget.Features.Sharing.Services.AccountDeletionService>();
+builder.Services.AddScoped<MyBudget.Features.Sharing.Services.ISharingService, MyBudget.Features.Sharing.Services.SharingService>();
+builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IBudgetNotificationWriter, MyBudget.Features.Sharing.Services.BudgetNotificationWriter>();
+builder.Services.AddScoped<MyBudget.Features.Sharing.Services.BudgetNotificationService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CategoryService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.TransactionService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetingService>();
@@ -137,9 +144,16 @@ builder.Services.AddScoped<AppDbContext>(sp =>
 var smtpConfigured = !string.IsNullOrWhiteSpace(builder.Configuration[$"{EmailOptions.SectionName}:Host"]);
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
 if (smtpConfigured)
-    builder.Services.AddSingleton<IEmailSender<AppUser>, SmtpEmailSender>();
+{
+    builder.Services.AddSingleton<SmtpEmailSender>();
+    builder.Services.AddSingleton<IEmailSender<AppUser>>(sp => sp.GetRequiredService<SmtpEmailSender>());
+    builder.Services.AddSingleton<MyBudget.Features.Sharing.Services.IAppEmailSender>(sp => sp.GetRequiredService<SmtpEmailSender>());
+}
 else
+{
     builder.Services.AddSingleton<IEmailSender<AppUser>, IdentityNoOpEmailSender>();
+    builder.Services.AddSingleton<MyBudget.Features.Sharing.Services.IAppEmailSender, UnconfiguredAppEmailSender>();
+}
 
 builder.Services.AddIdentityCore<AppUser>(options =>
     {

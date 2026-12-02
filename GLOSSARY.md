@@ -55,3 +55,29 @@ _Avoid_: Bank account, main account
 **Savings goal**:
 A pot of money set aside, optionally with a target amount.
 _Avoid_: Savings account, goal account
+
+### Sharing
+
+**Family member**:
+Someone who shares something with you.
+_Avoid_: Friend, partner (except in a joint budget)
+
+**Role**:
+What a family member may do with what is shared: Viewer (look only) or Editor (look and change).
+_Avoid_: Permission, access level
+
+**Invitation**:
+An emailed link that makes someone a family member with a role on your budget.
+_Avoid_: Invite link, request
+
+**Grant**:
+Giving a family member a role on one savings goal or debt.
+_Avoid_: Share (for a single goal or debt), permission
+
+**Joint budget**:
+Two family members working in one of their budgets. The **partner** moves into the other person's budget.
+_Avoid_: Shared budget (when one person is not working inside the other's), merged budget
+
+**Notification**:
+A message telling you that your partner changed something in a joint budget.
+_Avoid_: Alert, activity

@@ -9,7 +9,7 @@ public sealed record SavingsAccountResponse(
     int Id, string Name, long BalanceMinor, long? TargetMinor, double? Progress,
     long? RemainingMinor, bool IsOwned, bool IsArchived, string Currency);
 
-/// <summary>A goal the caller can fund. <c>OwnerDisplayName</c> is null until sharing exists.</summary>
+/// <summary>A goal the caller can fund. <c>OwnerDisplayName</c> names the owner of a shared goal and is null for the caller's own.</summary>
 public sealed record TransferDestinationResponse(int Id, string Name, bool IsOwned, string? OwnerDisplayName);
 
 /// <summary>One row of a goal's activity. <c>Source</c> is the enum name (Manual, Transfer, ...).</summary>
@@ -45,7 +45,7 @@ public sealed record DebtResponse(
 /// <summary>One row of a debt's payment history. <c>Source</c> is the enum name (Manual, Paycheck, Reconciliation).</summary>
 public sealed record DebtPaymentResponse(int Id, long AmountMinor, DateOnly Date, string Source, string? Note);
 
-/// <summary>The whole Debts page. <c>Shared</c> is empty until sharing exists.</summary>
+/// <summary>The whole Debts page: the caller's own debts, debts shared with them, and their own archived debts.</summary>
 public sealed record DebtStateResponse(
     IReadOnlyList<DebtResponse> Owned, IReadOnlyList<DebtResponse> Shared, IReadOnlyList<DebtResponse> Archived);
 
@@ -58,7 +58,7 @@ public sealed record PayDebtRequest(decimal Amount, DateOnly? Date, string? Note
 /// <summary>Edit an existing manual payment.</summary>
 public sealed record UpdateDebtPaymentRequest(decimal Amount, DateOnly? Date, string? Note);
 
-/// <summary>The net-worth view: Checking breakdown, owned goal and debt totals, and the goals themselves. <c>Shared</c> is empty until sharing exists.</summary>
+/// <summary>The net-worth view: Checking breakdown, owned goal and debt totals, and the goals themselves. <c>Shared</c> lists goals shared with the caller, which no total counts.</summary>
 public sealed record AccountsStateResponse(
     long CheckingMinor, long LifetimeIncomeMinor, long LifetimeExpenseMinor, long NetToSavingsMinor,
     long SavingsTotalMinor, long TotalAssetsMinor, long DebtTotalMinor, long NetWorthMinor,

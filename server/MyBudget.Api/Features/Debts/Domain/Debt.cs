@@ -1,4 +1,5 @@
 using MyBudget.Data;
+using MyBudget.Features.Sharing.Domain;
 
 namespace MyBudget.Features.Debts.Domain;
 
@@ -27,4 +28,5 @@ public class Debt
 
     public AppUser User { get; set; } = default!;
     public ICollection<DebtPayment> Payments { get; set; } = [];
+    public ICollection<DebtMember> Members { get; set; } = [];
 }

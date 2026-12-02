@@ -5,6 +5,7 @@ using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Debts.Domain;
 using MyBudget.Features.Savings.Domain;
+using MyBudget.Features.Sharing.Domain;
 using MyBudget.Tests.Infrastructure;
 
 namespace MyBudget.Tests.Budgeting;
@@ -49,6 +50,33 @@ public class SchemaTests
         Assert.Equal(0, await check.CarryOverPlanMonths.CountAsync());
         Assert.Equal(0, await check.BudgetMonthLocks.CountAsync(x => x.UserId == user.Id));
         Assert.Equal(0, await check.RecurringTransactions.CountAsync(x => x.UserId == user.Id));
+    }
+
+    [Fact]
+    public async Task Deleting_user_cascades_goal_and_debt_family_member_rows()
+    {
+        using var db = new SqliteInMemoryFixture();
+        await using (var ctx = db.NewContext())
+        {
+            ctx.Users.AddRange(new AppUser { Id = "owner", UserName = "owner" }, new AppUser { Id = "member", UserName = "member" });
+            ctx.SavingsAccounts.Add(new SavingsAccount
+            {
+                UserId = "owner", Name = "Trip",
+                Members = [new SavingsAccountMember { UserId = "member", GrantedAt = DateTimeOffset.UtcNow }],
+            });
+            ctx.Debts.Add(new Debt
+            {
+                UserId = "owner", Name = "Card", OriginalPrincipalMinor = 100, CurrentBalanceMinor = 100,
+                Members = [new DebtMember { UserId = "member", GrantedAt = DateTimeOffset.UtcNow }],
+            });
+            await ctx.SaveChangesAsync();
+        }
+        await using (var del = db.NewContext())
+            await del.Users.Where(u => u.Id == "owner").ExecuteDeleteAsync();
+
+        await using var read = db.NewContext();
+        Assert.Equal(0, await read.SavingsAccountMembers.CountAsync());
+        Assert.Equal(0, await read.DebtMembers.CountAsync());
     }
 
     [Fact]

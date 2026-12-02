@@ -91,21 +91,27 @@ public sealed class RecurringTransactionService(
         return (goals, debts);
     }
 
-    /// <summary>Adds a profile. Throws <see cref="RecurringTransactionException"/> on a bad amount or a category that isn't the user's active one.</summary>
+    /// <summary>
+    /// Adds a profile to the ledger of <paramref name="userId"/>. <paramref name="actorUserId"/> (default: the
+    /// ledger user) is who created it, a joint partner when they add to the shared ledger; goal and debt
+    /// allocations are checked against, and generated for, that actor. Throws
+    /// <see cref="RecurringTransactionException"/> on a bad amount or a category that isn't the ledger's active one.
+    /// </summary>
     public async Task<RecurringTransaction> AddAsync(
-        string userId, RecurringTransactionInput input, CancellationToken ct = default)
+        string userId, RecurringTransactionInput input, string? actorUserId = null, CancellationToken ct = default)
     {
+        actorUserId ??= userId;
         var minor = ValidateAmount(input.Amount);
         ValidateFrequency(input.Frequency);
         ValidateStartDate(input.StartDate);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await EnsureOwnCategoryAsync(db, userId, input.CategoryId, checkArchived: true, ct);
-        await EnsureAllocationTargetsAsync(db, userId, input, checkSavings: true, checkDebt: true, ct);
+        await EnsureAllocationTargetsAsync(db, userId, actorUserId, input, checkSavings: true, checkDebt: true, ct);
 
         var entity = new RecurringTransaction
         {
             UserId = userId,
-            CreatedByUserId = userId,
+            CreatedByUserId = actorUserId,
             CategoryId = input.CategoryId,
             AmountMinor = minor,
             Currency = input.Currency,
@@ -145,7 +151,8 @@ public sealed class RecurringTransactionService(
         await EnsureOwnCategoryAsync(db, userId, input.CategoryId, checkArchived: input.CategoryId != entity.CategoryId, ct);
         // A goal or debt is checked only when the target changes, so an unrelated edit is never blocked by a
         // target that was archived since.
-        await EnsureAllocationTargetsAsync(db, userId, input,
+        // A goal or debt belongs to the payer (the creator, who is credited on generation), not the editor.
+        await EnsureAllocationTargetsAsync(db, userId, entity.CreatedByUserId ?? entity.UserId, input,
             checkSavings: input.SavingsAccountId != entity.SavingsAccountId,
             checkDebt: input.DebtId != entity.DebtId, ct);
 
@@ -393,9 +400,11 @@ public sealed class RecurringTransactionService(
         return Math.Clamp(flat, 0, Math.Min(spendableMinor, debt.CurrentBalanceMinor));
     }
 
-    // A goal or debt must be the caller's own and active. Reuses slice 2's wording for the rejection.
+    // The category must be the ledger user's; a goal or debt must be the payer's own and active. Reuses slice 2's
+    // wording for the rejection.
     private static async Task EnsureAllocationTargetsAsync(
-        AppDbContext db, string userId, RecurringTransactionInput input, bool checkSavings, bool checkDebt, CancellationToken ct)
+        AppDbContext db, string userId, string payerUserId, RecurringTransactionInput input,
+        bool checkSavings, bool checkDebt, CancellationToken ct)
     {
         var hasSavings = input.SavingsAccountId is not null;
         if (hasSavings || DebtAllocationApplies(input))
@@ -410,10 +419,10 @@ public sealed class RecurringTransactionService(
         if (hasSavings && input.SavingsAllocationAmount is null && input.SavingsAllocationPercentage is < 0 or > 100)
             throw new RecurringTransactionException("Allocation percentage must be between 0 and 100.");
         if (checkSavings && input.SavingsAccountId is { } goalId
-            && !await db.SavingsAccounts.AnyAsync(g => g.Id == goalId && g.UserId == userId && !g.IsArchived, ct))
+            && !await db.SavingsAccounts.AnyAsync(g => g.Id == goalId && g.UserId == payerUserId && !g.IsArchived, ct))
             throw new RecurringTransactionException("That savings goal isn't available.");
         if (checkDebt && input.DebtId is { } debtId && DebtAllocationApplies(input)
-            && !await db.Debts.AnyAsync(d => d.Id == debtId && d.UserId == userId && !d.IsArchived, ct))
+            && !await db.Debts.AnyAsync(d => d.Id == debtId && d.UserId == payerUserId && !d.IsArchived, ct))
             throw new RecurringTransactionException("That debt isn't available.");
     }
 

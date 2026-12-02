@@ -3,11 +3,14 @@ using MyBudget.Common;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Budgeting.Dtos;
+using MyBudget.Features.Sharing.Domain;
+using MyBudget.Features.Sharing.Services;
 
 namespace MyBudget.Features.Budgeting.Services;
 
 /// <summary>Carry-over history picker backend: month history, the picker's prefill, and saving a plan.</summary>
-public sealed class CarryOverPlanService(IDbContextFactory<AppDbContext> dbFactory)
+public sealed class CarryOverPlanService(
+    IDbContextFactory<AppDbContext> dbFactory, IBudgetNotificationWriter? notifications = null)
 {
     private const int PageMonths = 12;
 
@@ -15,6 +18,44 @@ public sealed class CarryOverPlanService(IDbContextFactory<AppDbContext> dbFacto
     private static YearMonth Ym(int idx) => new(idx / 12, idx % 12 + 1);
 
     private sealed record BudgetRow(long LimitMinor, bool Carry);
+
+    /// <summary>
+    /// History for the picker, read by the owner or any share member. Null when the viewer can't read the
+    /// owner's budget or the category isn't the owner's.
+    /// </summary>
+    public async Task<CarryHistory?> GetHistoryForOwnerAsync(
+        string viewerUserId, string ownerUserId, int categoryId, int year, int month, YearMonth? before,
+        CancellationToken ct = default)
+    {
+        if (!await HasAccessAsync(viewerUserId, ownerUserId, LedgerAccess.Read, ct))
+            return null;
+        return await GetHistoryAsync(ownerUserId, categoryId, year, month, before, ct);
+    }
+
+    /// <summary>
+    /// Saves the plan and turns Carry-over on for the viewed month. False when the editor lacks write access
+    /// (owner or Editor/Owner share); throws <see cref="CarryPlanException"/> on invalid input.
+    /// </summary>
+    public async Task<bool> SaveForOwnerAsync(
+        string editorUserId, string ownerUserId, SaveCarryPlan input, CancellationToken ct = default)
+    {
+        if (!await HasAccessAsync(editorUserId, ownerUserId, LedgerAccess.Edit, ct))
+            return false;
+        var change = await SaveCoreAsync(ownerUserId, input, ct);
+        if ((change.OldMinor ?? 0) != change.NewMinor && notifications is not null)
+            await notifications.NotifyPlanChangeAsync(new PlanChange(
+                ownerUserId, editorUserId, BudgetNotificationKind.CapChanged, input.CategoryId, change.CategoryName,
+                input.Year, input.Month, change.OldMinor, change.NewMinor), ct);
+        return true;
+    }
+
+    private async Task<bool> HasAccessAsync(string callerUserId, string ownerUserId, LedgerAccess needed, CancellationToken ct)
+    {
+        if (callerUserId == ownerUserId)
+            return true;
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await LedgerAccessCheck.GetAsync(db, callerUserId, ownerUserId, ct) >= needed;
+    }
 
     /// <summary>
     /// History for the picker. <paramref name="userId"/> is the already-resolved Budget owner. Null when
@@ -140,9 +181,15 @@ public sealed class CarryOverPlanService(IDbContextFactory<AppDbContext> dbFacto
     /// </summary>
     public async Task SaveAsync(
         string userId, SaveCarryPlan input, CancellationToken ct = default)
+        => await SaveCoreAsync(userId, input, ct);
+
+    private async Task<(long? OldMinor, long NewMinor, string CategoryName)> SaveCoreAsync(
+        string userId, SaveCarryPlan input, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        if (!await db.Categories.AnyAsync(c => c.Id == input.CategoryId && c.UserId == userId, ct))
+        var categoryName = await db.Categories.Where(c => c.Id == input.CategoryId && c.UserId == userId)
+            .Select(c => c.Name).FirstOrDefaultAsync(ct);
+        if (categoryName is null)
             throw new CarryPlanException("That category doesn't exist.");
 
         static bool Valid(int y, int m) => m is >= 1 and <= 12 && y > 0;
@@ -212,6 +259,7 @@ public sealed class CarryOverPlanService(IDbContextFactory<AppDbContext> dbFacto
         var budget = await db.Budgets.FirstOrDefaultAsync(
             b => b.UserId == userId && b.CategoryId == input.CategoryId
                  && b.Year == input.Year && b.Month == input.Month, ct);
+        long? oldMinor = budget?.LimitMinor;
         if (budget is null)
             db.Budgets.Add(new Budget
             {
@@ -226,5 +274,6 @@ public sealed class CarryOverPlanService(IDbContextFactory<AppDbContext> dbFacto
 
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
+        return (oldMinor, limitMinor, categoryName);
     }
 }

@@ -5,15 +5,18 @@ using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Budgeting.Services;
 using MyBudget.Features.Savings.Domain;
 using MyBudget.Features.Savings.Dtos;
+using MyBudget.Features.Sharing.Services;
 
 namespace MyBudget.Features.Savings.Services;
 
 /// <summary>
-/// Moves funds atomically, either between two savings goals or from Checking into a goal. Both goals must be
-/// the caller's own and active (an archived goal is neither a source nor a destination). Every operation runs
-/// in an explicit transaction, so the debit and credit commit or roll back together. Domain failures
-/// (insufficient funds, unknown or archived goal, bad amount) surface as <see cref="TransferException"/>;
-/// a stale balance surfaces as <see cref="DbUpdateConcurrencyException"/>.
+/// Moves funds atomically, either between two savings goals or from Checking into a goal. Each goal involved
+/// must be active and either the caller's own or shared with them as an Editor (a Viewer can see a goal but
+/// not move money into or out of it, and an archived goal is neither a source nor a destination). Checking is
+/// the caller's ledger: a joint partner draws on the joint budget's. Every operation runs in an explicit
+/// transaction, so the debit and credit commit or roll back together. Domain failures (insufficient funds,
+/// unknown, archived or read-only goal, bad amount) surface as <see cref="TransferException"/>; a stale balance
+/// surfaces as <see cref="DbUpdateConcurrencyException"/>.
 /// </summary>
 public interface ITransferService
 {
@@ -30,7 +33,10 @@ public interface ITransferService
     Task AllocateFromCheckingAsync(string userId, int toAccountId, decimal amount, DateOnly date,
         string? memo = null, CancellationToken ct = default);
 
-    /// <summary>The caller's own active goals, by name: the goals funds can be moved into.</summary>
+    /// <summary>
+    /// The active goals the caller can fund, by name: their own plus goals shared with them as Editor. A shared
+    /// goal carries its owner's display name so the UI can label it; Viewer-only shares are left out.
+    /// </summary>
     Task<List<TransferDestination>> GetTransferDestinationsAsync(string userId, CancellationToken ct = default);
 }
 
@@ -50,9 +56,9 @@ public sealed class TransferService(IDbContextFactory<AppDbContext> dbFactory, T
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
-        var from = await FindActiveOwnedAsync(db, fromAccountId, userId, ct)
+        var from = await FindActiveWritableAsync(db, fromAccountId, userId, ct)
                    ?? throw new TransferException("Source account not found.");
-        var to = await FindActiveOwnedAsync(db, toAccountId, userId, ct)
+        var to = await FindActiveWritableAsync(db, toAccountId, userId, ct)
                  ?? throw new TransferException("Destination account not found.");
 
         if (from.CurrentBalanceMinor < minor)
@@ -92,8 +98,11 @@ public sealed class TransferService(IDbContextFactory<AppDbContext> dbFactory, T
         await tx.CommitAsync(ct);
     }
 
-    public Task<long> GetCheckingBalanceMinorAsync(string userId, CancellationToken ct = default)
-        => budgeting.GetCheckingBalanceMinorAsync(userId, ct);
+    public async Task<long> GetCheckingBalanceMinorAsync(string userId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await budgeting.GetCheckingBalanceMinorAsync(await JointLedger.ResolveLedgerAsync(db, userId, ct), ct);
+    }
 
     public async Task AllocateFromCheckingAsync(string userId, int toAccountId, decimal amount,
         DateOnly date, string? memo = null, CancellationToken ct = default)
@@ -104,13 +113,16 @@ public sealed class TransferService(IDbContextFactory<AppDbContext> dbFactory, T
         var minor = Money.ToMinor(amount);
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var available = await budgeting.GetCheckingBalanceMinorAsync(userId, ct);
+        // A joint partner draws on (and logs into) the ledger's Checking; `stamp` records the actor there.
+        var ledger = await JointLedger.ResolveLedgerAsync(db, userId, ct);
+        var stamp = ledger == userId ? null : userId;
+        var available = await budgeting.GetCheckingBalanceMinorAsync(ledger, ct);
         if (minor > available)
             throw new TransferException($"Insufficient checking balance. Available: {SavingsLedger.FormatMoney(available)}.");
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
 
-        var to = await FindActiveOwnedAsync(db, toAccountId, userId, ct)
+        var to = await FindActiveWritableAsync(db, toAccountId, userId, ct)
                  ?? throw new TransferException("Destination account not found.");
 
         var now = clock.GetUtcNow();
@@ -128,15 +140,17 @@ public sealed class TransferService(IDbContextFactory<AppDbContext> dbFactory, T
             // allocation reduce Checking identically. The null SourceTransactionId is the only difference.
             Source = SavingsContributionSource.IncomeAllocation,
             SourceTransactionId = null,
+            LedgerUserId = stamp is null ? null : ledger,
             Note = note,
             CreatedAt = now,
         });
 
         // Cash-side leg: a Transfer-typed ledger row (never income or spending).
-        var category = await SavingsLedger.EnsureTransferCategoryAsync(db, userId, ct);
+        var category = await SavingsLedger.EnsureTransferCategoryAsync(db, ledger, ct);
         db.Transactions.Add(new Transaction
         {
-            UserId = userId,
+            UserId = ledger,
+            CreatedByUserId = stamp,
             Category = category,
             AmountMinor = minor,
             Currency = to.Currency,
@@ -153,13 +167,24 @@ public sealed class TransferService(IDbContextFactory<AppDbContext> dbFactory, T
     public async Task<List<TransferDestination>> GetTransferDestinationsAsync(string userId, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var goals = await db.SavingsAccounts
-            .Where(a => a.UserId == userId && !a.IsArchived)
-            .OrderBy(a => a.Name)
+        var rows = await SavingsService.Writable(db, userId)
+            .Where(a => !a.IsArchived)
+            .Join(db.Users, a => a.UserId, u => u.Id, (a, u) => new { Account = a, u.DisplayName, u.Email })
+            .OrderBy(r => r.Account.Name)
             .ToListAsync(ct);
-        return goals.Select(a => new TransferDestination(a, IsOwned: true, OwnerDisplayName: null)).ToList();
+
+        return rows
+            .Select(r => new TransferDestination(
+                r.Account,
+                IsOwned: r.Account.UserId == userId,
+                OwnerDisplayName: r.Account.UserId == userId
+                    ? null
+                    : PersonLabel.SafeName(r.DisplayName, r.Email, "Member")))
+            .ToList();
     }
 
-    private static Task<SavingsAccount?> FindActiveOwnedAsync(AppDbContext db, int accountId, string userId, CancellationToken ct)
-        => db.SavingsAccounts.FirstOrDefaultAsync(a => a.Id == accountId && a.UserId == userId && !a.IsArchived, ct);
+    // Every leg of a transfer writes (a contribution row and the running balance), so each goal must be one the
+    // caller may change; a Viewer share is refused here with the same "not found" as any other goal.
+    private static Task<SavingsAccount?> FindActiveWritableAsync(AppDbContext db, int accountId, string userId, CancellationToken ct)
+        => SavingsService.Writable(db, userId).FirstOrDefaultAsync(a => a.Id == accountId && !a.IsArchived, ct);
 }

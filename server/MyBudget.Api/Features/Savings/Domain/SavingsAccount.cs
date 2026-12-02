@@ -1,4 +1,5 @@
 using MyBudget.Data;
+using MyBudget.Features.Sharing.Domain;
 
 namespace MyBudget.Features.Savings.Domain;
 
@@ -22,4 +23,5 @@ public class SavingsAccount
 
     public AppUser User { get; set; } = default!;
     public ICollection<SavingsContribution> Contributions { get; set; } = [];
+    public ICollection<SavingsAccountMember> Members { get; set; } = [];
 }
