@@ -1,0 +1,28 @@
+@page "/Error"
+@using System.Diagnostics
+
+@* User-safe error page, rendered by the production exception handler. It says nothing about the failure
+   itself: a reassurance, the Request ID for correlating with logs, and a way back in. *@
+
+<PageTitle>Something went wrong</PageTitle>
+
+<main class="auth-card">
+    <h1>Something went wrong</h1>
+    <p>An unexpected error interrupted that request. Nothing was lost. Try again, and if it keeps happening, quote the ID below.</p>
+    @if (ShowRequestId)
+    {
+        <p><code>Request ID: @RequestId</code></p>
+    }
+    <p><a class="btn btn-primary" href="/money/">Back to My Budget</a></p>
+</main>
+
+@code{
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

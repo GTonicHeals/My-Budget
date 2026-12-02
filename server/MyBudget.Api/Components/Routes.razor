@@ -1,0 +1,9 @@
+@* Static server-rendered Identity pages only: no interactive render mode. The budgeting UI is the
+   separate SPA under /money/. Pages that need a signed-in user carry [Authorize], which the endpoint
+   authorization enforces before the component runs. *@
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        <RouteView RouteData="routeData" />
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+</Router>

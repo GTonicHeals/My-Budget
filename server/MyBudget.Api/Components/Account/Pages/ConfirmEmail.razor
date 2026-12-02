@@ -1,0 +1,89 @@
+@page "/Account/ConfirmEmail"
+
+@using System.Text
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.WebUtilities
+@using MyBudget.Data
+
+@inject UserManager<AppUser> UserManager
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Confirm email</PageTitle>
+
+@if (succeeded)
+{
+    <HeadContent>
+        <meta http-equiv="refresh" content="@RedirectSeconds;url=Account/Login?confirmed=1" />
+    </HeadContent>
+    <h1>Email confirmed</h1>
+    <p role="status">
+        Thank you for confirming your email. Redirecting to the login page in
+        <strong id="confirm-email-countdown">@RedirectSeconds</strong> seconds, or
+        <a href="Account/Login?confirmed=1">click here to log in now</a>.
+    </p>
+    <script>
+        (() => {
+            const el = document.getElementById('confirm-email-countdown');
+            if (!el) return;
+            let n = @RedirectSeconds;
+            const id = setInterval(() => {
+                n -= 1;
+                if (n <= 0) { clearInterval(id); el.textContent = '0'; return; }
+                el.textContent = String(n);
+            }, 1000);
+        })();
+    </script>
+}
+else
+{
+    <h1>Confirm email</h1>
+    <StatusMessage Message="@statusMessage" />
+}
+
+@code {
+    // Auto-signing the user in here would be unsafe: the confirmation URL persists in mail,
+    // browser history, and provider logs, and could be replayed by anyone with the link.
+    // Instead, show the success page, then redirect to /Account/Login so they authenticate
+    // with their password. The visible countdown matches the meta-refresh delay.
+    private const int RedirectSeconds = 5;
+
+    private string? statusMessage;
+    private bool succeeded;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromQuery]
+    private string? UserId { get; set; }
+
+    [SupplyParameterFromQuery]
+    private string? Code { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (UserId is null || Code is null)
+        {
+            RedirectManager.RedirectTo("");
+            return;
+        }
+
+        var user = await UserManager.FindByIdAsync(UserId);
+        if (user is null)
+        {
+            HttpContext.Response.StatusCode = StatusCodes.Status404NotFound;
+            statusMessage = $"Error loading user with ID {UserId}";
+            return;
+        }
+
+        var code = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(Code));
+        var result = await UserManager.ConfirmEmailAsync(user, code);
+        if (result.Succeeded)
+        {
+            succeeded = true;
+        }
+        else
+        {
+            statusMessage = "Error confirming your email.";
+        }
+    }
+}

@@ -1,0 +1,12 @@
+@inherits LayoutComponentBase
+
+@* Shell for the authentication flow (login, register, password reset, confirmations): a centred card. *@
+<div class="auth-shell">
+    <main class="auth-card">
+        <a href="/" class="auth-brand">My Budget</a>
+        @Body
+    </main>
+    <footer class="auth-footer">
+        <span>&copy; @DateTime.Now.Year My Budget</span>
+    </footer>
+</div>

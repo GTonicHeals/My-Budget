@@ -2,6 +2,8 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using MyBudget.Api;
+using MyBudget.Components;
+using MyBudget.Components.Account;
 using MyBudget.Data;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -103,9 +105,18 @@ builder.Services.AddDbContextFactory<AppDbContext>(options => options.UseSqlite(
 builder.Services.AddScoped<AppDbContext>(sp =>
     sp.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContext());
 
+// Mail is optional. With an SMTP host configured, accounts must confirm their email before signing in;
+// without one, nothing could deliver the link, so confirmation is not required.
+var smtpConfigured = !string.IsNullOrWhiteSpace(builder.Configuration[$"{EmailOptions.SectionName}:Host"]);
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
+if (smtpConfigured)
+    builder.Services.AddSingleton<IEmailSender<AppUser>, SmtpEmailSender>();
+else
+    builder.Services.AddSingleton<IEmailSender<AppUser>, IdentityNoOpEmailSender>();
+
 builder.Services.AddIdentityCore<AppUser>(options =>
     {
-        options.SignIn.RequireConfirmedAccount = true;
+        options.SignIn.RequireConfirmedAccount = smtpConfigured;
         options.Stores.SchemaVersion = IdentitySchemaVersions.Version3;
 
         options.Password.RequiredLength = 10;
@@ -125,15 +136,23 @@ builder.Services.AddIdentityCore<AppUser>(options =>
     .AddSignInManager()
     .AddDefaultTokenProviders();
 
+// Server-rendered Identity pages (static SSR; the budgeting UI is the separate SPA).
+builder.Services.AddRazorComponents();
+builder.Services.AddScoped<IdentityRedirectManager>();
+
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler();
 
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseAntiforgery();
 
 app.MapApi();
+app.MapRazorComponents<App>();
+app.MapAdditionalIdentityEndpoints();
 
 app.Run();
 

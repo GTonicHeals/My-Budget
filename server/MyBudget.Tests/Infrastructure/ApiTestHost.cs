@@ -15,8 +15,9 @@ namespace MyBudget.Tests.Infrastructure;
 
 /// <summary>
 /// An in-process HTTP host for the real app (Program) over a throwaway SQLite file, for endpoint-level
-/// tests. Callers authenticate with the <see cref="TestAuthHandler"/> header scheme; the real /api
-/// authorization, cookie challenge behaviour and antiforgery filter all still run.
+/// tests. By default callers authenticate with the <see cref="TestAuthHandler"/> header scheme; the real
+/// /api authorization, cookie challenge behaviour and antiforgery filter all still run. Pass
+/// <c>useTestAuth: false</c> to exercise the real Identity cookie flow (account pages) instead.
 /// <para>A test-only <c>POST /api/__probe</c> sits behind <see cref="AntiforgeryFilter"/> so the CSRF
 /// rule can be tested without a real mutation endpoint.</para>
 /// </summary>
@@ -25,7 +26,16 @@ public sealed class ApiTestHost : IDisposable
     private readonly string _dir = Directory.CreateTempSubdirectory("api-host").FullName;
     private readonly WebApplicationFactory<Program> _factory;
 
-    public ApiTestHost()
+    /// <param name="useTestAuth">Install <see cref="TestAuthHandler"/> as the authenticate scheme.</param>
+    /// <param name="settings">Extra configuration values, e.g. <c>Email:Smtp:Host</c>.</param>
+    /// <param name="configureServices">Extra service overrides, applied after the app's own registrations.</param>
+    /// <param name="createSchema">Create the database schema in the host's throwaway SQLite file (tests that
+    /// touch Identity tables). Production creates it through migrations, never here.</param>
+    public ApiTestHost(
+        bool useTestAuth = true,
+        IReadOnlyDictionary<string, string?>? settings = null,
+        Action<IServiceCollection>? configureServices = null,
+        bool createSchema = false)
     {
         // Isolated content root: Data Protection keys and the SQLite file resolve under it.
         var contentRoot = Path.Combine(_dir, "content");
@@ -40,6 +50,10 @@ public sealed class ApiTestHost : IDisposable
             b.UseContentRoot(contentRoot);
             b.UseWebRoot(webRoot);
             b.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={dbPath}");
+            // UseSetting (not just ConfigureAppConfiguration): Program.cs reads some values eagerly while
+            // wiring services, before late-added configuration sources are applied.
+            foreach (var (key, value) in settings ?? new Dictionary<string, string?>())
+                b.UseSetting(key, value);
             b.ConfigureAppConfiguration(c => c.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:DefaultConnection"] = $"Data Source={dbPath}",
@@ -48,14 +62,24 @@ public sealed class ApiTestHost : IDisposable
             {
                 // Authenticate via the test header, but leave challenge/forbid on the Identity cookie so
                 // the real "/api returns 401, not a redirect" behaviour is what gets exercised.
-                services.AddAuthentication()
-                    .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
-                services.PostConfigure<AuthenticationOptions>(o =>
-                    o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName);
+                if (useTestAuth)
+                {
+                    services.AddAuthentication()
+                        .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
+                    services.PostConfigure<AuthenticationOptions>(o =>
+                        o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName);
+                }
 
                 services.AddSingleton<IStartupFilter, ProbeStartupFilter>();
+                configureServices?.Invoke(services);
             });
         });
+
+        if (createSchema)
+        {
+            using var scope = _factory.Services.CreateScope();
+            scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
+        }
     }
 
     public IServiceProvider Services => _factory.Services;
