@@ -96,6 +96,7 @@ builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.TransactionServi
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetingService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CarryOverPlanService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetMonthService>();
+builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetLockService>();
 
 
 // API JSON: camelCase (the default for web) with enums as their names.
@@ -155,12 +156,21 @@ using (var scope = app.Services.CreateScope())
 if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler();
 
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        var cache = MyBudget.MoneyApp.MoneyAppEndpoints.AssetCacheControl(ctx.Context.Request.Path);
+        if (cache is not null)
+            ctx.Context.Response.Headers.CacheControl = cache;
+    },
+});
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapApi();
+MyBudget.MoneyApp.MoneyAppEndpoints.MapMoneyApp(app);
 app.MapRazorComponents<App>();
 app.MapAdditionalIdentityEndpoints();
 

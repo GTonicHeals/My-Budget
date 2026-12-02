@@ -26,6 +26,7 @@ public static partial class ApiEndpoints
         MapCategories(api);
         MapTransactions(api);
         MapBudget(api);
+        MapSettings(api);
     }
 
     /// <summary>The caller's user id, from the authenticated principal.</summary>

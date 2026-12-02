@@ -72,3 +72,24 @@ public sealed record CopyPreviousBudgetsResponse(int Copied);
 public sealed record SaveCarryPlanRequest(
     int CategoryId, int Year, int Month, CarryOverMode Mode, YearMonth? RangeFrom, YearMonth? RangeTo,
     IReadOnlyList<CarryPick> Months, decimal Limit, bool KeepStart, string? OwnerId);
+
+/// <summary>The next month's Lock state (<c>NextMonthLock</c> in src/api/types.ts).</summary>
+public sealed record NextMonthLockResponse(int Year, int Month, string MonthLabel, bool Locked, bool AutoLockEnabled);
+
+public sealed record LockNextMonthRequest(bool Lock);
+
+// Settings (SettingsState / BudgetOwner / SettingsJoint in src/api/types.ts).
+public sealed record BudgetOwnerResponse(string OwnerId, string Label, bool IsSelf, bool CanEdit);
+
+public sealed record SettingsJoint(string Status, bool LedgerIsMine, string PartnerName);
+
+public sealed record SettingsState(
+    string? DisplayName, string? Email, string Version, string? DefaultBudgetOwnerId,
+    IReadOnlyList<BudgetOwnerResponse> Owners, MyBudget.Data.ThemeChoice Theme, bool AutoLockNextMonth,
+    string? DefaultTransactionBudgetOwnerId, IReadOnlyList<BudgetOwnerResponse>? JointBudgets, SettingsJoint? Joint);
+
+public sealed record SetAutoLockRequest(bool Enabled);
+
+public sealed record SetOwnerRequest(string? OwnerId);
+
+public sealed record SetThemeRequest(string? Theme);

@@ -24,4 +24,14 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.9" PrivateAssets="all" />
   </ItemGroup>
 
+  <!-- Release publish bundles the SPA (Vite output at the repo root, base /money/) into wwwroot/money. -->
+  <Target Name="IncludeFrontendBuild" BeforeTargets="ComputeFilesToPublish" Condition="'$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <FrontendDist Include="$(MSBuildProjectDirectory)/../../dist/**" />
+      <ResolvedFileToPublish Include="@(FrontendDist)"
+                             RelativePath="wwwroot/money/%(RecursiveDir)%(Filename)%(Extension)"
+                             CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
 </Project>

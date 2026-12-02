@@ -34,6 +34,9 @@ public static partial class ApiEndpoints
     private static bool BadYearMonth(YearMonth? ym) =>
         ym is not null && (ym.Month is < 1 or > 12 || ym.Year is < 1900 or > 9000);
 
+    private static NextMonthLockResponse ToResponse(NextMonthLockStatus s) =>
+        new(s.Year, s.Month, s.MonthLabel, s.Locked, s.AutoLockEnabled);
+
     private static void MapBudget(RouteGroupBuilder api)
     {
         var budget = api.MapGroup("/budget");
@@ -49,6 +52,24 @@ public static partial class ApiEndpoints
                 return BudgetAccess.Forbidden();
             return Results.Ok(await months.GetMonthAsync(uid, year, month, ct));
         });
+
+        // The next month's Lock state (server-authoritative UTC month; auto-lock stamps lazily here).
+        budget.MapGet("/lock", async (ClaimsPrincipal user, BudgetLockService locks, CancellationToken ct) =>
+            Results.Ok(ToResponse(await locks.GetNextMonthStatusAsync(UserId(user), ct))));
+
+        // Lock / unlock the next month. The month is computed server-side; the body carries only the flag.
+        budget.MapPost("/lock", async (LockNextMonthRequest req, ClaimsPrincipal user,
+            BudgetLockService locks, CancellationToken ct) =>
+        {
+            try
+            {
+                return Results.Ok(ToResponse(await locks.LockNextMonthAsync(UserId(user), req.Lock, ct)));
+            }
+            catch (BudgetLockException ex)
+            {
+                return BadInput(ex.Message);
+            }
+        }).AddEndpointFilter<AntiforgeryFilter>();
 
         // Recurring transactions arrive in a later slice, so there are never any upcoming bills yet.
         budget.MapGet("/upcoming-bills", (int? days) => Results.Ok(Array.Empty<object>()));
