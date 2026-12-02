@@ -142,6 +142,10 @@ builder.Services.AddScoped<IdentityRedirectManager>();
 
 var app = builder.Build();
 
+// Apply pending migrations at startup (the SQLite directory was created above).
+using (var scope = app.Services.CreateScope())
+    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+
 if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler();
 

@@ -78,7 +78,7 @@ public sealed class ApiTestHost : IDisposable
         if (createSchema)
         {
             using var scope = _factory.Services.CreateScope();
-            scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
+            scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
         }
     }
 
