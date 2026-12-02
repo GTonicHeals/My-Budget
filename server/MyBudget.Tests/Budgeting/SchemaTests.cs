@@ -12,6 +12,7 @@ namespace MyBudget.Tests.Budgeting;
 [Collection(ApiHostCollection.Name)]
 public class SchemaTests
 {
+
     [Fact]
     public async Task Deleting_user_cascades_budget_data()
     {
@@ -88,7 +89,7 @@ public class SchemaTests
     public async Task Deleting_goal_nulls_recurring_allocation()
     {
         using var db = new SqliteInMemoryFixture();
-        int recurringId;
+        int recurringId, goalId;
         await using (var ctx = db.NewContext())
         {
             ctx.Users.Add(new AppUser { Id = "u1", UserName = "u1" });
@@ -103,9 +104,11 @@ public class SchemaTests
             ctx.RecurringTransactions.Add(item);
             await ctx.SaveChangesAsync();
             recurringId = item.Id;
-            ctx.SavingsAccounts.Remove(goal);
-            await ctx.SaveChangesAsync();
+            goalId = goal.Id;
         }
+        // Fresh context that never loaded the recurring item: only the database FK can null it.
+        await using (var del = db.NewContext())
+            await del.SavingsAccounts.Where(g => g.Id == goalId).ExecuteDeleteAsync();
 
         await using var read = db.NewContext();
         var after = await read.RecurringTransactions.SingleAsync(r => r.Id == recurringId);
@@ -116,7 +119,7 @@ public class SchemaTests
     public async Task Deleting_debt_nulls_recurring_allocation()
     {
         using var db = new SqliteInMemoryFixture();
-        int recurringId;
+        int recurringId, debtId;
         await using (var ctx = db.NewContext())
         {
             ctx.Users.Add(new AppUser { Id = "u1", UserName = "u1" });
@@ -131,14 +134,16 @@ public class SchemaTests
             ctx.RecurringTransactions.Add(item);
             await ctx.SaveChangesAsync();
             recurringId = item.Id;
-            ctx.Debts.Remove(debt);
-            await ctx.SaveChangesAsync();
+            debtId = debt.Id;
         }
+        await using (var del = db.NewContext())
+            await del.Debts.Where(d => d.Id == debtId).ExecuteDeleteAsync();
 
         await using var read = db.NewContext();
         var after = await read.RecurringTransactions.SingleAsync(r => r.Id == recurringId);
         Assert.Null(after.DebtId);
     }
+
     [Fact]
     public async Task Goal_and_debt_balance_are_concurrency_tokens()
     {
@@ -165,13 +170,17 @@ public class SchemaTests
         await a.SaveChangesAsync();
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => b.SaveChangesAsync());
 
-        var debtA = await a.Debts.SingleAsync(d => d.Id == debtId);
-        var debtB = await b.Debts.SingleAsync(d => d.Id == debtId);
-        debtA.CurrentBalanceMinor -= 100;
-        debtB.CurrentBalanceMinor -= 200;
-        await a.SaveChangesAsync();
-        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => b.SaveChangesAsync());
+        // Separate contexts so this assertion can only fail because of the debt's token.
+        await using var c = db.NewContext();
+        await using var d = db.NewContext();
+        var debtC = await c.Debts.SingleAsync(x => x.Id == debtId);
+        var debtD = await d.Debts.SingleAsync(x => x.Id == debtId);
+        debtC.CurrentBalanceMinor -= 100;
+        debtD.CurrentBalanceMinor -= 200;
+        await c.SaveChangesAsync();
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => d.SaveChangesAsync());
     }
+
     [Fact]
     public async Task Amounts_round_trip_as_minor_units()
     {
