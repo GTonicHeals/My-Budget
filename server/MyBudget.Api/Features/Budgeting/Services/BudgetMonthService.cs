@@ -57,8 +57,10 @@ public sealed class BudgetMonthService(IDbContextFactory<AppDbContext> dbFactory
     /// month's income) and <c>NextDueDate</c> always sits past the last generated one, so posted and
     /// projected income never double-count. Any month can be projected: a month whose items have all been
     /// generated yields 0, a future month yields its scheduled occurrences. Archived income categories are
-    /// included, because generation still posts into them. Allocations are deferred, so
-    /// each occurrence counts at its full amount.
+    /// included, because generation still posts into them. Each occurrence is projected at what
+    /// generation will post to the ledger: the amount minus the savings-goal allocation and the flat debt payoff
+    /// (clamped to the debt's remaining balance, which runs down across the walked occurrences). An archived goal
+    /// or debt receives nothing, as in generation.
     /// </summary>
     private static async Task<long> ProjectUpcomingIncomeAsync(
         AppDbContext db, string userId, IReadOnlyList<Category> categories,
@@ -74,18 +76,33 @@ public sealed class BudgetMonthService(IDbContextFactory<AppDbContext> dbFactory
         var items = await db.RecurringTransactions
             .Where(r => r.UserId == userId && r.IsActive && r.NextDueDate < firstOfNext
                         && incomeCategoryIds.Contains(r.CategoryId))
+            .Include(r => r.SavingsAccount)
+            .Include(r => r.Debt)
             .ToListAsync(ct);
 
         long upcomingMinor = 0;
         foreach (var item in items)
         {
             var due = item.NextDueDate;
+            var goal = item.SavingsAccount is { IsArchived: false } ? item.SavingsAccount : null;
+            var debt = item.Debt is { IsArchived: false } ? item.Debt : null;
+            var debtRemaining = debt?.CurrentBalanceMinor ?? 0;
             var guard = 0;
             while (due < firstOfNext && guard++ < MaxProjectedStepsPerProfile)
             {
                 // Steps before the month belong to earlier months (they'll generate there).
                 if (due >= firstOfMonth)
-                    upcomingMinor += item.AmountMinor;
+                {
+                    var spendable = item.AmountMinor - (goal is null ? 0 : item.ComputeAllocationMinor(item.AmountMinor));
+                    if (spendable > 0 && debt is not null && item.DebtAllocationAmountMinor is { } debtFlat && debtFlat > 0)
+                    {
+                        var payment = Math.Clamp(debtFlat, 0, Math.Min(spendable, debtRemaining));
+                        spendable -= payment;
+                        debtRemaining -= payment;
+                    }
+                    if (spendable > 0)
+                        upcomingMinor += spendable;
+                }
                 due = RecurringTransaction.NextAfter(due, item.Frequency, item.StartDate);
             }
         }
