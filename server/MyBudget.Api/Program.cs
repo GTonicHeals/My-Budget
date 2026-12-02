@@ -113,6 +113,9 @@ builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CarryOverPlanSer
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetMonthService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetLockService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.RecurringTransactionService>();
+builder.Services.AddScoped<MyBudget.Features.Savings.Services.SavingsService>();
+builder.Services.AddScoped<MyBudget.Features.Savings.Services.ITransferService, MyBudget.Features.Savings.Services.TransferService>();
+builder.Services.AddScoped<MyBudget.Features.Debts.Services.DebtService>();
 builder.Services.AddHostedService<MyBudget.Features.Budgeting.Services.RecurringTransactionGenerator>();
 
 

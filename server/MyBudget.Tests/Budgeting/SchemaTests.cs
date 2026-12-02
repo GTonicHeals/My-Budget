@@ -3,6 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
+using MyBudget.Features.Debts.Domain;
+using MyBudget.Features.Savings.Domain;
 using MyBudget.Tests.Infrastructure;
 
 namespace MyBudget.Tests.Budgeting;
@@ -10,6 +12,7 @@ namespace MyBudget.Tests.Budgeting;
 [Collection(ApiHostCollection.Name)]
 public class SchemaTests
 {
+
     [Fact]
     public async Task Deleting_user_cascades_budget_data()
     {
@@ -46,6 +49,136 @@ public class SchemaTests
         Assert.Equal(0, await check.CarryOverPlanMonths.CountAsync());
         Assert.Equal(0, await check.BudgetMonthLocks.CountAsync(x => x.UserId == user.Id));
         Assert.Equal(0, await check.RecurringTransactions.CountAsync(x => x.UserId == user.Id));
+    }
+
+    [Fact]
+    public async Task Deleting_user_cascades_goals_contributions_debts_payments()
+    {
+        using var host = new ApiTestHost(createSchema: true);
+        using var scope = host.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var user = new AppUser { UserName = "saver@example.test", Email = "saver@example.test" };
+        Assert.True((await users.CreateAsync(user)).Succeeded);
+
+        await host.SeedAsync(db =>
+        {
+            db.SavingsAccounts.Add(new SavingsAccount
+            {
+                UserId = user.Id, Name = "Rainy day", CurrentBalanceMinor = 1000,
+                Contributions = [new SavingsContribution { UserId = user.Id, AmountMinor = 1000, Date = new DateOnly(2026, 5, 1), Source = SavingsContributionSource.Manual }],
+            });
+            db.Debts.Add(new Debt
+            {
+                UserId = user.Id, Name = "Card", OriginalPrincipalMinor = 5000, CurrentBalanceMinor = 4000,
+                Payments = [new DebtPayment { UserId = user.Id, AmountMinor = 1000, Date = new DateOnly(2026, 5, 1), Source = DebtPaymentSource.Manual }],
+            });
+            return Task.CompletedTask;
+        });
+
+        var result = await users.DeleteAsync(user);
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors.Select(e => e.Description)));
+
+        await using var check = await host.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal(0, await check.SavingsAccounts.CountAsync());
+        Assert.Equal(0, await check.SavingsContributions.CountAsync());
+        Assert.Equal(0, await check.Debts.CountAsync());
+        Assert.Equal(0, await check.DebtPayments.CountAsync());
+    }
+
+    [Fact]
+    public async Task Deleting_goal_nulls_recurring_allocation()
+    {
+        using var db = new SqliteInMemoryFixture();
+        int recurringId, goalId;
+        await using (var ctx = db.NewContext())
+        {
+            ctx.Users.Add(new AppUser { Id = "u1", UserName = "u1" });
+            var category = new Category { UserId = "u1", Name = "Salary", Kind = CategoryKind.Income };
+            var goal = new SavingsAccount { UserId = "u1", Name = "Trip" };
+            var item = new RecurringTransaction
+            {
+                UserId = "u1", Category = category, AmountMinor = 100_000, Frequency = RecurrenceFrequency.Monthly,
+                StartDate = new DateOnly(2026, 1, 1), NextDueDate = new DateOnly(2026, 2, 1),
+                SavingsAccount = goal, SavingsAllocationAmountMinor = 10_000,
+            };
+            ctx.RecurringTransactions.Add(item);
+            await ctx.SaveChangesAsync();
+            recurringId = item.Id;
+            goalId = goal.Id;
+        }
+        // Fresh context that never loaded the recurring item: only the database FK can null it.
+        await using (var del = db.NewContext())
+            await del.SavingsAccounts.Where(g => g.Id == goalId).ExecuteDeleteAsync();
+
+        await using var read = db.NewContext();
+        var after = await read.RecurringTransactions.SingleAsync(r => r.Id == recurringId);
+        Assert.Null(after.SavingsAccountId);
+    }
+
+    [Fact]
+    public async Task Deleting_debt_nulls_recurring_allocation()
+    {
+        using var db = new SqliteInMemoryFixture();
+        int recurringId, debtId;
+        await using (var ctx = db.NewContext())
+        {
+            ctx.Users.Add(new AppUser { Id = "u1", UserName = "u1" });
+            var category = new Category { UserId = "u1", Name = "Salary", Kind = CategoryKind.Income };
+            var debt = new Debt { UserId = "u1", Name = "Card", OriginalPrincipalMinor = 9000, CurrentBalanceMinor = 9000 };
+            var item = new RecurringTransaction
+            {
+                UserId = "u1", Category = category, AmountMinor = 100_000, Frequency = RecurrenceFrequency.Monthly,
+                StartDate = new DateOnly(2026, 1, 1), NextDueDate = new DateOnly(2026, 2, 1),
+                Debt = debt, DebtAllocationAmountMinor = 5_000,
+            };
+            ctx.RecurringTransactions.Add(item);
+            await ctx.SaveChangesAsync();
+            recurringId = item.Id;
+            debtId = debt.Id;
+        }
+        await using (var del = db.NewContext())
+            await del.Debts.Where(d => d.Id == debtId).ExecuteDeleteAsync();
+
+        await using var read = db.NewContext();
+        var after = await read.RecurringTransactions.SingleAsync(r => r.Id == recurringId);
+        Assert.Null(after.DebtId);
+    }
+
+    [Fact]
+    public async Task Goal_and_debt_balance_are_concurrency_tokens()
+    {
+        using var db = new SqliteInMemoryFixture();
+        int goalId, debtId;
+        await using (var ctx = db.NewContext())
+        {
+            ctx.Users.Add(new AppUser { Id = "u1", UserName = "u1" });
+            var goal = new SavingsAccount { UserId = "u1", Name = "Trip", CurrentBalanceMinor = 100 };
+            var debt = new Debt { UserId = "u1", Name = "Card", OriginalPrincipalMinor = 900, CurrentBalanceMinor = 900 };
+            ctx.SavingsAccounts.Add(goal);
+            ctx.Debts.Add(debt);
+            await ctx.SaveChangesAsync();
+            goalId = goal.Id;
+            debtId = debt.Id;
+        }
+
+        await using var a = db.NewContext();
+        await using var b = db.NewContext();
+        var goalA = await a.SavingsAccounts.SingleAsync(g => g.Id == goalId);
+        var goalB = await b.SavingsAccounts.SingleAsync(g => g.Id == goalId);
+        goalA.CurrentBalanceMinor += 50;
+        goalB.CurrentBalanceMinor += 70;
+        await a.SaveChangesAsync();
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => b.SaveChangesAsync());
+
+        // Separate contexts so this assertion can only fail because of the debt's token.
+        await using var c = db.NewContext();
+        await using var d = db.NewContext();
+        var debtC = await c.Debts.SingleAsync(x => x.Id == debtId);
+        var debtD = await d.Debts.SingleAsync(x => x.Id == debtId);
+        debtC.CurrentBalanceMinor -= 100;
+        debtD.CurrentBalanceMinor -= 200;
+        await c.SaveChangesAsync();
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => d.SaveChangesAsync());
     }
 
     [Fact]

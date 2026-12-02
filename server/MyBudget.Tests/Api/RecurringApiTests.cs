@@ -244,50 +244,168 @@ public sealed class RecurringApiTests : IDisposable
         (await ItemsAsync(client)).Should().BeEmpty();
     }
 
+    private async Task<(int Goal, int Debt)> SeedTargetsAsync(string userId, bool archived = false)
+    {
+        int goal = 0, debt = 0;
+        await _host.SeedAsync(db =>
+        {
+            var g = new MyBudget.Features.Savings.Domain.SavingsAccount { UserId = userId, Name = "Trip", IsArchived = archived };
+            var d = new MyBudget.Features.Debts.Domain.Debt
+            {
+                UserId = userId, Name = "Loan", OriginalPrincipalMinor = 50_000, CurrentBalanceMinor = 50_000, IsArchived = archived,
+            };
+            db.AddRange(g, d);
+            return Task.CompletedTask;
+        });
+        await using var ctx = await DbAsync();
+        goal = await ctx.SavingsAccounts.Where(x => x.UserId == userId).OrderByDescending(x => x.Id).Select(x => x.Id).FirstAsync();
+        debt = await ctx.Debts.Where(x => x.UserId == userId).OrderByDescending(x => x.Id).Select(x => x.Id).FirstAsync();
+        return (goal, debt);
+    }
+
+    private static object AllocBody(int categoryId, int? goal, decimal? flat, decimal? pct, int? debt, decimal? debtFlat,
+        string startDate = "2026-12-01") => new
+        {
+            categoryId, amount = 3000m, frequency = "Monthly", startDate, description = "Pay",
+            savingsAccountId = goal, savingsAllocationAmount = flat, savingsAllocationPercentage = pct,
+            debtId = debt, debtAllocationAmount = debtFlat,
+        };
+
     [Fact]
-    public async Task Create_with_savings_goal_is_400_and_saves_nothing()
+    public async Task Create_with_foreign_or_archived_savings_goal_is_400_and_saves_nothing()
     {
         var client = await CsrfClientAsync("user-a");
-        var housing = await CategoryIdAsync(client, "Housing");
+        await CsrfClientAsync("user-b");
+        var (foreignGoal, _) = await SeedTargetsAsync("user-b");
+        var (archivedGoal, _) = await SeedTargetsAsync("user-a", archived: true);
+        var salary = await CategoryIdAsync(client, "Salary");
 
-        var res = await client.PostAsJsonAsync("/api/recurring", Body(housing, savingsAccountId: 3));
-
-        res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()
-            .Should().Be("That savings goal isn't available.");
-        (await ItemsAsync(client)).Should().BeEmpty();
+        foreach (var id in new[] { foreignGoal, archivedGoal, 9999 })
+        {
+            var res = await client.PostAsJsonAsync("/api/recurring", AllocBody(salary, id, 100m, null, null, null));
+            res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()
+                .Should().Be("That savings goal isn't available.");
+        }
         await using var db = await DbAsync();
         (await db.RecurringTransactions.AnyAsync()).Should().BeFalse();
     }
 
     [Fact]
-    public async Task Create_with_debt_is_400_and_saves_nothing()
+    public async Task Create_with_foreign_or_archived_debt_is_400_and_saves_nothing()
     {
         var client = await CsrfClientAsync("user-a");
-        var housing = await CategoryIdAsync(client, "Housing");
+        await CsrfClientAsync("user-b");
+        var (_, foreignDebt) = await SeedTargetsAsync("user-b");
+        var (_, archivedDebt) = await SeedTargetsAsync("user-a", archived: true);
+        var salary = await CategoryIdAsync(client, "Salary");
 
-        var res = await client.PostAsJsonAsync("/api/recurring", Body(housing, debtId: 4));
-
-        res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()
-            .Should().Be("That debt isn't available.");
+        foreach (var id in new[] { foreignDebt, archivedDebt, 9999 })
+        {
+            var res = await client.PostAsJsonAsync("/api/recurring", AllocBody(salary, null, null, null, id, 50m));
+            res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+            (await res.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()
+                .Should().Be("That debt isn't available.");
+        }
         (await ItemsAsync(client)).Should().BeEmpty();
     }
 
     [Fact]
-    public async Task Update_with_allocation_is_400_and_changes_nothing()
+    public async Task Update_to_foreign_goal_or_debt_is_400_and_changes_nothing()
     {
         var client = await CsrfClientAsync("user-a");
+        await CsrfClientAsync("user-b");
+        var (foreignGoal, foreignDebt) = await SeedTargetsAsync("user-b");
         var housing = await CategoryIdAsync(client, "Housing");
         await client.PostAsJsonAsync("/api/recurring", Body(housing, 25m));
         var id = (await ItemsAsync(client)).Single().GetProperty("id").GetInt32();
 
-        (await client.PutAsJsonAsync($"/api/recurring/{id}", Body(housing, 99m, savingsAccountId: 3)))
+        (await client.PutAsJsonAsync($"/api/recurring/{id}", AllocBody(housing, foreignGoal, 1m, null, null, null)))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await client.PutAsJsonAsync($"/api/recurring/{id}", Body(housing, 99m, debtId: 3)))
+        (await client.PutAsJsonAsync($"/api/recurring/{id}", AllocBody(housing, null, null, null, foreignDebt, 1m)))
             .StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
-        (await ItemsAsync(client)).Single().GetProperty("amountMinor").GetInt64().Should().Be(2500);
+        var item = (await ItemsAsync(client)).Single();
+        item.GetProperty("amountMinor").GetInt64().Should().Be(2500);
+        item.GetProperty("savingsAccountId").ValueKind.Should().Be(JsonValueKind.Null);
+        item.GetProperty("debtId").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Allocation_on_an_expense_item_or_with_bad_amounts_is_400_and_saves_nothing()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var (goal, debt) = await SeedTargetsAsync("user-a");
+        var housing = await CategoryIdAsync(client, "Housing");
+        var salary = await CategoryIdAsync(client, "Salary");
+
+        (await client.PostAsJsonAsync("/api/recurring", AllocBody(housing, goal, 10m, null, null, null)))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var expenseDebt = await client.PostAsJsonAsync("/api/recurring", AllocBody(housing, null, null, null, debt, 10m));
+        expenseDebt.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await expenseDebt.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()
+            .Should().Be("Only income can be split to a savings goal or debt.");
+        foreach (var body in new[]
+        {
+            AllocBody(salary, goal, null, -1m, null, null),
+            AllocBody(salary, goal, null, 101m, null, null),
+            AllocBody(salary, goal, -5m, null, null, null),
+            AllocBody(salary, null, null, null, debt, -5m),
+        })
+            (await client.PostAsJsonAsync("/api/recurring", body)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        (await ItemsAsync(client)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Recurring_state_lists_options_and_allocation_names()
+    {
+        var client = await CsrfClientAsync("user-a");
+        await CsrfClientAsync("user-b");
+        var (goal, debt) = await SeedTargetsAsync("user-a");
+        await SeedTargetsAsync("user-b");
+        await SeedTargetsAsync("user-a", archived: true);
+        var salary = await CategoryIdAsync(client, "Salary");
+        (await client.PostAsJsonAsync("/api/recurring", AllocBody(salary, goal, null, 10m, debt, 50m, "2026-12-20")))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var state = await StateAsync(client);
+
+        Names(state).Should().BeEquivalentTo(StateFields);
+        var item = state.GetProperty("items").EnumerateArray().Single();
+        Names(item).Should().BeEquivalentTo(ItemFields);
+        item.GetProperty("savingsAccountId").GetInt32().Should().Be(goal);
+        item.GetProperty("savingsAccountName").GetString().Should().Be("Trip");
+        item.GetProperty("savingsAllocationAmountMinor").ValueKind.Should().Be(JsonValueKind.Null);
+        item.GetProperty("savingsAllocationPercentage").GetDecimal().Should().Be(10m);
+        item.GetProperty("debtId").GetInt32().Should().Be(debt);
+        item.GetProperty("debtName").GetString().Should().Be("Loan");
+        item.GetProperty("debtAllocationAmountMinor").GetInt64().Should().Be(5000);
+
+        var goals = state.GetProperty("savingsOptions").EnumerateArray().ToList();
+        goals.Should().ContainSingle();
+        Names(goals[0]).Should().BeEquivalentTo(["id", "name"]);
+        goals[0].GetProperty("id").GetInt32().Should().Be(goal);
+        var debts = state.GetProperty("debtOptions").EnumerateArray().ToList();
+        debts.Should().ContainSingle();
+        Names(debts[0]).Should().BeEquivalentTo(["id", "name", "balanceMinor"]);
+        debts[0].GetProperty("balanceMinor").GetInt64().Should().Be(50_000);
+    }
+
+    [Fact]
+    public async Task Creating_a_due_allocated_income_item_posts_the_allocation()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var (goal, debt) = await SeedTargetsAsync("user-a");
+        var salary = await CategoryIdAsync(client, "Salary");
+
+        (await client.PostAsJsonAsync("/api/recurring", AllocBody(salary, goal, 200m, null, debt, 100m, "2026-11-15")))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        await using var db = await DbAsync();
+        (await db.Transactions.SingleAsync(t => t.UserId == "user-a")).AmountMinor.Should().Be(270_000);
+        (await db.SavingsAccounts.SingleAsync(g => g.Id == goal)).CurrentBalanceMinor.Should().Be(20_000);
+        (await db.Debts.SingleAsync(d => d.Id == debt)).CurrentBalanceMinor.Should().Be(40_000);
     }
 
     [Theory]

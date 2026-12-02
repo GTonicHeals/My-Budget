@@ -218,6 +218,65 @@ public class BudgetMonthServiceTests(SqliteInMemoryFixture fx) : IClassFixture<S
     }
 
     [Fact]
+    public async Task Upcoming_income_subtracts_allocations()
+    {
+        // Weekly $500 with a flat $100 to a goal and a flat $150 toward a $200 debt. Jun 17 and Jun 24 are
+        // still to land: Jun 17 posts 500-100-150 = 250, Jun 24 posts 500-100-50 (debt has 50 left) = 350.
+        const string user = "bm-up-alloc";
+        var cat = await SeedIncomeAsync(user, 0);
+        int goalId, debtId;
+        await using (var ctx = fx.NewContext())
+        {
+            var goal = new MyBudget.Features.Savings.Domain.SavingsAccount { UserId = user, Name = "Trip" };
+            var debt = new MyBudget.Features.Debts.Domain.Debt
+            {
+                UserId = user, Name = "Loan", OriginalPrincipalMinor = 20000, CurrentBalanceMinor = 20000,
+            };
+            ctx.AddRange(goal, debt);
+            await ctx.SaveChangesAsync();
+            goalId = goal.Id;
+            debtId = debt.Id;
+        }
+        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(new DateTimeOffset(2026, 6, 2, 9, 0, 0, TimeSpan.Zero)), NullLogger<RecurringTransactionService>.Instance);
+        await svc.AddAsync(user, new RecurringTransactionInput(cat, 500m, RecurrenceFrequency.Weekly, D(2026, 6, 17),
+            SavingsAccountId: goalId, SavingsAllocationAmount: 100m, DebtId: debtId, DebtAllocationAmount: 150m));
+
+        var month = await Sut.GetMonthAsync(user, 2026, 6);
+
+        month.UpcomingIncomeMinor.Should().Be(25000 + 35000);
+    }
+
+    [Fact]
+    public async Task Upcoming_income_shares_one_debt_balance_across_items()
+    {
+        // Two weekly $500 income items each pay a flat $150 to the same $200 debt. Jun 17 lands for both:
+        // the first pays 150, the second only the 50 left. Jun 24 pays nothing more. So the projection is
+        // (500-150) + (500-50) for Jun 17 and 500 + 500 for Jun 24.
+        const string user = "bm-up-shared-debt";
+        var cat = await SeedIncomeAsync(user, 0);
+        int debtId;
+        await using (var ctx = fx.NewContext())
+        {
+            var debt = new MyBudget.Features.Debts.Domain.Debt
+            {
+                UserId = user, Name = "Loan", OriginalPrincipalMinor = 20000, CurrentBalanceMinor = 20000,
+            };
+            ctx.Add(debt);
+            await ctx.SaveChangesAsync();
+            debtId = debt.Id;
+        }
+        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(new DateTimeOffset(2026, 6, 2, 9, 0, 0, TimeSpan.Zero)), NullLogger<RecurringTransactionService>.Instance);
+        await svc.AddAsync(user, new RecurringTransactionInput(cat, 500m, RecurrenceFrequency.Weekly, D(2026, 6, 17),
+            DebtId: debtId, DebtAllocationAmount: 150m));
+        await svc.AddAsync(user, new RecurringTransactionInput(cat, 500m, RecurrenceFrequency.Weekly, D(2026, 6, 17),
+            DebtId: debtId, DebtAllocationAmount: 150m));
+
+        var month = await Sut.GetMonthAsync(user, 2026, 6);
+
+        month.UpcomingIncomeMinor.Should().Be(35000 + 45000 + 50000 + 50000);
+    }
+
+    [Fact]
     public async Task Upcoming_income_ignores_paused_items_and_expense_items()
     {
         const string user = "bm-up-ignored";

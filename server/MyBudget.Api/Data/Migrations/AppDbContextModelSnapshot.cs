@@ -455,6 +455,12 @@ namespace MyBudget.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("DebtAllocationAmountMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("DebtId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Description")
                         .HasColumnType("TEXT");
 
@@ -474,6 +480,15 @@ namespace MyBudget.Data.Migrations
                         .IsConcurrencyToken()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("SavingsAccountId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("SavingsAllocationAmountMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("SavingsAllocationPercentage")
+                        .HasColumnType("TEXT");
+
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("TEXT");
 
@@ -486,6 +501,10 @@ namespace MyBudget.Data.Migrations
                     b.HasIndex("CategoryId");
 
                     b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("DebtId");
+
+                    b.HasIndex("SavingsAccountId");
 
                     b.HasIndex("UserId", "IsActive", "NextDueDate");
 
@@ -539,6 +558,164 @@ namespace MyBudget.Data.Migrations
                     b.HasIndex("UserId", "Date");
 
                     b.ToTable("Transactions");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Debts.Domain.Debt", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CurrentBalanceMinor")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("OriginalPrincipalMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "IsArchived");
+
+                    b.ToTable("Debts");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Debts.Domain.DebtPayment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DebtId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DebtId");
+
+                    b.HasIndex("UserId", "DebtId", "Date");
+
+                    b.ToTable("DebtPayments");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Savings.Domain.SavingsAccount", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CurrentBalanceMinor")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long?>("TargetAmountMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "IsArchived");
+
+                    b.ToTable("SavingsAccounts");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Savings.Domain.SavingsContribution", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("AmountMinor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("CounterpartyAccountId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SavingsAccountId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Source")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SourceTransactionId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SavingsAccountId");
+
+                    b.HasIndex("UserId", "SavingsAccountId", "Date");
+
+                    b.ToTable("SavingsContributions");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -732,6 +909,16 @@ namespace MyBudget.Data.Migrations
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("MyBudget.Features.Debts.Domain.Debt", "Debt")
+                        .WithMany()
+                        .HasForeignKey("DebtId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("MyBudget.Features.Savings.Domain.SavingsAccount", "SavingsAccount")
+                        .WithMany()
+                        .HasForeignKey("SavingsAccountId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("MyBudget.Data.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -739,6 +926,10 @@ namespace MyBudget.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Category");
+
+                    b.Navigation("Debt");
+
+                    b.Navigation("SavingsAccount");
 
                     b.Navigation("User");
                 });
@@ -767,6 +958,66 @@ namespace MyBudget.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("MyBudget.Features.Debts.Domain.Debt", b =>
+                {
+                    b.HasOne("MyBudget.Data.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Debts.Domain.DebtPayment", b =>
+                {
+                    b.HasOne("MyBudget.Features.Debts.Domain.Debt", "Debt")
+                        .WithMany("Payments")
+                        .HasForeignKey("DebtId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MyBudget.Data.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Debt");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Savings.Domain.SavingsAccount", b =>
+                {
+                    b.HasOne("MyBudget.Data.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Savings.Domain.SavingsContribution", b =>
+                {
+                    b.HasOne("MyBudget.Features.Savings.Domain.SavingsAccount", "SavingsAccount")
+                        .WithMany("Contributions")
+                        .HasForeignKey("SavingsAccountId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("MyBudget.Data.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SavingsAccount");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("MyBudget.Features.Budgeting.Domain.CarryOverPlan", b =>
                 {
                     b.Navigation("Months");
@@ -775,6 +1026,16 @@ namespace MyBudget.Data.Migrations
             modelBuilder.Entity("MyBudget.Features.Budgeting.Domain.Category", b =>
                 {
                     b.Navigation("Transactions");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Debts.Domain.Debt", b =>
+                {
+                    b.Navigation("Payments");
+                });
+
+            modelBuilder.Entity("MyBudget.Features.Savings.Domain.SavingsAccount", b =>
+                {
+                    b.Navigation("Contributions");
                 });
 #pragma warning restore 612, 618
         }

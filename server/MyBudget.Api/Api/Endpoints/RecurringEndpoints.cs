@@ -23,14 +23,16 @@ public static partial class ApiEndpoints
             var uid = UserId(user);
             await service.TryGenerateDueForUserAsync(uid, ct);
             var items = (await service.GetAllAsync(uid, ct)).Select(ToResponse).ToList();
-            return Results.Ok(new RecurringStateResponse(items, [], []));
+            var (goals, debts) = await service.GetAllocationOptionsAsync(uid, ct);
+            return Results.Ok(new RecurringStateResponse(
+                items,
+                goals.Select(g => new RecurringSavingsOption(g.Id, g.Name)).ToList(),
+                debts.Select(d => new RecurringDebtOption(d.Id, d.Name, d.BalanceMinor)).ToList()));
         });
 
         recurring.MapPost("", async (SaveRecurringRequest req, ClaimsPrincipal user,
             RecurringTransactionService service, ILogger<RecurringTransactionService> logger, CancellationToken ct) =>
         {
-            if (AllocationRejection(req) is { } rejected)
-                return rejected;
             var uid = UserId(user);
             try
             {
@@ -58,8 +60,6 @@ public static partial class ApiEndpoints
         recurring.MapPut("/{id:int}", async (int id, SaveRecurringRequest req, ClaimsPrincipal user,
             RecurringTransactionService service, CancellationToken ct) =>
         {
-            if (AllocationRejection(req) is { } rejected)
-                return rejected;
             try
             {
                 return await service.UpdateAsync(UserId(user), id, ToInput(req), ct) ? Results.NoContent() : Results.NotFound();
@@ -101,17 +101,15 @@ public static partial class ApiEndpoints
         }).AddEndpointFilter<AntiforgeryFilter>();
     }
 
-    // Savings goals and debts don't exist yet, so any id the client sends can't name one of the caller's.
-    private static IResult? AllocationRejection(SaveRecurringRequest req) =>
-        req.SavingsAccountId is not null ? BadInput("That savings goal isn't available.")
-        : req.DebtId is not null ? BadInput("That debt isn't available.")
-        : null;
-
     private static RecurringTransactionInput ToInput(SaveRecurringRequest req) =>
-        new(req.CategoryId, req.Amount, req.Frequency, req.StartDate, Description: req.Description);
+        new(req.CategoryId, req.Amount, req.Frequency, req.StartDate, Description: req.Description,
+            SavingsAccountId: req.SavingsAccountId, SavingsAllocationAmount: req.SavingsAllocationAmount,
+            SavingsAllocationPercentage: req.SavingsAllocationPercentage,
+            DebtId: req.DebtId, DebtAllocationAmount: req.DebtAllocationAmount);
 
     private static RecurringItemResponse ToResponse(RecurringTransaction r) =>
         new(r.Id, r.CategoryId, r.Category.Name, r.Category.Kind, r.AmountMinor, r.Frequency,
             r.StartDate, r.NextDueDate, r.IsActive, r.Description,
-            null, null, null, null, null, null, null);
+            r.SavingsAccountId, r.SavingsAccount?.Name, r.SavingsAllocationAmountMinor, r.SavingsAllocationPercentage,
+            r.DebtId, r.Debt?.Name, r.DebtAllocationAmountMinor);
 }

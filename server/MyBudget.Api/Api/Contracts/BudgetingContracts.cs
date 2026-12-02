@@ -97,8 +97,8 @@ public sealed record SetThemeRequest(string? Theme);
 // Recurring transactions (RecurringItem / RecurringState / SaveRecurringInput in src/api/types.ts).
 
 /// <summary>
-/// Save a recurring item. <c>Amount</c> is dollars. The allocation fields mirror the client's input so a
-/// non-null savings goal or debt can be rejected; allocations arrive in a later slice.
+/// Save a recurring item. <c>Amount</c> is dollars, as are the allocation amounts. A savings goal takes a flat
+/// amount or a percentage (flat wins); a debt takes a flat amount.
 /// </summary>
 public sealed record SaveRecurringRequest(
     int CategoryId, decimal Amount, RecurrenceFrequency Frequency, DateOnly StartDate, string? Description,
@@ -107,7 +107,7 @@ public sealed record SaveRecurringRequest(
 
 public sealed record SetRecurringActiveRequest(bool IsActive);
 
-/// <summary>One recurring item. The allocation fields are always null until savings goals and debts exist.</summary>
+/// <summary>One recurring item. The allocation fields are null when no goal or debt is linked.</summary>
 public sealed record RecurringItemResponse(
     int Id, int CategoryId, string CategoryName, CategoryKind Kind, long AmountMinor, RecurrenceFrequency Frequency,
     DateOnly StartDate, DateOnly NextDueDate, bool IsActive, string? Description,

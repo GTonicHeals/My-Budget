@@ -3,6 +3,8 @@ using MyBudget.Common;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Budgeting.Dtos;
+using MyBudget.Features.Debts.Domain;
+using MyBudget.Features.Savings.Domain;
 
 namespace MyBudget.Features.Budgeting.Services;
 
@@ -26,6 +28,8 @@ public sealed class RecurringTransactionService(
         return await db.RecurringTransactions
             .Where(r => r.UserId == userId)
             .Include(r => r.Category)
+            .Include(r => r.SavingsAccount)
+            .Include(r => r.Debt)
             .OrderByDescending(r => r.IsActive)
             .ThenBy(r => r.NextDueDate)
             .ToListAsync(ct);
@@ -66,6 +70,27 @@ public sealed class RecurringTransactionService(
             AmountMinor: r.AmountMinor)).ToList();
     }
 
+    /// <summary>
+    /// What the caller can allocate recurring income to: their own active goals, and their own active debts that
+    /// still owe something. Sharing is not modelled, so only the caller's own items appear.
+    /// </summary>
+    public async Task<(List<AllocationGoalOption> Goals, List<AllocationDebtOption> Debts)> GetAllocationOptionsAsync(
+        string userId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var goals = await db.SavingsAccounts
+            .Where(g => g.UserId == userId && !g.IsArchived)
+            .OrderBy(g => g.Name)
+            .Select(g => new AllocationGoalOption(g.Id, g.Name))
+            .ToListAsync(ct);
+        var debts = await db.Debts
+            .Where(d => d.UserId == userId && !d.IsArchived && d.CurrentBalanceMinor > 0)
+            .OrderBy(d => d.Name)
+            .Select(d => new AllocationDebtOption(d.Id, d.Name, d.CurrentBalanceMinor))
+            .ToListAsync(ct);
+        return (goals, debts);
+    }
+
     /// <summary>Adds a profile. Throws <see cref="RecurringTransactionException"/> on a bad amount or a category that isn't the user's active one.</summary>
     public async Task<RecurringTransaction> AddAsync(
         string userId, RecurringTransactionInput input, CancellationToken ct = default)
@@ -75,6 +100,7 @@ public sealed class RecurringTransactionService(
         ValidateStartDate(input.StartDate);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         await EnsureOwnCategoryAsync(db, userId, input.CategoryId, checkArchived: true, ct);
+        await EnsureAllocationTargetsAsync(db, userId, input, checkSavings: true, checkDebt: true, ct);
 
         var entity = new RecurringTransaction
         {
@@ -92,6 +118,8 @@ public sealed class RecurringTransactionService(
             IsActive = true,
             CreatedAt = clock.GetUtcNow(),
         };
+        ApplyAllocation(entity, input);
+        ApplyDebtAllocation(entity, input);
         db.RecurringTransactions.Add(entity);
         await db.SaveChangesAsync(ct);
         return entity;
@@ -115,6 +143,11 @@ public sealed class RecurringTransactionService(
         if (input.StartDate != entity.StartDate)
             ValidateStartDate(input.StartDate);
         await EnsureOwnCategoryAsync(db, userId, input.CategoryId, checkArchived: input.CategoryId != entity.CategoryId, ct);
+        // A goal or debt is checked only when the target changes, so an unrelated edit is never blocked by a
+        // target that was archived since.
+        await EnsureAllocationTargetsAsync(db, userId, input,
+            checkSavings: input.SavingsAccountId != entity.SavingsAccountId,
+            checkDebt: input.DebtId != entity.DebtId, ct);
 
         entity.CategoryId = input.CategoryId;
         entity.AmountMinor = minor;
@@ -123,6 +156,8 @@ public sealed class RecurringTransactionService(
         entity.Merchant = input.Merchant;
         entity.Frequency = input.Frequency;
         entity.StartDate = input.StartDate;
+        ApplyAllocation(entity, input);
+        ApplyDebtAllocation(entity, input);
         // Amount, category and description edits are future-only. A new start date or frequency re-anchors
         // the schedule: the next occurrence is the first one on the new schedule after the last generated one.
         if (scheduleChanged)
@@ -236,6 +271,9 @@ public sealed class RecurringTransactionService(
             var asOf = Today;
             await using var db = await dbFactory.CreateDbContextAsync(ct);
             var due = await db.RecurringTransactions
+                .Include(r => r.Category)
+                .Include(r => r.SavingsAccount)
+                .Include(r => r.Debt)
                 .Where(scope)
                 .Where(r => r.IsActive && r.NextDueDate <= asOf)
                 .ToListAsync(ct);
@@ -255,8 +293,14 @@ public sealed class RecurringTransactionService(
         }
     }
 
-    // For each profile, emits one Standard transaction per missed step up to asOf, advancing the schedule
-    // each step (catch-up). Mutates tracked entities; the caller's single SaveChanges commits it atomically.
+    // For each profile, emits one occurrence per missed step up to asOf, advancing the schedule each step
+    // (catch-up). With a savings goal or debt allocation the occurrence is split: the spendable remainder is the
+    // ledger transaction, and the diverted portions credit the goal (balance + Paycheck contribution) or pay the
+    // debt (balance + Paycheck payment). Mutates tracked entities; the caller's single SaveChanges commits the
+    // transaction, the balances, the ledger rows and the schedule advance together. The goal's and debt's
+    // balances are concurrency tokens, so a stale read throws and the whole save writes nothing; the caller's
+    // retry then re-reads, so an allocation is never double-posted or posted without its transaction.
+    // An archived goal or debt receives nothing: that part of the occurrence stays in the posted income.
     private int GenerateInto(AppDbContext db, IReadOnlyList<RecurringTransaction> profiles, DateOnly asOf)
     {
         var now = clock.GetUtcNow();
@@ -264,22 +308,68 @@ public sealed class RecurringTransactionService(
 
         foreach (var profile in profiles)
         {
+            // Only income is split; allocation fields on any other row are ignored (backstop to validation).
+            var splits = profile.Category.Kind == CategoryKind.Income;
+            var goal = splits && profile.SavingsAccount is { IsArchived: false } g ? g : null;
+            var debt = splits && profile.Debt is { IsArchived: false } d ? d : null;
             var guard = 0;
             while (profile.NextDueDate <= asOf && guard++ < MaxCatchUpPerProfile)
             {
                 var occurrence = profile.NextDueDate;
-                db.Transactions.Add(new Transaction
+                var allocation = goal is null ? 0 : profile.ComputeAllocationMinor(profile.AmountMinor);
+                var spendableMinor = profile.AmountMinor - allocation;
+
+                // A flat debt payoff from what remains, capped at the debt's outstanding balance (which falls
+                // within a catch-up run) so a generated paycheck never overpays.
+                var debtPayment = ComputeDebtPaymentMinor(profile, debt, spendableMinor);
+                spendableMinor -= debtPayment;
+
+                // Skip a zero-value row when the occurrence is fully allocated.
+                if (spendableMinor > 0)
                 {
-                    UserId = profile.UserId,
-                    CreatedByUserId = profile.CreatedByUserId,
-                    CategoryId = profile.CategoryId,
-                    AmountMinor = profile.AmountMinor,
-                    Currency = profile.Currency,
-                    Date = occurrence,
-                    Description = profile.Description,
-                    Merchant = profile.Merchant,
-                    CreatedAt = now,
-                });
+                    db.Transactions.Add(new Transaction
+                    {
+                        UserId = profile.UserId,
+                        CreatedByUserId = profile.CreatedByUserId,
+                        CategoryId = profile.CategoryId,
+                        AmountMinor = spendableMinor,
+                        Currency = profile.Currency,
+                        Date = occurrence,
+                        Description = profile.Description,
+                        Merchant = profile.Merchant,
+                        CreatedAt = now,
+                    });
+                }
+
+                if (allocation > 0 && goal is not null)
+                {
+                    db.SavingsContributions.Add(new SavingsContribution
+                    {
+                        UserId = profile.CreatedByUserId ?? profile.UserId,
+                        SavingsAccountId = goal.Id,
+                        AmountMinor = allocation,
+                        Date = occurrence,
+                        Source = SavingsContributionSource.Paycheck,
+                        Note = $"Auto allocation from {profile.Description ?? "recurring income"}",
+                        CreatedAt = now,
+                    });
+                    goal.CurrentBalanceMinor += allocation;
+                }
+
+                if (debtPayment > 0 && debt is not null)
+                {
+                    db.DebtPayments.Add(new DebtPayment
+                    {
+                        UserId = profile.CreatedByUserId ?? profile.UserId,
+                        DebtId = debt.Id,
+                        AmountMinor = debtPayment,
+                        Date = occurrence,
+                        Source = DebtPaymentSource.Paycheck,
+                        Note = $"Auto payoff from {profile.Description ?? "recurring income"}",
+                        CreatedAt = now,
+                    });
+                    debt.CurrentBalanceMinor -= debtPayment;
+                }
 
                 profile.LastGeneratedDate = occurrence;
                 profile.NextDueDate = RecurringTransaction.NextAfter(occurrence, profile.Frequency, profile.StartDate);
@@ -288,6 +378,92 @@ public sealed class RecurringTransactionService(
         }
 
         return created;
+    }
+
+    /// <summary>
+    /// How much of an occurrence goes to debt payoff: the configured flat amount, clamped to what is left
+    /// spendable and to the debt's remaining balance. 0 when there is no (active) debt or it is cleared.
+    /// </summary>
+    private static long ComputeDebtPaymentMinor(RecurringTransaction profile, Debt? debt, long spendableMinor)
+    {
+        if (debt is null || spendableMinor <= 0)
+            return 0;
+        if (profile.DebtAllocationAmountMinor is not { } flat || flat <= 0)
+            return 0;
+        return Math.Clamp(flat, 0, Math.Min(spendableMinor, debt.CurrentBalanceMinor));
+    }
+
+    // A goal or debt must be the caller's own and active. Reuses slice 2's wording for the rejection.
+    private static async Task EnsureAllocationTargetsAsync(
+        AppDbContext db, string userId, RecurringTransactionInput input, bool checkSavings, bool checkDebt, CancellationToken ct)
+    {
+        var hasSavings = input.SavingsAccountId is not null;
+        if (hasSavings || DebtAllocationApplies(input))
+        {
+            var kind = await db.Categories.Where(c => c.Id == input.CategoryId && c.UserId == userId)
+                .Select(c => (CategoryKind?)c.Kind).FirstOrDefaultAsync(ct);
+            if (kind != CategoryKind.Income)
+                throw new RecurringTransactionException("Only income can be split to a savings goal or debt.");
+        }
+        if (input.SavingsAllocationAmount is < 0 || input.DebtAllocationAmount is < 0)
+            throw new RecurringTransactionException("Allocation amount can't be negative.");
+        if (hasSavings && input.SavingsAllocationAmount is null && input.SavingsAllocationPercentage is < 0 or > 100)
+            throw new RecurringTransactionException("Allocation percentage must be between 0 and 100.");
+        if (checkSavings && input.SavingsAccountId is { } goalId
+            && !await db.SavingsAccounts.AnyAsync(g => g.Id == goalId && g.UserId == userId && !g.IsArchived, ct))
+            throw new RecurringTransactionException("That savings goal isn't available.");
+        if (checkDebt && input.DebtId is { } debtId && DebtAllocationApplies(input)
+            && !await db.Debts.AnyAsync(d => d.Id == debtId && d.UserId == userId && !d.IsArchived, ct))
+            throw new RecurringTransactionException("That debt isn't available.");
+    }
+
+    private static bool DebtAllocationApplies(RecurringTransactionInput input) =>
+        input.DebtId is not null && input.DebtAllocationAmount is > 0;
+
+    // Normalises the savings fields: nothing without a goal, and a flat amount takes precedence over a
+    // percentage (never both).
+    private static void ApplyAllocation(RecurringTransaction entity, RecurringTransactionInput input)
+    {
+        if (input.SavingsAccountId is null)
+        {
+            entity.SavingsAccountId = null;
+            entity.SavingsAllocationAmountMinor = null;
+            entity.SavingsAllocationPercentage = null;
+            return;
+        }
+
+        entity.SavingsAccountId = input.SavingsAccountId;
+        if (input.SavingsAllocationAmount is { } flat)
+        {
+            entity.SavingsAllocationAmountMinor = ValidateAmountOrZero(flat);
+            entity.SavingsAllocationPercentage = null;
+        }
+        else
+        {
+            entity.SavingsAllocationAmountMinor = null;
+            entity.SavingsAllocationPercentage = input.SavingsAllocationPercentage;
+        }
+    }
+
+    // A target debt plus a positive flat amount, or nothing. Independent of any savings allocation.
+    private static void ApplyDebtAllocation(RecurringTransaction entity, RecurringTransactionInput input)
+    {
+        if (!DebtAllocationApplies(input))
+        {
+            entity.DebtId = null;
+            entity.DebtAllocationAmountMinor = null;
+            return;
+        }
+
+        entity.DebtId = input.DebtId;
+        entity.DebtAllocationAmountMinor = ValidateAmountOrZero(input.DebtAllocationAmount!.Value);
+    }
+
+    private static long ValidateAmountOrZero(decimal amount)
+    {
+        if (!Money.TryToMinor(amount, out var minor, out var error))
+            throw new RecurringTransactionException(error);
+        return minor;
     }
 
     private static void ValidateFrequency(RecurrenceFrequency frequency)
