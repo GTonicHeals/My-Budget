@@ -34,9 +34,13 @@ public static partial class ApiEndpoints
         api.MapPost("/accounts/reconcile-checking", async (ReconcileRequest req, ClaimsPrincipal user,
             TransactionService txns, CancellationToken ct) =>
         {
-            if (!Money.TryToMinor(req.ActualBalance, out var actualMinor, out var error))
+            if (req.ActualBalance is not { } actual)
+                return BadInput("Enter the actual balance.");
+            if (req.Date is not { } date)
+                return BadInput("Pick a date.");
+            if (!Money.TryToMinor(actual, out var actualMinor, out var error))
                 return BadInput(error);
-            return await txns.ReconcileCheckingBalanceAsync(UserId(user), actualMinor, req.Date, ct)
+            return await txns.ReconcileCheckingBalanceAsync(UserId(user), actualMinor, date, ct)
                 ? Results.NoContent()
                 : BadInput("Couldn't reconcile checking.");
         }).AddEndpointFilter<AntiforgeryFilter>();

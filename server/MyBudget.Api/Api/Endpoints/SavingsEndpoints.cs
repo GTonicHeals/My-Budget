@@ -100,9 +100,13 @@ public static partial class ApiEndpoints
         savings.MapPost("/{id:int}/reconcile", async (int id, ReconcileRequest req,
             ClaimsPrincipal user, SavingsService svc, CancellationToken ct) =>
         {
-            if (!TryMinor(req.ActualBalance, out var rejected))
+            if (req.ActualBalance is not { } actual)
+                return BadInput("Enter the actual balance.");
+            if (req.Date is not { } date)
+                return BadInput("Pick a date.");
+            if (!TryMinor(actual, out var rejected))
                 return rejected!;
-            return await svc.ReconcileAsync(UserId(user), id, req.ActualBalance, req.Date, ct)
+            return await svc.ReconcileAsync(UserId(user), id, actual, date, ct)
                 ? Results.NoContent()
                 : BadInput("Couldn't reconcile — the pot may be read-only or unavailable.");
         }).AddEndpointFilter<AntiforgeryFilter>();

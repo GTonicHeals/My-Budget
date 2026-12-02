@@ -256,6 +256,81 @@ public sealed class AccountsApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Reconcile_variance_rows_count_in_the_budget_month_like_the_source()
+    {
+        // Pinned source behaviour: the variance rows are ordinary Standard transactions, so in the reconcile
+        // date's month an upward true-up counts as income and a downward one as spend, and the archived
+        // "Reconciliation (Debit)" category still shows as an expense row (the month report does not hide
+        // archived categories). The credit category is income-kind, so it only feeds the income total.
+        var client = await CsrfClientAsync("acc-month");
+        await SeedIncomeAsync("acc-month", 100_000); // 2026-11-01, counts as income for November
+
+        (await ReconcileAsync(client, 1_050m)).StatusCode.Should().Be(HttpStatusCode.NoContent); // +5_000 on 11-12
+        var up = await client.GetFromJsonAsync<JsonElement>("/api/budget/month?year=2026&month=11");
+        up.GetProperty("incomeMinor").GetInt64().Should().Be(105_000);
+        up.GetProperty("spentMinor").GetInt64().Should().Be(0);
+        SpentFor(up, "Reconciliation (Debit)").Should().BeNull();
+
+        (await ReconcileAsync(client, 1_000m)).StatusCode.Should().Be(HttpStatusCode.NoContent); // -5_000 on 11-12
+        var down = await client.GetFromJsonAsync<JsonElement>("/api/budget/month?year=2026&month=11");
+        down.GetProperty("incomeMinor").GetInt64().Should().Be(105_000);
+        down.GetProperty("spentMinor").GetInt64().Should().Be(5_000);
+        SpentFor(down, "Reconciliation (Debit)").Should().Be(5_000);
+
+        // Another month is untouched.
+        var dec = await client.GetFromJsonAsync<JsonElement>("/api/budget/month?year=2026&month=12");
+        dec.GetProperty("incomeMinor").GetInt64().Should().Be(0);
+        SpentFor(dec, "Reconciliation (Debit)").Should().BeNull();
+    }
+
+    private static long? SpentFor(JsonElement month, string categoryName)
+    {
+        foreach (var group in month.GetProperty("groups").EnumerateArray())
+            foreach (var row in group.GetProperty("categories").EnumerateArray())
+                if (row.GetProperty("name").GetString() == categoryName)
+                    return row.GetProperty("spentMinor").GetInt64();
+        return null;
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{\"actualBalance\":\"abc\",\"date\":\"2026-11-12\"}")]
+    [InlineData("{\"actualBalance\":50}")]
+    [InlineData("{\"date\":\"2026-11-12\"}")]
+    public async Task Reconcile_checking_with_missing_or_malformed_fields_is_a_400_and_writes_nothing(string json)
+    {
+        var client = await CsrfClientAsync("acc-bad-" + Math.Abs(json.GetHashCode()));
+        var uid = "acc-bad-" + Math.Abs(json.GetHashCode());
+        await SeedIncomeAsync(uid, 100_000);
+
+        var res = await client.PostAsync("/api/accounts/reconcile-checking",
+            new StringContent(json, System.Text.Encoding.UTF8, "application/json"));
+
+        res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        await using var db = await DbAsync();
+        (await db.Transactions.CountAsync(t => t.UserId == uid)).Should().Be(1, "only the seeded opening row exists");
+        (await db.Categories.AnyAsync(c => c.UserId == uid && c.IsArchived)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Goal_and_debt_reconcile_without_actual_balance_are_400_and_change_nothing()
+    {
+        var client = await CsrfClientAsync("acc-miss");
+        var goal = await CreateGoalAsync(client, "Trip");
+        await Deposit(client, goal, 80m);
+        var debt = await CreateDebtAsync(client, "Card", 60m);
+
+        var g = await client.PostAsJsonAsync($"/api/savings/{goal}/reconcile", new { date = "2026-11-12" });
+        var d = await client.PostAsJsonAsync($"/api/debts/{debt}/reconcile", new { date = "2026-11-12" });
+
+        g.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        d.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var s = await AccountsAsync(client);
+        s.GetProperty("savingsTotalMinor").GetInt64().Should().Be(8_000);
+        s.GetProperty("debtTotalMinor").GetInt64().Should().Be(6_000);
+    }
+
+    [Fact]
     public async Task Accounts_requires_authentication()
     {
         var anon = await _host.CreateClientAsync(null);

@@ -28,8 +28,8 @@ public sealed record AdjustSavingsRequest(decimal Amount, DateOnly Date, bool Is
 /// <summary>Edit an existing manual deposit or withdrawal.</summary>
 public sealed record UpdateSavingsContributionRequest(decimal Amount, DateOnly Date, bool IsWithdrawal, string? Note);
 
-/// <summary>True-up a stored balance to a real-world figure (goals, debts and Checking).</summary>
-public sealed record ReconcileRequest(decimal ActualBalance, DateOnly Date);
+/// <summary>True-up a stored balance to a real-world figure (goals, debts and Checking). Both fields are nullable so an absent one is a 400, not a silent 0 or 0001-01-01.</summary>
+public sealed record ReconcileRequest(decimal? ActualBalance, DateOnly? Date);
 
 public enum TransferSourceKind { Checking, Savings }
 
