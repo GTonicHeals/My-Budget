@@ -126,6 +126,24 @@ public sealed class ApiTestHost : IDisposable
         await db.SaveChangesAsync();
     }
 
+    public async Task<T> QueryAsync<T>(Func<AppDbContext, Task<T>> query)
+    {
+        var factory = _factory.Services.GetRequiredService<IDbContextFactory<AppDbContext>>();
+        await using var db = await factory.CreateDbContextAsync();
+        return await query(db);
+    }
+
+    /// <summary>A client authenticated as <paramref name="userId"/> with a valid X-CSRF-TOKEN default header.</summary>
+    public async Task<HttpClient> ClientForAsync(string userId)
+    {
+        var client = await CreateClientAsync(userId);
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", await GetCsrfTokenAsync(client));
+        return client;
+    }
+
+    /// <summary>A client authenticated as <paramref name="userId"/> without the antiforgery header.</summary>
+    public HttpClient RawClientFor(string userId) => CreateClientAsync(userId).GetAwaiter().GetResult();
+
     public void Dispose()
     {
         _factory.Dispose();

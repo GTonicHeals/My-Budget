@@ -213,8 +213,28 @@ public sealed class SharingService(
         if (share is null)
             return false;
 
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Revoking the budget share also ends a joint budget on this ledger with this member (any status), so the
+        // former partner keeps neither access nor notifications. An Active one sends the imported rows back first
+        // and tells the member, exactly like a leave.
+        var joint = await db.JointBudgets.FirstOrDefaultAsync(
+            j => j.LedgerUserId == requesterUserId && j.PartnerUserId == memberUserId, ct);
+        if (joint is not null)
+        {
+            if (joint.Status == JointBudgetStatus.Active)
+            {
+                await JointUnwind.SendBackAsync(db, joint, ct);
+                BudgetNotificationRows.AddJointEvent(db, memberUserId, requesterUserId, requesterUserId,
+                    BudgetNotificationKind.JointLeft, clock.GetUtcNow());
+            }
+            db.JointBudgets.Remove(joint);
+        }
+
         db.BudgetShares.Remove(share);
         await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        if (joint is not null)
+            logger.LogInformation("Joint budget {JointBudgetId} {Action}", joint.Id, "ended by budget revoke");
         return true;
     }
 

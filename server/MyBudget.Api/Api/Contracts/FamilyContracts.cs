@@ -21,6 +21,10 @@ public sealed record FamilyJoint(int Id, string Status, bool LedgerIsMine, strin
 /// <summary>A family member the caller can propose a joint budget to (display name or "Partner").</summary>
 public sealed record FamilyJointCandidate(string UserId, string Name);
 
+public sealed record JointProposeRequest(string PartnerUserId, bool UseMyBudget);
+public sealed record JointImportResponse(int Count);
+public sealed record JointImportTransactionsRequest(DateOnly Since);
+
 /// <summary>One family member and everything they can currently access (budget role, goals and debts).</summary>
 public sealed record FamilyMember(
     string MemberUserId, string MemberDisplay, BudgetRole? BudgetRole,

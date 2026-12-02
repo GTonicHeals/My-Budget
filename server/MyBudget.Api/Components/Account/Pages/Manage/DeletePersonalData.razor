@@ -8,6 +8,7 @@
 @inject SignInManager<AppUser> SignInManager
 @inject IdentityRedirectManager RedirectManager
 @inject ILogger<DeletePersonalData> Logger
+@inject MyBudget.Features.Sharing.Services.IJointBudgetService JointBudgets
 
 <PageTitle>Delete Personal Data</PageTitle>
 
@@ -74,6 +75,10 @@
             message = "Error: Incorrect password.";
             return;
         }
+
+        // End any joint budget first (imported rows go back to the partner), so the cascade delete never takes the
+        // partner's data with it.
+        await JointBudgets.EndForAccountDeletionAsync(user.Id);
 
         var result = await UserManager.DeleteAsync(user);
         if (!result.Succeeded)

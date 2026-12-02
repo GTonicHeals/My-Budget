@@ -119,7 +119,10 @@ public sealed class FamilyApiTests : IDisposable
         body.GetProperty("ownedDebts")[0].GetProperty("resourceId").GetInt32().Should().Be(debt);
         body.GetProperty("pending").GetArrayLength().Should().Be(0);
         body.GetProperty("joint").ValueKind.Should().Be(JsonValueKind.Null);
-        body.GetProperty("jointCandidates").GetArrayLength().Should().Be(0);
+        // A confirmed family member is a joint-budget candidate; only their display name is exposed.
+        var candidate = body.GetProperty("jointCandidates").EnumerateArray().Should().ContainSingle().Subject;
+        candidate.GetProperty("userId").GetString().Should().Be(m);
+        candidate.GetProperty("name").GetString().Should().Be("Mia");
         body.GetRawText().Should().NotContain("@", "the hub never exposes a family member's email");
 
         // The partner's own hub shows nobody (they have shared nothing out).

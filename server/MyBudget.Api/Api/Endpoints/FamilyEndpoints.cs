@@ -13,14 +13,16 @@ public static partial class ApiEndpoints
     {
         var family = api.MapGroup("/family");
 
-        // The whole hub for the signed-in owner. The joint budget block is empty until joint budgets are
-        // wired in (joint: null, jointCandidates: []).
-        family.MapGet("", async (ClaimsPrincipal user, ISharingService sharing, CancellationToken ct) =>
+        // The whole hub for the signed-in owner, including their joint budget (null when none) and the confirmed
+        // family partners they could propose one to.
+        family.MapGet("", async (ClaimsPrincipal user, ISharingService sharing, IJointBudgetService joint, CancellationToken ct) =>
         {
             var uid = UserId(user);
             var members = await sharing.GetMembersAsync(uid, ct);
             var pending = await sharing.GetPendingInvitesAsync(uid, ct);
             var owned = await sharing.GetOwnedResourcesAsync(uid, ct);
+            var state = await joint.GetStateAsync(uid, ct);
+            var candidates = await joint.GetCandidatesAsync(uid, ct);
 
             return Results.Ok(new FamilyState(
                 members.Select(m => new FamilyMember(
@@ -31,9 +33,12 @@ public static partial class ApiEndpoints
                 pending.Select(p => new FamilyPendingInvite(p.InvitationId, p.InviteeEmail, p.ResourceType, p.ExpiresAt)).ToList(),
                 owned.Where(r => r.ResourceType == ResourceType.SavingsAccount).Select(r => new FamilyResource(r.ResourceId, r.Name)).ToList(),
                 owned.Where(r => r.ResourceType == ResourceType.Debt).Select(r => new FamilyResource(r.ResourceId, r.Name)).ToList(),
-                Joint: null,
-                JointCandidates: []));
+                state is null ? null : new FamilyJoint(state.Id, state.Status.ToString(), state.LedgerIsMine, state.PartnerName,
+                    state.ProposedByMe, state.PersonalRecurringCount, state.PersonalTransactionCountThisMonth),
+                candidates.Select(c => new FamilyJointCandidate(c.UserId, c.Name)).ToList()));
         });
+
+        MapFamilyJoint(family);
 
         // Invite a family member to the whole budget (Editor by default; demote from the Members card later).
         family.MapPost("/invite", async (InviteRequest req, HttpContext http, ClaimsPrincipal user,
