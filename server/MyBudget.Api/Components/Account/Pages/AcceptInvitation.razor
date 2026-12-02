@@ -1,0 +1,89 @@
+@page "/Account/Invitations/Accept"
+
+@using System.Security.Claims
+@using MyBudget.Features.Sharing.Dtos
+@using MyBudget.Features.Sharing.Services
+
+@inject NavigationManager NavigationManager
+@inject ISharingService SharingSvc
+
+@* Landing page for the single-use link in the invitation email. The page runs statically (the Account
+   area opts out of interactive routing), so the work happens in OnInitializedAsync and a redirect or an
+   inline message is emitted on the same render pass.
+
+   Flow:
+     1. Read ?token=... from the query.
+     2. If the user isn't signed in, send them through /Account/Login with this same URL as the return
+        target, so the emailed link works whether or not they are signed in.
+     3. Otherwise call ISharingService.AcceptBudgetInvitationAsync, which inserts the BudgetShare row,
+        then redirect to /budgets?invitationAccepted=... (or ?invitationStatus=... for a failure) so the
+        user always lands somewhere useful. An unknown token has nowhere sensible to go: it shows a
+        message here instead. *@
+
+<PageTitle>Accept invitation</PageTitle>
+
+@if (_inlineMessage is { } msg)
+{
+    <h1>Couldn't accept the invitation</h1>
+    <p class="auth-subtitle">@msg</p>
+    <p><a href="/">Back to the dashboard</a></p>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "token")] public string? Token { get; set; }
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+
+    private string? _inlineMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Token))
+        {
+            _inlineMessage = "The link is missing its token. Open the invitation email again and try the link there.";
+            return;
+        }
+
+        // Anonymous user: bounce through login, then come right back here with the token intact.
+        if (HttpContext.User.Identity?.IsAuthenticated != true)
+        {
+            var returnUrl = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+            var loginUrl = NavigationManager.GetUriWithQueryParameters("Account/Login",
+                new Dictionary<string, object?> { ["ReturnUrl"] = "/" + returnUrl });
+            NavigationManager.NavigateTo(loginUrl, forceLoad: false);
+            return;
+        }
+
+        var userId = HttpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(userId))
+        {
+            _inlineMessage = "Your session is missing a user id. Try signing out and back in, then click the invitation link again.";
+            return;
+        }
+
+        var result = await SharingSvc.AcceptBudgetInvitationAsync(userId, Token);
+
+        var query = new Dictionary<string, object?>();
+        switch (result.Status)
+        {
+            case AcceptInvitationStatus.Accepted:
+                query["invitationAccepted"] = "the shared budget"; break;
+            case AcceptInvitationStatus.AlreadyMember:
+                query["invitationStatus"] = "alreadyMember"; break;
+            case AcceptInvitationStatus.AlreadyAccepted:
+                query["invitationStatus"] = "alreadyAccepted"; break;
+            case AcceptInvitationStatus.Expired:
+                query["invitationStatus"] = "expired"; break;
+            case AcceptInvitationStatus.Revoked:
+                query["invitationStatus"] = "revoked"; break;
+            case AcceptInvitationStatus.EmailMismatch:
+                query["invitationStatus"] = "emailMismatch"; break;
+            default:
+                _inlineMessage = "This invitation link isn't valid. Open the invitation email again and try the link there.";
+                return;
+        }
+
+        NavigationManager.NavigateTo(
+            NavigationManager.GetUriWithQueryParameters("/budgets", query),
+            forceLoad: true);
+    }
+}

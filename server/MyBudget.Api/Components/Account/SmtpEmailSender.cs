@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using MimeKit;
 using MyBudget.Data;
+using MyBudget.Features.Sharing.Services;
 
 namespace MyBudget.Components.Account
 {
@@ -14,7 +15,7 @@ namespace MyBudget.Components.Account
     /// Credentials belong in user-secrets or environment variables, never in <c>appsettings.json</c>.
     /// </summary>
     internal sealed class SmtpEmailSender(IOptions<EmailOptions> options, ILogger<SmtpEmailSender> logger)
-        : IEmailSender<AppUser>
+        : IEmailSender<AppUser>, IAppEmailSender
     {
         // 30 s gives a cold Gmail connection room to deliver its SMTP banner + STARTTLS handshake
         // even when the source IP is being rate-limited (a short timeout can trip on a slow banner
@@ -42,6 +43,11 @@ namespace MyBudget.Components.Account
             SendAsync(email, "Reset your password",
                 htmlBody: $"<p>Use the following code to reset your password:</p><p><b>{resetCode}</b></p>",
                 textBody: $"Use the following code to reset your password:\n\n{resetCode}");
+
+        // IAppEmailSender: the generic send used by non-Identity flows (budget invitations), over the same
+        // transport so credentials and the from-address stay in one place.
+        public Task SendAsync(string toEmail, string subject, string htmlBody, string textBody, CancellationToken ct = default) =>
+            SendAsync(toEmail, subject, htmlBody, textBody);
 
         private async Task SendAsync(string to, string subject, string htmlBody, string textBody)
         {
