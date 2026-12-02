@@ -58,7 +58,7 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
     }
 
     [Fact]
-    public async Task RunOnce_then_user_read_does_not_duplicate()
+    public async Task RunOnce_after_a_user_read_does_not_duplicate()
     {
         var cat = await SeedAsync("rg-dup");
         var svc = new RecurringTransactionService(fx, new FixedTimeProvider(Now));
@@ -70,6 +70,32 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
 
         await using var ctx = fx.NewContext();
         (await ctx.Transactions.CountAsync(t => t.UserId == "rg-dup")).Should().Be(3);
+    }
+
+    // Deterministic overlap: the background pass reads the due items, and just before it saves, a per-user
+    // read (the rival) generates and commits the same occurrences. The background pass hits the NextDueDate
+    // concurrency token, retries and finds nothing left, so each occurrence exists exactly once.
+    [Fact]
+    public async Task Background_pass_overlapping_a_user_read_does_not_duplicate()
+    {
+        const string user = "rg-overlap";
+        var cat = await SeedAsync(user);
+        var clock = new FixedTimeProvider(Now);
+        var plain = new RecurringTransactionService(fx, clock);
+        await plain.AddAsync(user, Weekly(cat, D(2027, 1, 17))); // due Jan 17, 24, 31
+
+        var rival = new RunRivalBeforeSave(() => plain.TryGenerateDueForUserAsync(user));
+        var generator = GeneratorOver(new InterceptingFactory(fx, rival), new ListLogger<RecurringTransactionGenerator>());
+
+        var createdByBackground = await generator.RunOnceAsync(default);
+
+        rival.Ran.Should().BeTrue("the user read must commit between the pass's read and its save");
+        rival.Result.Should().Be(3);
+        createdByBackground.Should().Be(0, "the background pass lost the race and its retry found nothing due");
+        await using var ctx = fx.NewContext();
+        var dates = await ctx.Transactions.Where(t => t.UserId == user).OrderBy(t => t.Date).Select(t => t.Date).ToListAsync();
+        dates.Should().Equal(D(2027, 1, 17), D(2027, 1, 24), D(2027, 1, 31));
+        (await ctx.RecurringTransactions.SingleAsync(r => r.UserId == user)).NextDueDate.Should().Be(D(2027, 2, 7));
     }
 
     [Fact]
@@ -142,6 +168,23 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
         using var real = new ApiTestHost(runBackgroundGenerator: true);
         real.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>()
             .Should().Contain(s => s is RecurringTransactionGenerator);
+    }
+
+    private sealed class RunRivalBeforeSave(Func<Task<int>> rival) : SaveChangesInterceptor
+    {
+        public bool Ran { get; private set; }
+        public int Result { get; private set; }
+
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            if (!Ran)
+            {
+                Ran = true;
+                Result = await rival();
+            }
+            return result;
+        }
     }
 
     private sealed class FailsOnceFactory(SqliteInMemoryFixture inner) : IDbContextFactory<AppDbContext>
