@@ -336,4 +336,81 @@ public sealed class AccountsApiTests : IDisposable
         var anon = await _host.CreateClientAsync(null);
         (await anon.GetAsync("/api/accounts")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
+
+    // ----- shared goals and debts, joint ledger -----
+
+    [Fact]
+    public async Task Shared_goals_are_listed_under_shared_and_shared_goals_and_debts_stay_out_of_net_worth()
+    {
+        var owner = await CsrfClientAsync("accs-owner");
+        var goal = await CreateGoalAsync(owner, "Joint trip");
+        await Deposit(owner, goal, 300m);
+        var debt = await CreateDebtAsync(owner, "Mortgage", 800m);
+        var member = await CsrfClientAsync("accs-member");
+        await SeedIncomeAsync("accs-member", 100_000);
+        var own = await CreateGoalAsync(member, "Mine");
+        await Deposit(member, own, 50m);
+        await _host.SeedAsync(db =>
+        {
+            db.SavingsAccountMembers.Add(new MyBudget.Features.Sharing.Domain.SavingsAccountMember
+            {
+                SavingsAccountId = goal, UserId = "accs-member",
+                Role = MyBudget.Features.Sharing.Domain.SavingsAccountRole.Viewer, GrantedAt = DateTimeOffset.UnixEpoch,
+            });
+            db.DebtMembers.Add(new MyBudget.Features.Sharing.Domain.DebtMember
+            {
+                DebtId = debt, UserId = "accs-member",
+                Role = MyBudget.Features.Sharing.Domain.DebtRole.Viewer, GrantedAt = DateTimeOffset.UnixEpoch,
+            });
+            return Task.CompletedTask;
+        });
+
+        var s = await AccountsAsync(member);
+
+        s.GetProperty("owned").EnumerateArray().Select(g => g.GetProperty("id").GetInt32()).Should().Equal(own);
+        var shared = s.GetProperty("shared").EnumerateArray().ToList();
+        shared.Should().ContainSingle().Which.GetProperty("id").GetInt32().Should().Be(goal);
+        shared[0].GetProperty("isOwned").GetBoolean().Should().BeFalse();
+        s.GetProperty("savingsTotalMinor").GetInt64().Should().Be(5_000);
+        s.GetProperty("debtTotalMinor").GetInt64().Should().Be(0);
+        s.GetProperty("netWorthMinor").GetInt64().Should().Be(105_000);
+        var o = await AccountsAsync(owner);
+        o.GetProperty("savingsTotalMinor").GetInt64().Should().Be(30_000);
+        o.GetProperty("debtTotalMinor").GetInt64().Should().Be(80_000);
+        o.GetProperty("shared").GetArrayLength().Should().Be(0);
+    }
+
+    private async Task<HttpClient> PartnerClientAsync(JointSeed.Joint j)
+    {
+        var client = await _host.CreateClientAsync(j.Partner);
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", await _host.GetCsrfTokenAsync(client));
+        return client;
+    }
+
+    [Fact]
+    public async Task A_joint_partner_sees_and_reconciles_the_joint_ledgers_checking()
+    {
+        var j = await JointSeed.SeedActiveAsync(_host, "accj");
+        await _host.SeedAsync(db =>
+        {
+            db.Transactions.Add(new Transaction
+            {
+                UserId = j.Ledger, CategoryId = j.SalaryId, AmountMinor = 100_000, Currency = "CAD",
+                Date = new DateOnly(2026, 11, 1), Type = TransactionType.Standard,
+            });
+            return Task.CompletedTask;
+        });
+        var partner = await PartnerClientAsync(j);
+
+        (await AccountsAsync(partner)).GetProperty("checkingMinor").GetInt64().Should().Be(100_000);
+
+        (await ReconcileAsync(partner, 1_050m)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await AccountsAsync(partner)).GetProperty("checkingMinor").GetInt64().Should().Be(105_000);
+        await using var db = await DbAsync();
+        var row = await db.Transactions.SingleAsync(t => t.Description == "System Reconciliation True-Up");
+        row.UserId.Should().Be(j.Ledger);
+        row.CreatedByUserId.Should().Be(j.Partner);
+        (await db.Transactions.AnyAsync(t => t.UserId == j.Partner)).Should().BeFalse("nothing lands in the partner's personal ledger");
+    }
 }

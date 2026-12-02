@@ -36,14 +36,19 @@ public static partial class ApiEndpoints
             var uid = UserId(user);
             var active = await svc.GetDebtsAsync(uid, ct);
             var archived = await svc.GetArchivedDebtsAsync(uid, ct);
-            return Results.Ok(new DebtStateResponse(active.Select(ToResponse).ToList(), [], archived.Select(ToResponse).ToList()));
+            // Debts shared with the caller are listed apart from their own, which keeps them out of the
+            // "total owed (yours)" figure. Archived shared debts stay with their owner's list.
+            return Results.Ok(new DebtStateResponse(
+                active.Where(d => d.IsOwned).Select(ToResponse).ToList(),
+                active.Where(d => !d.IsOwned).Select(ToResponse).ToList(),
+                archived.Where(d => d.IsOwned).Select(ToResponse).ToList()));
         });
 
-        // A debt's payment history, newest first. A debt that isn't the caller's is 404.
+        // A debt's payment history, newest first, for its owner or a member. Anyone else gets 404.
         debts.MapGet("/{id:int}/payments", async (int id, ClaimsPrincipal user, DebtService svc, CancellationToken ct) =>
         {
             var uid = UserId(user);
-            if (!await svc.OwnsDebtAsync(uid, id, ct))
+            if (!await svc.HasAccessAsync(uid, id, ct))
                 return Results.NotFound();
             var rows = await svc.GetPaymentsAsync(uid, id, ct);
             return Results.Ok(rows.Select(p => new DebtPaymentResponse(p.Id, p.AmountMinor, p.Date, p.Source.ToString(), p.Note)).ToList());
@@ -67,7 +72,8 @@ public static partial class ApiEndpoints
                 : Results.NotFound();
         }).AddEndpointFilter<AntiforgeryFilter>();
 
-        // Record a manual payment, clamped to the balance. A cleared, foreign or missing debt is a generic 400.
+        // Record a manual payment, clamped to the balance. The owner or an Editor member may pay; a cleared,
+        // read-only, foreign or missing debt is a generic 400 that doesn't say which.
         debts.MapPost("/{id:int}/pay", async (int id, PayDebtRequest req, ClaimsPrincipal user, DebtService svc, CancellationToken ct) =>
         {
             if (req.Amount <= 0)
@@ -83,7 +89,7 @@ public static partial class ApiEndpoints
                 : BadInput("Couldn't record that — the debt may be cleared or unavailable.");
         }).AddEndpointFilter<AntiforgeryFilter>();
 
-        // Correct a manual payment in place. A system row or a foreign payment is a generic 400.
+        // Correct a manual payment in place (owner or Editor member). A system row, a read-only or a foreign payment is a generic 400.
         debts.MapPut("/payments/{id:int}", async (int id, UpdateDebtPaymentRequest req,
             ClaimsPrincipal user, DebtService svc, CancellationToken ct) =>
         {

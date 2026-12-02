@@ -4,6 +4,7 @@ using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Debts.Domain;
 using MyBudget.Features.Debts.Dtos;
 using MyBudget.Features.Debts.Services;
+using MyBudget.Features.Sharing.Domain;
 using MyBudget.Tests.Infrastructure;
 
 namespace MyBudget.Tests.Debts;
@@ -182,5 +183,144 @@ public class DebtServiceTests(SqliteInMemoryFixture fx) : IClassFixture<SqliteIn
 
         (await svc.RestoreDebtAsync(user, debt.Id)).Should().BeTrue();
         (await svc.GetDebtsAsync(user)).Should().ContainSingle();
+    }
+
+    // ----- Shared debts (family members) -----
+
+    private async Task<(string Owner, string Member, int DebtId)> SeedSharedDebtAsync(DebtRole? role)
+    {
+        var id = Guid.NewGuid().ToString("N")[..8];
+        var (owner, member) = ($"dbt-so-{id}", $"dbt-sm-{id}");
+        await SeedUserAsync(owner);
+        await SeedUserAsync(member);
+        var debt = await NewService().CreateDebtAsync(owner, new DebtInput("Mortgage", 1_000m));
+        if (role is { } r)
+        {
+            await using var ctx = fx.NewContext();
+            ctx.DebtMembers.Add(new MyBudget.Features.Sharing.Domain.DebtMember { DebtId = debt.Id, UserId = member, Role = r, GrantedAt = Now });
+            await ctx.SaveChangesAsync();
+        }
+        return (owner, member, debt.Id);
+    }
+
+    [Fact]
+    public async Task Shared_debt_is_visible_to_a_member_flagged_not_owned_with_its_history()
+    {
+        var (owner, member, debtId) = await SeedSharedDebtAsync(DebtRole.Viewer);
+        var svc = NewService();
+        await svc.RecordPaymentAsync(owner, debtId, 100m, Today);
+
+        var seen = (await svc.GetDebtsAsync(member)).Should().ContainSingle(d => d.Debt.Id == debtId).Subject;
+        seen.IsOwned.Should().BeFalse();
+        (await svc.HasAccessAsync(member, debtId)).Should().BeTrue();
+        (await svc.GetPaymentsAsync(member, debtId)).Should().ContainSingle();
+        (await svc.GetDebtsAsync(owner)).Single(d => d.Debt.Id == debtId).IsOwned.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task An_editor_pays_a_shared_debt_and_the_mirror_row_goes_in_their_own_ledger()
+    {
+        var (owner, member, debtId) = await SeedSharedDebtAsync(DebtRole.Editor);
+        var svc = NewService();
+
+        (await svc.RecordPaymentAsync(member, debtId, 250m, Today)).Should().BeTrue();
+
+        await using var ctx = fx.NewContext();
+        (await ctx.Debts.SingleAsync(d => d.Id == debtId)).CurrentBalanceMinor.Should().Be(75_000);
+        (await ctx.DebtPayments.SingleAsync(p => p.DebtId == debtId)).UserId.Should().Be(member);
+        (await ctx.Transactions.CountAsync(t => t.UserId == member && t.Type == TransactionType.Transfer)).Should().Be(1);
+        (await ctx.Transactions.AnyAsync(t => t.UserId == owner)).Should().BeFalse();
+        await AssertBalanceIsOriginalMinusPaymentsAsync(debtId);
+    }
+
+    [Fact]
+    public async Task An_editor_may_correct_any_manual_payment_but_not_reconcile_rename_or_archive()
+    {
+        var (owner, member, debtId) = await SeedSharedDebtAsync(DebtRole.Editor);
+        var svc = NewService();
+        await svc.RecordPaymentAsync(owner, debtId, 100m, Today);
+        int ownersPayment;
+        await using (var ctx = fx.NewContext())
+            ownersPayment = (await ctx.DebtPayments.SingleAsync(p => p.DebtId == debtId)).Id;
+
+        (await svc.UpdatePaymentAsync(member, ownersPayment, 150m, Today)).Should().BeTrue();
+
+        await using var verify = fx.NewContext();
+        (await verify.Debts.SingleAsync(d => d.Id == debtId)).CurrentBalanceMinor.Should().Be(85_000);
+        (await svc.ReconcileAsync(member, debtId, 1m, Today)).Should().BeFalse();
+        (await svc.UpdateDebtAsync(member, debtId, new DebtInput("Hacked", 1m))).Should().BeFalse();
+        (await svc.ArchiveDebtAsync(member, debtId)).Should().BeFalse();
+        await using var after = fx.NewContext();
+        (await after.Debts.SingleAsync(d => d.Id == debtId)).Name.Should().Be("Mortgage");
+        await AssertBalanceIsOriginalMinusPaymentsAsync(debtId);
+    }
+
+    [Fact]
+    public async Task A_viewer_can_read_but_cannot_pay_or_edit_and_nothing_changes()
+    {
+        var (owner, member, debtId) = await SeedSharedDebtAsync(DebtRole.Viewer);
+        var svc = NewService();
+        await svc.RecordPaymentAsync(owner, debtId, 100m, Today);
+        int paymentId;
+        await using (var ctx = fx.NewContext())
+            paymentId = (await ctx.DebtPayments.SingleAsync(p => p.DebtId == debtId)).Id;
+
+        (await svc.RecordPaymentAsync(member, debtId, 50m, Today)).Should().BeFalse();
+        (await svc.UpdatePaymentAsync(member, paymentId, 5m, Today)).Should().BeFalse();
+
+        await using var verify = fx.NewContext();
+        (await verify.Debts.SingleAsync(d => d.Id == debtId)).CurrentBalanceMinor.Should().Be(90_000);
+        (await verify.DebtPayments.CountAsync(p => p.DebtId == debtId)).Should().Be(1);
+        (await verify.Transactions.AnyAsync(t => t.UserId == member)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_stranger_sees_and_changes_nothing_on_a_debt_nobody_shared_with_them()
+    {
+        var (owner, _, debtId) = await SeedSharedDebtAsync(role: null);
+        var stranger = "dbt-stranger-" + Guid.NewGuid().ToString("N")[..6];
+        await SeedUserAsync(stranger);
+        var svc = NewService();
+        await svc.RecordPaymentAsync(owner, debtId, 100m, Today);
+        int paymentId;
+        await using (var ctx = fx.NewContext())
+            paymentId = (await ctx.DebtPayments.SingleAsync(p => p.DebtId == debtId)).Id;
+
+        (await svc.HasAccessAsync(stranger, debtId)).Should().BeFalse();
+        (await svc.IsArchivedAsync(stranger, debtId)).Should().BeFalse();
+        (await svc.RecordPaymentAsync(stranger, debtId, 50m, Today)).Should().BeFalse();
+        (await svc.UpdatePaymentAsync(stranger, paymentId, 5m, Today)).Should().BeFalse();
+
+        await using var verify = fx.NewContext();
+        (await verify.Debts.SingleAsync(d => d.Id == debtId)).CurrentBalanceMinor.Should().Be(90_000);
+    }
+
+    [Fact]
+    public async Task Revoking_a_member_takes_effect_on_the_next_call()
+    {
+        var (_, member, debtId) = await SeedSharedDebtAsync(DebtRole.Editor);
+        var svc = NewService();
+        (await svc.RecordPaymentAsync(member, debtId, 10m, Today)).Should().BeTrue();
+
+        await using (var ctx = fx.NewContext())
+        {
+            ctx.DebtMembers.RemoveRange(ctx.DebtMembers.Where(m => m.DebtId == debtId));
+            await ctx.SaveChangesAsync();
+        }
+
+        (await svc.HasAccessAsync(member, debtId)).Should().BeFalse();
+        (await svc.GetDebtsAsync(member)).Should().BeEmpty();
+        (await svc.GetPaymentsAsync(member, debtId)).Should().BeEmpty();
+        (await svc.RecordPaymentAsync(member, debtId, 10m, Today)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_shared_debt_forecast_counts_every_family_members_recurring_allocation()
+    {
+        var (owner, member, debtId) = await SeedSharedDebtAsync(DebtRole.Editor);
+        await AddDebtAllocationAsync(member, debtId, 10_000, RecurrenceFrequency.Monthly);
+
+        (await NewService().GetDebtsAsync(owner)).Single(d => d.Debt.Id == debtId)
+            .EstimatedPayoffDate.Should().NotBeNull();
     }
 }

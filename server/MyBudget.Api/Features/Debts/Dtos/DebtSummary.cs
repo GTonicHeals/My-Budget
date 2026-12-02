@@ -8,7 +8,7 @@ public enum DebtMilestone { None, Quarter, Half, ThreeQuarter, Complete }
 /// <summary>A debt plus the derived payoff figures used by the UI.</summary>
 public sealed record DebtSummary(Debt Debt)
 {
-    /// <summary>True when the requesting user owns the debt. Always true until sharing exists.</summary>
+    /// <summary>True when the requesting user owns the debt; false for one shared with them, which stays out of net-worth totals.</summary>
     public bool IsOwned { get; init; } = true;
 
     /// <summary>

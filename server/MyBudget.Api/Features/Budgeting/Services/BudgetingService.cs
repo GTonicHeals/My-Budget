@@ -415,7 +415,8 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
     /// <summary>
     /// Net cash moved from Checking into savings goals, signed (positive = net outflow from Checking).
     /// Only <see cref="SavingsContributionSource.IncomeAllocation"/> rows count: the user deliberately routed
-    /// income (or Checking) into a goal. Everything else is excluded: a manual deposit is treated as external
+    /// income (or Checking) into a goal. Each row counts against the Checking of <c>LedgerUserId ?? UserId</c>, so
+    /// a joint partner's allocation draws the joint ledger's Checking, not their own. Everything else is excluded: a manual deposit is treated as external
     /// money, a paycheck allocation never sat in Checking (the recurring generator already reduced the income
     /// row), and a goal-to-goal transfer or reconcile has no Checking-side effect.
     /// </summary>
@@ -424,7 +425,7 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
 
         return await db.SavingsContributions
-            .Where(c => c.UserId == userId && c.Source == SavingsContributionSource.IncomeAllocation)
+            .Where(c => (c.LedgerUserId ?? c.UserId) == userId && c.Source == SavingsContributionSource.IncomeAllocation)
             .SumAsync(c => (long?)c.AmountMinor, ct) ?? 0L;
     }
 

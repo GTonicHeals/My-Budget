@@ -8,6 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Debts.Domain;
+using MyBudget.Features.Sharing.Domain;
 using MyBudget.Tests.Infrastructure;
 
 namespace MyBudget.Tests.Api;
@@ -677,5 +678,145 @@ public sealed class DebtApiTests : IDisposable
             }
             return result;
         }
+    }
+
+    // ----- shared debts (family members) -----
+
+    private async Task ShareDebtAsync(int debt, string member, DebtRole role) =>
+        await _host.SeedAsync(db =>
+        {
+            db.DebtMembers.Add(new MyBudget.Features.Sharing.Domain.DebtMember
+            {
+                DebtId = debt, UserId = member, Role = role, GrantedAt = DateTimeOffset.UnixEpoch,
+            });
+            return Task.CompletedTask;
+        });
+
+    [Fact]
+    public async Task A_shared_debt_is_listed_under_shared_for_the_member_and_archived_shared_debts_stay_with_the_owner()
+    {
+        var owner = await CsrfClientAsync("dsh-owner");
+        var shared = await CreateDebtAsync(owner, "Mortgage", 1_000m);
+        var archived = await CreateDebtAsync(owner, "Old", 50m);
+        await owner.PostAsync($"/api/debts/{archived}/archive", null);
+        var member = await CsrfClientAsync("dsh-member");
+        var own = await CreateDebtAsync(member, "Mine", 10m);
+        await ShareDebtAsync(shared, "dsh-member", DebtRole.Viewer);
+        await ShareDebtAsync(archived, "dsh-member", DebtRole.Viewer);
+
+        var state = await StateAsync(member);
+
+        state.GetProperty("owned").EnumerateArray().Select(d => d.GetProperty("id").GetInt32()).Should().Equal(own);
+        var sharedRows = state.GetProperty("shared").EnumerateArray().ToList();
+        sharedRows.Should().ContainSingle().Which.GetProperty("isOwned").GetBoolean().Should().BeFalse();
+        sharedRows[0].GetProperty("id").GetInt32().Should().Be(shared);
+        state.GetProperty("archived").GetArrayLength().Should().Be(0);
+        var ownerState = await StateAsync(owner);
+        ownerState.GetProperty("shared").GetArrayLength().Should().Be(0);
+        ownerState.GetProperty("owned").EnumerateArray().Single().GetProperty("isOwned").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task An_Editor_pays_and_corrects_payments_on_a_shared_debt_but_cannot_rename_reconcile_or_archive()
+    {
+        var owner = await CsrfClientAsync("de-owner");
+        var debt = await CreateDebtAsync(owner, "Mortgage", 1_000m);
+        (await Pay(owner, debt, 100m)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var editor = await CsrfClientAsync("de-editor");
+        await ShareDebtAsync(debt, "de-editor", DebtRole.Editor);
+
+        (await Pay(editor, debt, 50m)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        var payments = await editor.GetFromJsonAsync<JsonElement>($"/api/debts/{debt}/payments");
+        payments.GetArrayLength().Should().Be(2);
+        var ownersPayment = payments.EnumerateArray().Single(p => p.GetProperty("amountMinor").GetInt64() == 10_000).GetProperty("id").GetInt32();
+        (await editor.PutAsJsonAsync($"/api/debts/payments/{ownersPayment}", new { amount = 200m, date = "2026-11-12", note = "fix" }))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await DebtAsync(owner, debt)).GetProperty("balanceMinor").GetInt64().Should().Be(75_000);
+        (await editor.PutAsJsonAsync($"/api/debts/{debt}", new { name = "Hacked", originalPrincipal = 1m, currentBalance = (decimal?)null }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await editor.PostAsJsonAsync($"/api/debts/{debt}/reconcile", new { actualBalance = 1m, date = "2026-11-12" }))
+            .StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await editor.PostAsync($"/api/debts/{debt}/archive", null)).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        await using var db = await DbAsync();
+        (await db.Debts.SingleAsync(d => d.Id == debt)).Name.Should().Be("Mortgage");
+        (await db.Transactions.CountAsync(t => t.UserId == "de-editor" && t.Type == TransactionType.Transfer)).Should().Be(1);
+        (await db.Transactions.CountAsync(t => t.UserId == "de-owner" && t.Type == TransactionType.Transfer)).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_Viewer_reads_the_payment_history_but_cannot_pay_or_edit_and_nothing_changes()
+    {
+        var owner = await CsrfClientAsync("dv-owner");
+        var debt = await CreateDebtAsync(owner, "Mortgage", 1_000m);
+        await Pay(owner, debt, 100m);
+        var payment = (await owner.GetFromJsonAsync<JsonElement>($"/api/debts/{debt}/payments"))
+            .EnumerateArray().Single().GetProperty("id").GetInt32();
+        var viewer = await CsrfClientAsync("dv-viewer");
+        await ShareDebtAsync(debt, "dv-viewer", DebtRole.Viewer);
+
+        (await viewer.GetAsync($"/api/debts/{debt}/payments")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Pay(viewer, debt, 10m)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await viewer.PutAsJsonAsync($"/api/debts/payments/{payment}", new { amount = 5m, date = "2026-11-12", note = (string?)null }))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        (await DebtAsync(owner, debt)).GetProperty("balanceMinor").GetInt64().Should().Be(90_000);
+        await using var db = await DbAsync();
+        (await db.DebtPayments.CountAsync(p => p.DebtId == debt)).Should().Be(1);
+        (await db.Transactions.AnyAsync(t => t.UserId == "dv-viewer")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_stranger_gets_404_on_a_shared_debts_history_and_cannot_pay_it()
+    {
+        var owner = await CsrfClientAsync("dst-owner");
+        var debt = await CreateDebtAsync(owner, "Mortgage", 1_000m);
+        var member = await CsrfClientAsync("dst-member");
+        await ShareDebtAsync(debt, "dst-member", DebtRole.Editor);
+        var stranger = await CsrfClientAsync("dst-stranger");
+
+        (await stranger.GetAsync($"/api/debts/{debt}/payments")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Pay(stranger, debt, 10m)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var state = await StateAsync(stranger);
+        state.GetProperty("shared").GetArrayLength().Should().Be(0);
+        (await member.GetAsync($"/api/debts/{debt}/payments")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await DebtAsync(owner, debt)).GetProperty("balanceMinor").GetInt64().Should().Be(100_000);
+    }
+
+    [Fact]
+    public async Task A_member_revoked_mid_session_gets_404_on_the_next_read_and_cannot_pay()
+    {
+        var owner = await CsrfClientAsync("dr-owner");
+        var debt = await CreateDebtAsync(owner, "Mortgage", 1_000m);
+        var member = await CsrfClientAsync("dr-member");
+        await ShareDebtAsync(debt, "dr-member", DebtRole.Editor);
+        (await Pay(member, debt, 10m)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        await _host.SeedAsync(db =>
+        {
+            db.DebtMembers.RemoveRange(db.DebtMembers.Where(m => m.DebtId == debt));
+            return Task.CompletedTask;
+        });
+
+        (await member.GetAsync($"/api/debts/{debt}/payments")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await Pay(member, debt, 10m)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await StateAsync(member)).GetProperty("shared").GetArrayLength().Should().Be(0);
+        (await DebtAsync(owner, debt)).GetProperty("balanceMinor").GetInt64().Should().Be(99_000);
+    }
+
+    [Fact]
+    public async Task A_shared_debt_forecast_counts_the_members_recurring_allocation_but_not_a_strangers()
+    {
+        var owner = await CsrfClientAsync("df-owner");
+        var debt = await CreateDebtAsync(owner, "Mortgage", 1_000m);
+        await CsrfClientAsync("df-member");
+        await CsrfClientAsync("df-stranger");
+        await ShareDebtAsync(debt, "df-member", DebtRole.Editor);
+
+        await AddAllocationAsync("df-stranger", debt, 10_000, RecurrenceFrequency.Monthly);
+        (await DebtAsync(owner, debt)).GetProperty("estimatedPayoffDate").ValueKind.Should().Be(JsonValueKind.Null);
+
+        await AddAllocationAsync("df-member", debt, 10_000, RecurrenceFrequency.Monthly);
+        (await DebtAsync(owner, debt)).GetProperty("estimatedPayoffDate").ValueKind.Should().Be(JsonValueKind.String);
     }
 }
