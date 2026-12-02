@@ -71,6 +71,13 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
         return await db.Debts.AnyAsync(d => d.Id == id && d.UserId == userId, ct);
     }
 
+    /// <summary>True when the caller owns an archived debt with this id.</summary>
+    public async Task<bool> IsArchivedAsync(string userId, int id, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await db.Debts.AnyAsync(d => d.Id == id && d.UserId == userId && d.IsArchived, ct);
+    }
+
     /// <summary>The debt's payments, newest first; empty when the debt is missing or isn't the caller's.</summary>
     public async Task<List<DebtPayment>> GetPaymentsAsync(string userId, int debtId, CancellationToken ct = default)
     {
@@ -96,7 +103,7 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
             UserId = userId,
             Name = input.Name.Trim(),
             OriginalPrincipalMinor = principal,
-            CurrentBalanceMinor = Math.Clamp(balance, 0, Math.Max(principal, balance < 0 ? 0 : balance)),
+            CurrentBalanceMinor = Math.Clamp(balance, 0, principal == 0 ? Math.Max(balance, 0) : principal),
             Currency = input.Currency,
             CreatedAt = clock.GetUtcNow(),
         };
@@ -141,7 +148,7 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
     /// <summary>
     /// Records a manual payment and mirrors it into the budgeting ledger. The payment is clamped to the remaining
     /// balance (a debt cannot be overpaid below zero) and the whole change commits atomically. Returns false when
-    /// the amount is non-positive, the debt isn't the caller's, or it is already paid off.
+    /// the amount is non-positive, the debt isn't the caller's, it is archived, or it is already paid off.
     /// </summary>
     public async Task<bool> RecordPaymentAsync(
         string userId, int debtId, decimal amount, DateOnly date, string? note = null, CancellationToken ct = default)
@@ -151,7 +158,7 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var debt = await db.Debts.FirstOrDefaultAsync(d => d.Id == debtId && d.UserId == userId, ct);
-        if (debt is null || debt.CurrentBalanceMinor <= 0)
+        if (debt is null || debt.IsArchived || debt.CurrentBalanceMinor <= 0)
             return false;
 
         var payMinor = Math.Min(Money.ToMinor(amount), debt.CurrentBalanceMinor);

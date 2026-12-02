@@ -74,6 +74,8 @@ public static partial class ApiEndpoints
                 return BadInput("Enter a positive amount.");
             if (!TryMinor(req.Amount, out var rejected))
                 return rejected!;
+            if (await svc.IsArchivedAsync(UserId(user), id, ct))
+                return BadInput("This debt is archived. Restore it before paying.");
             return await svc.RecordPaymentAsync(UserId(user), id, req.Amount, req.Date, req.Note, ct)
                 ? Results.NoContent()
                 : BadInput("Couldn't record that — the debt may be cleared or unavailable.");

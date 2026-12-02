@@ -326,6 +326,61 @@ public sealed class DebtApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Create_with_a_balance_above_the_principal_clamps_to_the_principal()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var id = await CreateDebtAsync(client, "Loan", 400m, 500m);
+
+        var d = await DebtAsync(client, id);
+        d.GetProperty("balanceMinor").GetInt64().Should().Be(40_000);
+        d.GetProperty("progress").GetDouble().Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Pay_archived_debt_is_400_and_changes_nothing()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var id = await CreateDebtAsync(client, "Loan", 100m);
+        await client.PostAsync($"/api/debts/{id}/archive", null);
+
+        var res = await Pay(client, id, 10m);
+
+        res.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await DetailAsync(res)).Should().Be("This debt is archived. Restore it before paying.");
+        (await DebtAsync(client, id)).GetProperty("balanceMinor").GetInt64().Should().Be(10_000);
+        (await PaymentsAsync(client, id)).GetArrayLength().Should().Be(0);
+        await using var db = await DbAsync();
+        (await db.Transactions.CountAsync(t => t.UserId == "user-a")).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Edit_payment_on_an_archived_debt_still_works()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var id = await CreateDebtAsync(client, "Loan", 100m);
+        await Pay(client, id, 10m);
+        var pay = await FirstPaymentIdAsync(client, id);
+        await client.PostAsync($"/api/debts/{id}/archive", null);
+
+        (await client.PutAsJsonAsync($"/api/debts/payments/{pay}", new { amount = 20m, date = "2026-11-12", note = (string?)null }))
+            .StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        (await DebtAsync(client, id)).GetProperty("balanceMinor").GetInt64().Should().Be(8_000);
+        await AssertBalanceIsOriginalMinusPaymentsAsync(id);
+    }
+
+    [Fact]
+    public async Task Another_users_recurring_allocation_does_not_forecast_my_debt()
+    {
+        var client = await CsrfClientAsync("user-a");
+        await CsrfClientAsync("user-b");
+        var id = await CreateDebtAsync(client, "Loan", 1_000m);
+        await AddAllocationAsync("user-b", id, 10_000, RecurrenceFrequency.Monthly);
+
+        (await DebtAsync(client, id)).GetProperty("estimatedPayoffDate").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task Original_zero_has_no_progress_and_no_crash()
     {
         var client = await CsrfClientAsync("user-a");
