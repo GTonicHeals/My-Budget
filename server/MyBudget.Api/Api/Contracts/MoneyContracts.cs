@@ -36,3 +36,24 @@ public enum TransferSourceKind { Checking, Savings }
 /// <summary>Move funds from Checking or from a goal into a goal. <c>FromAccountId</c> is ignored for Checking.</summary>
 public sealed record SavingsTransferRequest(
     TransferSourceKind SourceKind, int FromAccountId, int ToAccountId, decimal Amount, string? Memo);
+
+/// <summary>One debt with its derived payoff figures. <c>Milestone</c> is the enum name; <c>EstimatedPayoffDate</c> is null without recurring payments.</summary>
+public sealed record DebtResponse(
+    int Id, string Name, long BalanceMinor, long OriginalMinor, long PaidOffMinor, double? Progress,
+    bool IsPaidOff, string Milestone, DateOnly? EstimatedPayoffDate, bool IsOwned, bool IsArchived, string Currency);
+
+/// <summary>One row of a debt's payment history. <c>Source</c> is the enum name (Manual, Paycheck, Reconciliation).</summary>
+public sealed record DebtPaymentResponse(int Id, long AmountMinor, DateOnly Date, string Source, string? Note);
+
+/// <summary>The whole Debts page. <c>Shared</c> is empty until sharing exists.</summary>
+public sealed record DebtStateResponse(
+    IReadOnlyList<DebtResponse> Owned, IReadOnlyList<DebtResponse> Shared, IReadOnlyList<DebtResponse> Archived);
+
+/// <summary>Create or edit a debt. A null <c>CurrentBalance</c> starts at (create) or keeps (edit) the balance.</summary>
+public sealed record SaveDebtRequest(string? Name, decimal OriginalPrincipal, decimal? CurrentBalance);
+
+/// <summary>Record a manual payment (clamped to the remaining balance).</summary>
+public sealed record PayDebtRequest(decimal Amount, DateOnly Date, string? Note);
+
+/// <summary>Edit an existing manual payment.</summary>
+public sealed record UpdateDebtPaymentRequest(decimal Amount, DateOnly Date, string? Note);

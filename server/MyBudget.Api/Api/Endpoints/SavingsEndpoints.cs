@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Microsoft.EntityFrameworkCore;
 using MyBudget.Common;
 using MyBudget.Features.Savings.Dtos;
 using MyBudget.Features.Savings.Services;
@@ -142,21 +141,5 @@ public static partial class ApiEndpoints
                 return BadInput(ex.Message);
             }
         }).AddEndpointFilter<AntiforgeryFilter>();
-    }
-}
-
-/// <summary>Maps a lost balance race (<see cref="DbUpdateConcurrencyException"/>) to 409 ProblemDetails.</summary>
-internal sealed class BalanceConflictFilter : IEndpointFilter
-{
-    public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
-    {
-        try
-        {
-            return await next(context);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            return Results.Problem(detail: "That balance just changed. Please try again.", statusCode: StatusCodes.Status409Conflict);
-        }
     }
 }
