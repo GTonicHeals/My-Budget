@@ -140,6 +140,39 @@ public class SchemaTests
         Assert.Null(after.DebtId);
     }
     [Fact]
+    public async Task Goal_and_debt_balance_are_concurrency_tokens()
+    {
+        using var db = new SqliteInMemoryFixture();
+        int goalId, debtId;
+        await using (var ctx = db.NewContext())
+        {
+            ctx.Users.Add(new AppUser { Id = "u1", UserName = "u1" });
+            var goal = new SavingsAccount { UserId = "u1", Name = "Trip", CurrentBalanceMinor = 100 };
+            var debt = new Debt { UserId = "u1", Name = "Card", OriginalPrincipalMinor = 900, CurrentBalanceMinor = 900 };
+            ctx.SavingsAccounts.Add(goal);
+            ctx.Debts.Add(debt);
+            await ctx.SaveChangesAsync();
+            goalId = goal.Id;
+            debtId = debt.Id;
+        }
+
+        await using var a = db.NewContext();
+        await using var b = db.NewContext();
+        var goalA = await a.SavingsAccounts.SingleAsync(g => g.Id == goalId);
+        var goalB = await b.SavingsAccounts.SingleAsync(g => g.Id == goalId);
+        goalA.CurrentBalanceMinor += 50;
+        goalB.CurrentBalanceMinor += 70;
+        await a.SaveChangesAsync();
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => b.SaveChangesAsync());
+
+        var debtA = await a.Debts.SingleAsync(d => d.Id == debtId);
+        var debtB = await b.Debts.SingleAsync(d => d.Id == debtId);
+        debtA.CurrentBalanceMinor -= 100;
+        debtB.CurrentBalanceMinor -= 200;
+        await a.SaveChangesAsync();
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => b.SaveChangesAsync());
+    }
+    [Fact]
     public async Task Amounts_round_trip_as_minor_units()
     {
         using var db = new SqliteInMemoryFixture();
@@ -158,4 +191,3 @@ public class SchemaTests
         Assert.Equal("CAD", tx.Currency);
     }
 }
-

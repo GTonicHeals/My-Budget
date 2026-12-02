@@ -574,6 +574,7 @@ namespace MyBudget.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<long>("CurrentBalanceMinor")
+                        .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsArchived")
@@ -649,6 +650,7 @@ namespace MyBudget.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<long>("CurrentBalanceMinor")
+                        .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsArchived")

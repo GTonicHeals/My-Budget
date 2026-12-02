@@ -11,7 +11,7 @@ using MyBudget.Data;
 namespace MyBudget.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261202143644_AddSavingsAndDebts")]
+    [Migration("20261202143918_AddSavingsAndDebts")]
     partial class AddSavingsAndDebts
     {
         /// <inheritdoc />
@@ -577,6 +577,7 @@ namespace MyBudget.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<long>("CurrentBalanceMinor")
+                        .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsArchived")
@@ -652,6 +653,7 @@ namespace MyBudget.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<long>("CurrentBalanceMinor")
+                        .IsConcurrencyToken()
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsArchived")

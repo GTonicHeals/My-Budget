@@ -77,7 +77,7 @@ public class RecurringTransaction
         return Math.Clamp(allocation, 0, incomeMinor);
     }
 
-    /// <summary>Returns the date one  cadence step after <paramref name="date"/>.</summary>
+    /// <summary>Returns the date one cadence step after <paramref name="date"/>.</summary>
     public static DateOnly Advance(DateOnly date, RecurrenceFrequency frequency) => frequency switch
     {
         RecurrenceFrequency.Weekly => date.AddDays(7),
@@ -103,4 +103,3 @@ public class RecurringTransaction
         return next;
     }
 }
-

@@ -68,6 +68,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         {
             e.HasIndex(x => new { x.UserId, x.IsArchived });
             e.Property(x => x.Name).HasMaxLength(100);
+            // Running total updated read-modify-write; a stale writer fails its UPDATE instead of losing an update.
+            e.Property(x => x.CurrentBalanceMinor).IsConcurrencyToken();
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -82,6 +84,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         {
             e.HasIndex(x => new { x.UserId, x.IsArchived });
             e.Property(x => x.Name).HasMaxLength(100);
+            // Running total updated read-modify-write; a stale writer fails its UPDATE instead of losing an update.
+            e.Property(x => x.CurrentBalanceMinor).IsConcurrencyToken();
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -114,4 +118,3 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
         });
     }
 }
-
