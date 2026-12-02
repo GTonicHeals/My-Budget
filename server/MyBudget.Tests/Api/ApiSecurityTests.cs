@@ -86,4 +86,47 @@ public sealed class CookiePolicyTests
         cookie.Should().Contain(".AspNetCore.Antiforgery.MyBudget");
         cookie.Should().NotContainEquivalentOf("secure");
     }
+
+    [Fact]
+    public async Task Cookies_default_to_secure_in_production_when_unset()
+    {
+        using var host = new ApiTestHost(environment: "Production");
+        var client = await host.CreateClientAsync("user-a", https: true);
+
+        var res = await client.GetAsync("/api/antiforgery/token");
+
+        var cookie = string.Join(", ", res.Headers.GetValues("Set-Cookie"));
+        cookie.Should().Contain("__Host-MyBudgetAntiforgery");
+        cookie.Should().ContainEquivalentOf("secure");
+    }
+}
+
+public sealed class ForwardedHeadersTests
+{
+    [Fact]
+    public async Task Production_login_page_behind_a_tls_proxy_renders_with_a_secure_antiforgery_cookie()
+    {
+        using var host = new ApiTestHost(useTestAuth: false, createSchema: true, environment: "Production");
+        var client = await host.CreateClientAsync(null);
+        client.DefaultRequestHeaders.Add("X-Forwarded-Proto", "https");
+
+        var res = await client.GetAsync("/Account/Login");
+
+        res.StatusCode.Should().Be(System.Net.HttpStatusCode.OK);
+        var cookie = string.Join(", ", res.Headers.GetValues("Set-Cookie"));
+        cookie.Should().Contain("__Host-MyBudgetAntiforgery");
+        cookie.Should().ContainEquivalentOf("secure");
+    }
+
+    [Fact]
+    public async Task Production_login_page_over_plain_http_without_the_proxy_header_fails()
+    {
+        // Documents the behaviour the README warns about: Secure-only antiforgery needs an https request.
+        using var host = new ApiTestHost(useTestAuth: false, createSchema: true, environment: "Production");
+        var client = await host.CreateClientAsync(null);
+
+        var res = await client.GetAsync("/Account/Login");
+
+        res.StatusCode.Should().Be(System.Net.HttpStatusCode.InternalServerError);
+    }
 }

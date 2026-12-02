@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.RegularExpressions;
 using FluentAssertions;
 using Microsoft.AspNetCore.Identity;
@@ -182,6 +183,30 @@ public sealed class AccountPagesTests(AccountHostFixture fixture) : IClassFixtur
             "login", new() { ["Input.Email"] = email, ["Input.Password"] = Password });
         afterConfirm.StatusCode.Should().Be(HttpStatusCode.Redirect);
         LocationPath(afterConfirm).Should().Be("/money/");
+    }
+
+    [Fact]
+    public async Task Logout_with_the_antiforgery_token_redirects_and_clears_the_auth_cookie()
+    {
+        var email = $"{Guid.NewGuid():N}@example.test";
+        var client = await fixture.Host.CreateClientAsync(null);
+        var register = await PostFormAsync(client, "/Account/Register", "register", RegisterFields(email));
+        register.Headers.GetValues("Set-Cookie").Should().Contain(c => c.StartsWith(".AspNetCore.Identity.Application="));
+        // Same call the shell makes: fetch the token, then post it as a form field with returnUrl "/".
+        var token = (await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/antiforgery/token"))
+            .GetProperty("token").GetString()!;
+
+        var res = await client.PostAsync("/Account/Logout", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["__RequestVerificationToken"] = token,
+            ["returnUrl"] = "/",
+        }));
+
+        res.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        LocationPath(res).Should().Be("/");
+        res.Headers.GetValues("Set-Cookie").Should().Contain(c =>
+            c.StartsWith(".AspNetCore.Identity.Application=;") && c.Contains("expires=Thu, 01 Jan 1970"));
+        (await client.GetAsync("/api/categories")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     private static Dictionary<string, string> RegisterFields(string email) => new()

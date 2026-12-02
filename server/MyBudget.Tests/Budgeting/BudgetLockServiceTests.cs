@@ -94,6 +94,23 @@ public class BudgetLockServiceTests : IClassFixture<SqliteInMemoryFixture>
     }
 
     [Fact]
+    public async Task Unlock_sticks_while_auto_lock_is_on()
+    {
+        var svc = NewService(new FixedTimeProvider(MidJune));
+        var user = await SeedUserAsync();
+        await using (var db = _fx.CreateDbContext())
+        {
+            (await db.Users.SingleAsync(u => u.Id == user)).AutoLockNextMonthBudget = true;
+            await db.SaveChangesAsync();
+        }
+        (await svc.GetNextMonthStatusAsync(user)).Locked.Should().BeTrue();
+
+        (await svc.LockNextMonthAsync(user, false)).Locked.Should().BeFalse();
+
+        (await svc.GetNextMonthStatusAsync(user)).Locked.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Auto_lock_off_leaves_next_month_unlocked_on_read()
     {
         var svc = NewService(new FixedTimeProvider(MidJune));

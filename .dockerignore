@@ -11,3 +11,4 @@ docs/
 *.md
 Dockerfile
 docker-compose.yml
+server/MyBudget.Api/wwwroot/money/

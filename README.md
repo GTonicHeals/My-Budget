@@ -23,8 +23,10 @@ Then open <http://localhost:8080/>, register an account and sign in. The compose
 keeps `App_Data/` on a named volume (`mybudget-data`).
 
 The container speaks plain HTTP, so `docker-compose.yml` sets `Cookies__RequireHttps=false`; without it the
-browser would drop the Secure-only sign-in cookies. For a real deployment put a TLS reverse proxy in front
-and remove that setting (cookies are Secure by default outside development).
+browser would drop the Secure-only sign-in cookies. For a real deployment put a TLS reverse proxy in front,
+remove that setting (cookies are Secure by default outside development) and make the proxy send
+`X-Forwarded-Proto` (and `X-Forwarded-For`); the app honours those headers and trusts any sender, so it must
+only be reachable through the proxy. Without `X-Forwarded-Proto: https` the sign-in pages fail over plain HTTP.
 
 ### Run for development
 

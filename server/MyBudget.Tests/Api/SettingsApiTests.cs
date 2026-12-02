@@ -206,6 +206,30 @@ public sealed class SettingsApiTests : IDisposable
         res.Headers.Location!.OriginalString.Should().Be("/money/");
     }
 
+    [Theory]
+    [InlineData("/app")]
+    [InlineData("/app/settings")]
+    public async Task Classic_theme_reload_path_redirects_to_money(string path)
+    {
+        var client = await _host.CreateClientAsync(null);
+
+        var res = await client.GetAsync(path);
+
+        res.StatusCode.Should().Be(HttpStatusCode.Redirect);
+        res.Headers.Location!.OriginalString.Should().Be("/money/");
+    }
+
+    [Fact]
+    public async Task Money_without_a_wwwroot_directory_answers_503_not_a_startup_crash()
+    {
+        using var host = new ApiTestHost(createWebRoot: false);
+        var client = await host.CreateClientAsync("user-a");
+
+        var res = await client.GetAsync("/money/");
+
+        res.StatusCode.Should().Be(HttpStatusCode.ServiceUnavailable);
+    }
+
     [Fact]
     public async Task Money_unauthenticated_redirects_to_login()
     {

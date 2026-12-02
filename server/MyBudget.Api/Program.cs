@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using MyBudget.Api;
@@ -7,6 +8,16 @@ using MyBudget.Components.Account;
 using MyBudget.Data;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Behind a TLS-terminating reverse proxy the app sees plain HTTP; honour X-Forwarded-For/-Proto so the
+// request scheme is https (Secure cookies, antiforgery, https redirects and links). Proxies are not
+// pinned: the app must only be reachable through the proxy, otherwise a client could spoof these headers.
+builder.Services.Configure<ForwardedHeadersOptions>(o =>
+{
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.KnownIPNetworks.Clear();
+    o.KnownProxies.Clear();
+});
 
 builder.Services.AddAuthentication(options =>
     {
@@ -156,6 +167,8 @@ var app = builder.Build();
 // Apply pending migrations at startup (the SQLite directory was created above).
 using (var scope = app.Services.CreateScope())
     scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+
+app.UseForwardedHeaders();
 
 if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler();

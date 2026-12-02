@@ -31,22 +31,27 @@ public sealed class ApiTestHost : IDisposable
     /// <param name="configureServices">Extra service overrides, applied after the app's own registrations.</param>
     /// <param name="createSchema">Create the database schema in the host's throwaway SQLite file (tests that
     /// touch Identity tables). Production creates it through migrations, never here.</param>
+    /// <param name="environment">The hosting environment (Production to exercise the secure-by-default settings).</param>
+    /// <param name="createWebRoot">Create the wwwroot directory; false leaves WebRootPath null, as in a bare checkout.</param>
     public ApiTestHost(
         bool useTestAuth = true,
         IReadOnlyDictionary<string, string?>? settings = null,
         Action<IServiceCollection>? configureServices = null,
-        bool createSchema = false)
+        bool createSchema = false,
+        string environment = "Development",
+        bool createWebRoot = true)
     {
         // Isolated content root: Data Protection keys and the SQLite file resolve under it.
         var contentRoot = Path.Combine(_dir, "content");
         Directory.CreateDirectory(contentRoot);
         var webRoot = Path.Combine(_dir, "wwwroot");
-        Directory.CreateDirectory(webRoot);
+        if (createWebRoot)
+            Directory.CreateDirectory(webRoot);
         var dbPath = Path.Combine(_dir, "api.db");
 
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
-            b.UseEnvironment("Development");
+            b.UseEnvironment(environment);
             b.UseContentRoot(contentRoot);
             b.UseWebRoot(webRoot);
             b.UseSetting("ConnectionStrings:DefaultConnection", $"Data Source={dbPath}");

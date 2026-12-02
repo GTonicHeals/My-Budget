@@ -23,8 +23,8 @@ public sealed class BudgetLockService(IDbContextFactory<AppDbContext> dbFactory,
     }
 
     /// <summary>
-    /// The upcoming month's Lock state. When the user's auto-lock preference is on and the month isn't
-    /// locked yet, it is stamped here (LockedAuto = true).
+    /// The upcoming month's Lock state. When the user's auto-lock preference is on and the month has
+    /// no row yet, it is stamped here (LockedAuto = true).
     /// </summary>
     public async Task<NextMonthLockStatus> GetNextMonthStatusAsync(string userId, CancellationToken ct = default)
     {
@@ -46,12 +46,7 @@ public sealed class BudgetLockService(IDbContextFactory<AppDbContext> dbFactory,
                 });
                 await db.SaveChangesAsync(ct);
             }
-            else if (row.LockedAt is null)
-            {
-                row.LockedAt = now;
-                row.LockedAuto = true;
-                await db.SaveChangesAsync(ct);
-            }
+            // An existing row with no stamp means the user unlocked it: leave it unlocked.
         }
 
         return await BuildStatusAsync(db, userId, y, m, autoLock, ct);

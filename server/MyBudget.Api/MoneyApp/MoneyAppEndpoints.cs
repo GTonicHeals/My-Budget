@@ -43,9 +43,13 @@ public static class MoneyAppEndpoints
 
     public static WebApplication MapMoneyApp(this WebApplication app)
     {
-        var index = Path.Combine(app.Environment.WebRootPath, "money", "index.html");
+        var index = Path.Combine(
+            app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"), "money", "index.html");
 
         app.MapGet("/", () => Results.Redirect(BasePath + "/")).AllowAnonymous();
+        // The theme picker's "classic" choices reload to /app; send them to the SPA.
+        app.MapGet("/app", () => Results.Redirect(BasePath + "/")).AllowAnonymous();
+        app.MapGet("/app/{**rest}", () => Results.Redirect(BasePath + "/")).AllowAnonymous();
         app.MapGet(BasePath, (HttpContext http) => ServeShell(index, http)).RequireAuthorization();
         app.MapGet(FallbackPattern, (HttpContext http) => ServeShell(index, http)).RequireAuthorization();
         return app;
