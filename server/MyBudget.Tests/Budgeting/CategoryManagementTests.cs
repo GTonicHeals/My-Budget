@@ -138,6 +138,35 @@ public class CategoryManagementTests(SqliteInMemoryFixture fx) : IClassFixture<S
         await act.Should().ThrowAsync<CategoryException>().WithMessage("*restore it instead*");
     }
 
+    [Fact]
+    public async Task Archived_category_with_spend_still_reports_that_month()
+    {
+        var user = await NewUserAsync("cat-report-kept");
+        var catSvc = new CategoryService(fx);
+        var cat = await catSvc.CreateAsync(user, "Old Vice", CategoryKind.Expense);
+
+        await using (var ctx = fx.NewContext())
+        {
+            ctx.Transactions.Add(new Transaction
+            {
+                UserId = user, CategoryId = cat.Id, AmountMinor = 40_00,
+                Date = new DateOnly(2026, 6, 5), Description = "One last time",
+            });
+            await ctx.SaveChangesAsync();
+        }
+
+        await catSvc.ArchiveAsync(user, cat.Id);
+
+        var budgeting = new BudgetingService(fx, TimeProvider.System);
+        var report = await budgeting.GetMonthlyReportAsync(user, 2026, 6);
+        report.Should().ContainSingle(r => r.CategoryId == cat.Id)
+            .Which.SpentMinor.Should().Be(40_00);
+
+        // A month where it was dormant must NOT list it.
+        var dormantMonth = await budgeting.GetMonthlyReportAsync(user, 2026, 7);
+        dormantMonth.Should().NotContain(r => r.CategoryId == cat.Id);
+    }
+
     [Theory]
     [InlineData("\"><img src=x onerror=alert(1)>")]
     [InlineData("red;background:url(x)")]

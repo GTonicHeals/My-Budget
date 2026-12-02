@@ -36,3 +36,30 @@ public sealed record TransactionListItem(
 
 public sealed record PagedTransactions(
     IReadOnlyList<TransactionListItem> Items, int TotalItems, int Page, int PageSize, bool CanEdit = true);
+
+/// <summary>
+/// One row of the monthly Cap table. <c>TemplateLimitMinor</c> is the editable baseline Cap;
+/// <c>LimitMinor</c> the effective Cap in force (template + Carry-over, floored at 0). The weekly-view
+/// fields are null unless the category has <c>ShowWeekly</c> on, a Cap, and the month is the current one.
+/// </summary>
+public sealed record BudgetReportRow(
+    int CategoryId, string CategoryName, string? ColorHex,
+    long SpentMinor, long? TemplateLimitMinor, long? LimitMinor,
+    long CarryOverMinor, bool CarryOverEnabled,
+    long DefaultBudgetMinor, bool IsFromDefault,
+    bool ShowWeekly, long WeekSpentMinor, long? PerWeekMinor,
+    long? WeekAllowanceMinor, bool? AheadOfPace,
+    long? WeekStartLeftMinor, int? WeekStartDaysLeft);
+
+/// <summary>The Cap table for a month: the expense rows plus whether the viewer may edit them.</summary>
+public sealed record BudgetReport(int Year, int Month, bool CanEdit, IReadOnlyList<BudgetReportRow> Rows);
+
+/// <summary>Set (or clear, when 0) one category's monthly Cap. <c>Limit</c> is dollars. <c>OwnerId</c> null = own budget.</summary>
+public sealed record SetCapRequest(int CategoryId, int Year, int Month, decimal Limit, bool EnableCarryOver, string? OwnerId);
+
+/// <summary>Set (or clear, when 0) a category's Default cap. <c>Amount</c> is dollars. <c>OwnerId</c> null = own budget.</summary>
+public sealed record SetDefaultRequest(int CategoryId, decimal Amount, bool EnableCarryOver, string? OwnerId);
+
+public sealed record CopyPreviousBudgetsRequest(int Year, int Month, string? OwnerId);
+
+public sealed record CopyPreviousBudgetsResponse(int Copied);
