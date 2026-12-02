@@ -27,6 +27,7 @@ public static partial class ApiEndpoints
         MapTransactions(api);
         MapBudget(api);
         MapRecurring(api);
+        MapSavings(api);
         MapSettings(api);
     }
 

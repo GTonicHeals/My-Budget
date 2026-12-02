@@ -3,6 +3,7 @@ using MyBudget.Common;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Budgeting.Dtos;
+using MyBudget.Features.Savings.Domain;
 
 namespace MyBudget.Features.Budgeting.Services;
 
@@ -331,6 +332,55 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
         await db.SaveChangesAsync(ct);
         return copied;
     }
+
+    /// <summary>
+    /// Lifetime income and expense totals over standard transactions; Transfer rows are excluded.
+    /// </summary>
+    public async Task<LifetimeTotals> GetLifetimeTotalsAsync(string userId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+
+        var rows = await db.Transactions
+            .Where(t => t.UserId == userId && t.Type == TransactionType.Standard)
+            .GroupBy(t => t.Category.Kind)
+            .Select(g => new { Kind = g.Key, TotalMinor = g.Sum(x => x.AmountMinor) })
+            .ToListAsync(ct);
+
+        var income = rows.FirstOrDefault(r => r.Kind == CategoryKind.Income)?.TotalMinor ?? 0L;
+        var expense = rows.FirstOrDefault(r => r.Kind == CategoryKind.Expense)?.TotalMinor ?? 0L;
+        return new LifetimeTotals(income, expense);
+    }
+
+    /// <summary>
+    /// Net cash moved from Checking into savings goals, signed (positive = net outflow from Checking).
+    /// Only <see cref="SavingsContributionSource.IncomeAllocation"/> rows count: the user deliberately routed
+    /// income (or Checking) into a goal. Everything else is excluded: a manual deposit is treated as external
+    /// money, a paycheck allocation never sat in Checking (the recurring generator already reduced the income
+    /// row), and a goal-to-goal transfer or reconcile has no Checking-side effect.
+    /// </summary>
+    public async Task<long> GetNetTransfersToSavingsMinorAsync(string userId, CancellationToken ct = default)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+
+        return await db.SavingsContributions
+            .Where(c => c.UserId == userId && c.Source == SavingsContributionSource.IncomeAllocation)
+            .SumAsync(c => (long?)c.AmountMinor, ct) ?? 0L;
+    }
+
+    /// <summary>
+    /// The components behind the Checking balance (lifetime income, lifetime expense, net cash moved into
+    /// savings). The single source of truth for "income minus expense minus net to savings".
+    /// </summary>
+    public async Task<CheckingBreakdown> GetCheckingBreakdownAsync(string userId, CancellationToken ct = default)
+    {
+        var totals = await GetLifetimeTotalsAsync(userId, ct);
+        var netToSavings = await GetNetTransfersToSavingsMinorAsync(userId, ct);
+        return new CheckingBreakdown(totals.IncomeMinor, totals.ExpenseMinor, netToSavings);
+    }
+
+    /// <summary>The Checking (spendable) balance in minor units; may be negative when overdrawn.</summary>
+    public async Task<long> GetCheckingBalanceMinorAsync(string userId, CancellationToken ct = default)
+        => (await GetCheckingBreakdownAsync(userId, ct)).CheckingMinor;
 
     /// <summary>
     /// The Budget owners this user may view. Sharing doesn't exist yet, so this is always the user
