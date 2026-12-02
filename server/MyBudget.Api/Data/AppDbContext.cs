@@ -1,13 +1,17 @@
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using MyBudget.Features.BugReports.Domain;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Debts.Domain;
 using MyBudget.Features.Savings.Domain;
 using MyBudget.Features.Sharing.Domain;
+using MyBudget.Features.Vault.Domain;
+using MyBudget.Security;
 
 namespace MyBudget.Data;
 
-public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbContext<AppUser>(options)
+public class AppDbContext(DbContextOptions<AppDbContext> options, IFieldProtector protector) : IdentityDbContext<AppUser>(options)
 {
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Budget> Budgets => Set<Budget>();
@@ -26,10 +30,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
     public DbSet<DebtMember> DebtMembers => Set<DebtMember>();
     public DbSet<JointBudget> JointBudgets => Set<JointBudget>();
     public DbSet<BudgetNotification> BudgetNotifications => Set<BudgetNotification>();
+    public DbSet<UtilityAccount> UtilityAccounts => Set<UtilityAccount>();
+    public DbSet<BugReport> BugReports => Set<BugReport>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+
+        // Transparent column encryption: ciphertext at rest, plaintext in the CLR. Capturing `protector` is safe
+        // because IFieldProtector is a singleton whose behaviour doesn't vary by instance. Decryption is
+        // resilient: a row whose key was lost yields the Unreadable sentinel instead of throwing, so one locked
+        // row can't fail a whole query; the API surfaces that entry as locked.
+        var enc = new ValueConverter<string, string>(
+            plaintext => protector.Protect(plaintext),
+            ciphertext => protector.UnprotectOrSentinel(ciphertext));
+        var encNullable = new ValueConverter<string?, string?>(
+            plaintext => plaintext == null ? null : protector.Protect(plaintext),
+            ciphertext => ciphertext == null ? null : protector.UnprotectOrSentinel(ciphertext));
 
         builder.Entity<AppUser>().Property(u => u.Theme).HasConversion<string>().HasMaxLength(32);
 
@@ -187,6 +204,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : IdentityDbCo
             e.HasOne<AppUser>().WithMany().HasForeignKey(x => x.ActorUserId).OnDelete(DeleteBehavior.SetNull);
             e.Property(x => x.CategoryName).HasMaxLength(50);
             e.HasIndex(x => new { x.RecipientUserId, x.ReadAt, x.CreatedAt });
+        });
+
+        builder.Entity<UtilityAccount>(e =>
+        {
+            e.Property(x => x.AccountNumber).HasConversion(enc);
+            e.Property(x => x.ContractNumber).HasConversion(encNullable);
+            e.Property(x => x.Notes).HasConversion(encNullable);
+            e.HasIndex(x => new { x.UserId, x.Provider });
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<BugReport>(e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.CreatedAt });
+            e.HasIndex(x => x.Status);
+            e.Property(x => x.Title).HasMaxLength(BugReport.TitleMaxLength);
+            e.Property(x => x.Description).HasMaxLength(BugReport.DescriptionMaxLength);
+            e.Property(x => x.Page).HasMaxLength(BugReport.PageMaxLength);
+            e.Property(x => x.AppVersion).HasMaxLength(BugReport.AppVersionMaxLength);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MyBudget.Data;
+using MyBudget.Security;
 
 namespace MyBudget.Tests.Infrastructure;
 
@@ -15,6 +16,9 @@ namespace MyBudget.Tests.Infrastructure;
 public sealed class SqliteInMemoryFixture : IDisposable, IDbContextFactory<AppDbContext>
 {
     private readonly SqliteConnection _connection;
+
+    /// <summary>The protector every context from this fixture encrypts vault fields with.</summary>
+    public IFieldProtector Protector { get; } = new FakeFieldProtector();
 
     // The Identity schema version shapes the model (Version3 adds the passkeys table), so the context
     // must see the same IdentityOptions as the host or Migrate() reports pending model changes.
@@ -34,11 +38,11 @@ public sealed class SqliteInMemoryFixture : IDisposable, IDbContextFactory<AppDb
     /// <summary>Creates a context on the shared in-memory connection. The fixture doubles as an
     /// <see cref="IDbContextFactory{TContext}"/> so services under test behave as in production.</summary>
     public AppDbContext CreateDbContext() =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).UseApplicationServiceProvider(_appServices).Options);
+        new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).UseApplicationServiceProvider(_appServices).Options, Protector);
 
     /// <summary>A context with an EF interceptor attached, for tests that need to interleave work with a save.</summary>
     public AppDbContext CreateDbContext(Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor interceptor) =>
-        new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).UseApplicationServiceProvider(_appServices).AddInterceptors(interceptor).Options);
+        new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).UseApplicationServiceProvider(_appServices).AddInterceptors(interceptor).Options, Protector);
 
     public AppDbContext NewContext() => CreateDbContext();
 

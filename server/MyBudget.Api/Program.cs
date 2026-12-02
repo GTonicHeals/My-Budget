@@ -99,6 +99,7 @@ if (!string.IsNullOrEmpty(sqliteDataSource))
 // Data Protection keys live outside the SQLite file, in App_Data/keys.
 var dataProtection = builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(builder.Environment.ContentRootPath, "App_Data", "keys")))
+    // Do not change this name, or DataProtectionFieldProtector.Purpose: either one permanently locks existing vault entries.
     .SetApplicationName("MyBudget");
 // DPAPI is Windows-only; elsewhere protect App_Data/keys with filesystem permissions instead.
 if (OperatingSystem.IsWindows())
@@ -106,6 +107,11 @@ if (OperatingSystem.IsWindows())
 
 // Injectable clock so month-boundary logic is deterministic under test.
 builder.Services.AddSingleton(TimeProvider.System);
+// One protector for the whole app; EF value converters capture it, so it must not vary by instance.
+builder.Services.AddSingleton<MyBudget.Security.IFieldProtector, MyBudget.Security.DataProtectionFieldProtector>();
+builder.Services.AddScoped<MyBudget.Features.Vault.Services.UtilityAccountService>();
+builder.Services.AddScoped<MyBudget.Features.Versioning.MoneyWhatsNewService>();
+builder.Services.AddScoped<MyBudget.Features.BugReports.Services.BugReportService>();
 builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IJointBudgetResolver, MyBudget.Features.Sharing.Services.JointBudgetResolver>();
 builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IUserLookup, MyBudget.Features.Sharing.Services.IdentityUserLookup>();
 builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IJointBudgetService, MyBudget.Features.Sharing.Services.JointBudgetService>();
@@ -116,6 +122,7 @@ builder.Services.AddScoped<MyBudget.Features.Sharing.Services.BudgetNotification
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CategoryService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.TransactionService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetingService>();
+builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.SpendingAnalysisService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CarryOverPlanService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetMonthService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetLockService>();
@@ -182,6 +189,9 @@ builder.Services.AddRazorComponents();
 builder.Services.AddScoped<IdentityRedirectManager>();
 
 var app = builder.Build();
+
+// Fail fast on a malformed changelog.json instead of on the first request.
+_ = MyBudget.Features.Versioning.AppChangelog.Releases;
 
 // Apply pending migrations at startup (the SQLite directory was created above).
 using (var scope = app.Services.CreateScope())

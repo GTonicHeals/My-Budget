@@ -3,9 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
+using MyBudget.Features.BugReports.Domain;
 using MyBudget.Features.Debts.Domain;
 using MyBudget.Features.Savings.Domain;
 using MyBudget.Features.Sharing.Domain;
+using MyBudget.Features.Vault.Domain;
 using MyBudget.Tests.Infrastructure;
 
 namespace MyBudget.Tests.Budgeting;
@@ -50,6 +52,30 @@ public class SchemaTests
         Assert.Equal(0, await check.CarryOverPlanMonths.CountAsync());
         Assert.Equal(0, await check.BudgetMonthLocks.CountAsync(x => x.UserId == user.Id));
         Assert.Equal(0, await check.RecurringTransactions.CountAsync(x => x.UserId == user.Id));
+    }
+
+    [Fact]
+    public async Task Deleting_user_cascades_vault_and_bug_reports()
+    {
+        using var host = new ApiTestHost(createSchema: true);
+        using var scope = host.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var user = new AppUser { UserName = "vaulter@example.test", Email = "vaulter@example.test" };
+        Assert.True((await users.CreateAsync(user)).Succeeded);
+
+        await host.SeedAsync(db =>
+        {
+            db.UtilityAccounts.Add(new UtilityAccount { UserId = user.Id, Provider = "Power Co", Label = "Home", AccountNumber = "A-1", EncKeyId = "vault.v1" });
+            db.BugReports.Add(new BugReport { UserId = user.Id, Title = "Broken", Description = "It broke", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow });
+            return Task.CompletedTask;
+        });
+
+        var result = await users.DeleteAsync(user);
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors.Select(e => e.Description)));
+
+        await using var check = await host.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        Assert.Equal(0, await check.UtilityAccounts.CountAsync(x => x.UserId == user.Id));
+        Assert.Equal(0, await check.BugReports.CountAsync(x => x.UserId == user.Id));
     }
 
     [Fact]
