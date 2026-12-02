@@ -8,11 +8,6 @@ namespace MyBudget.Api;
 
 public static partial class ApiEndpoints
 {
-    private const string BalanceChanged = "That balance just changed. Please try again.";
-
-    private static IResult BalanceConflict() =>
-        Results.Problem(detail: BalanceChanged, statusCode: StatusCodes.Status409Conflict);
-
     // A dollar input must have at most two decimals and be in range; a bad one is a 400 with the reason.
     private static bool TryMinor(decimal dollars, out IResult? rejected)
     {
@@ -26,7 +21,9 @@ public static partial class ApiEndpoints
 
     private static void MapSavings(RouteGroupBuilder api)
     {
-        var savings = api.MapGroup("/savings");
+        // Every writer reads and writes a goal row whose balance is a concurrency token, so any of them can
+        // lose a race with a deposit or transfer. One group filter turns that into a 409 for all of them.
+        var savings = api.MapGroup("/savings").AddEndpointFilter<BalanceConflictFilter>();
 
         // The whole page in one read.
         savings.MapGet("", async (ClaimsPrincipal user, SavingsService svc, ITransferService transfers, CancellationToken ct) =>
@@ -82,16 +79,9 @@ public static partial class ApiEndpoints
                 return BadInput("Enter a positive amount.");
             if (!TryMinor(req.Amount, out var rejected))
                 return rejected!;
-            try
-            {
-                return await svc.AdjustAsync(UserId(user), id, req.Amount, req.Date, req.IsWithdrawal, req.Note, ct)
-                    ? Results.NoContent()
-                    : BadInput("Couldn't record that — the pot may be read-only or unavailable.");
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                return BalanceConflict();
-            }
+            return await svc.AdjustAsync(UserId(user), id, req.Amount, req.Date, req.IsWithdrawal, req.Note, ct)
+                ? Results.NoContent()
+                : BadInput("Couldn't record that — the pot may be read-only or unavailable.");
         }).AddEndpointFilter<AntiforgeryFilter>();
 
         // Correct a manual entry in place. A bad amount, a system row or a foreign entry is a generic 400.
@@ -102,16 +92,9 @@ public static partial class ApiEndpoints
                 return BadInput("Enter a positive amount.");
             if (!TryMinor(req.Amount, out var rejected))
                 return rejected!;
-            try
-            {
-                return await svc.UpdateContributionAsync(UserId(user), id, req.Amount, req.Date, req.IsWithdrawal, req.Note, ct)
-                    ? Results.NoContent()
-                    : BadInput("Couldn't update that — the entry may be system-generated or unavailable.");
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                return BalanceConflict();
-            }
+            return await svc.UpdateContributionAsync(UserId(user), id, req.Amount, req.Date, req.IsWithdrawal, req.Note, ct)
+                ? Results.NoContent()
+                : BadInput("Couldn't update that — the entry may be system-generated or unavailable.");
         }).AddEndpointFilter<AntiforgeryFilter>();
 
         // True-up a goal to a real-world figure (a negative figure is clamped to zero).
@@ -120,16 +103,9 @@ public static partial class ApiEndpoints
         {
             if (!TryMinor(req.ActualBalance, out var rejected))
                 return rejected!;
-            try
-            {
-                return await svc.ReconcileAsync(UserId(user), id, req.ActualBalance, req.Date, ct)
-                    ? Results.NoContent()
-                    : BadInput("Couldn't reconcile — the pot may be read-only or unavailable.");
-            }
-            catch (DbUpdateConcurrencyException)
-            {
-                return BalanceConflict();
-            }
+            return await svc.ReconcileAsync(UserId(user), id, req.ActualBalance, req.Date, ct)
+                ? Results.NoContent()
+                : BadInput("Couldn't reconcile — the pot may be read-only or unavailable.");
         }).AddEndpointFilter<AntiforgeryFilter>();
 
         savings.MapPost("/{id:int}/archive", async (int id, ClaimsPrincipal user, SavingsService svc, CancellationToken ct) =>
@@ -165,10 +141,22 @@ public static partial class ApiEndpoints
             {
                 return BadInput(ex.Message);
             }
-            catch (DbUpdateConcurrencyException)
-            {
-                return BalanceConflict();
-            }
         }).AddEndpointFilter<AntiforgeryFilter>();
+    }
+}
+
+/// <summary>Maps a lost balance race (<see cref="DbUpdateConcurrencyException"/>) to 409 ProblemDetails.</summary>
+internal sealed class BalanceConflictFilter : IEndpointFilter
+{
+    public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        try
+        {
+            return await next(context);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Results.Problem(detail: "That balance just changed. Please try again.", statusCode: StatusCodes.Status409Conflict);
+        }
     }
 }

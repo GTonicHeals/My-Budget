@@ -658,9 +658,18 @@ public sealed class SavingsApiTests : IDisposable
     }
 
     // The 409 mapping: a writer whose goal balance changed between its read and its save gets
-    // "That balance just changed. Please try again." and nothing is saved.
-    [Fact]
-    public async Task Adjust_when_the_balance_changed_underneath_is_409_and_saves_nothing()
+    // "That balance just changed. Please try again." and nothing is saved. Covers every goal writer.
+    [Theory]
+    [InlineData("adjust")]
+    [InlineData("edit-contribution")]
+    [InlineData("reconcile")]
+    [InlineData("transfer-goal")]
+    [InlineData("transfer-checking")]
+    [InlineData("rename")]
+    [InlineData("archive")]
+    [InlineData("restore")]
+    [InlineData("delete")]
+    public async Task Writer_when_the_balance_changed_underneath_is_409_and_saves_nothing(string writer)
     {
         var rival = new BumpAnyGoalBalanceBeforeSave();
         using var host = new ApiTestHost(createSchema: true, configureServices: s =>
@@ -672,16 +681,44 @@ public sealed class SavingsApiTests : IDisposable
         await host.SeedAsync(db => { db.Users.Add(new AppUser { Id = "user-a", UserName = "user-a", NormalizedUserName = "USER-A" }); return Task.CompletedTask; });
         var client = await host.CreateClientAsync("user-a");
         client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", await host.GetCsrfTokenAsync(client));
+        await AddIncomeAsync(client, 500m);
         var id = await CreateGoalAsync(client, "Trip");
+        var other = await CreateGoalAsync(client, "Other");
+        await Adjust(client, id, 100m);
+        await Adjust(client, other, 100m);
+        var contribution = (await client.GetFromJsonAsync<JsonElement>($"/api/savings/{id}/contributions"))
+            .EnumerateArray().Single().GetProperty("id").GetInt32();
+        var archived = await CreateGoalAsync(client, "Archived");
+        await client.PostAsync($"/api/savings/{archived}/archive", null);
         rival.Armed = true;
 
-        var res = await Adjust(client, id, 10m);
+        var res = writer switch
+        {
+            "adjust" => await Adjust(client, id, 10m),
+            "edit-contribution" => await client.PutAsJsonAsync($"/api/savings/contributions/{contribution}",
+                new { amount = 5m, date = "2026-11-12", isWithdrawal = false, note = (string?)null }),
+            "reconcile" => await client.PostAsJsonAsync($"/api/savings/{id}/reconcile", new { actualBalance = 50m, date = "2026-11-12" }),
+            "transfer-goal" => await client.PostAsJsonAsync("/api/savings/transfer", Transfer("Savings", id, other, 10m)),
+            "transfer-checking" => await client.PostAsJsonAsync("/api/savings/transfer", Transfer("Checking", 0, id, 10m)),
+            "rename" => await client.PutAsJsonAsync($"/api/savings/{id}", new { name = "Renamed", target = (decimal?)null }),
+            "archive" => await client.PostAsync($"/api/savings/{id}/archive", null),
+            "restore" => await client.PostAsync($"/api/savings/{archived}/restore", null),
+            "delete" => await client.DeleteAsync($"/api/savings/{archived}"),
+            _ => throw new ArgumentOutOfRangeException(nameof(writer)),
+        };
 
         res.StatusCode.Should().Be(HttpStatusCode.Conflict);
         (await DetailAsync(res)).Should().Be("That balance just changed. Please try again.");
         rival.Armed = false;
-        (await GoalAsync(client, id)).GetProperty("balanceMinor").GetInt64().Should().Be(777);
-        (await client.GetFromJsonAsync<JsonElement>($"/api/savings/{id}/contributions")).GetArrayLength().Should().Be(0);
+        // The rival's write stands (balance 777 on every goal); the losing writer changed nothing else.
+        var tripGoal = await GoalAsync(client, id);
+        tripGoal.GetProperty("name").GetString().Should().Be("Trip");
+        tripGoal.GetProperty("isArchived").GetBoolean().Should().BeFalse();
+        (await GoalAsync(client, archived)).GetProperty("isArchived").GetBoolean().Should().BeTrue();
+        await using var db = await host.Services.GetRequiredService<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
+        var contributionRows = await db.SavingsContributions.CountAsync();
+        contributionRows.Should().Be(2, "only the two setup deposits");
+        (await db.Transactions.CountAsync(t => t.Type == TransactionType.Transfer)).Should().Be(2);
     }
 
     private sealed class RivalFactory(DbContextOptions<AppDbContext> options, IInterceptor interceptor) : IDbContextFactory<AppDbContext>
