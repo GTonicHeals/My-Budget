@@ -116,6 +116,7 @@ builder.Services.AddScoped<MyBudget.Features.Sharing.Services.BudgetNotification
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CategoryService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.TransactionService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetingService>();
+builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.SpendingAnalysisService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CarryOverPlanService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetMonthService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetLockService>();

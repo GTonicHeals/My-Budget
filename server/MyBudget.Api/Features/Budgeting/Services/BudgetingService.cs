@@ -597,4 +597,46 @@ public sealed class BudgetingService(
         await db.SaveChangesAsync(ct);
         return true;
     }
+
+    // Habit thresholds. Tuned for "everyday small spend": a $4 coffee 3x/week qualifies; a $30 weekly grocery
+    // run does not (over the average cap), and a $5 once-a-month treat does not (under the occurrence floor).
+    private const long HabitMaxAverageCostMinor = 2_500;  // $25.00
+    private const int HabitMinOccurrences = 10;
+
+    /// <summary>
+    /// "Latte Factor" analyser: low-cost, high-frequency expenses grouped by exact Description over the
+    /// trailing <paramref name="daysToAnalyze"/> days (UTC today). A habit has an average cost under $25 and
+    /// at least 10 occurrences in the window. Standard expense rows only. Top 5 by annual
+    /// cost; annual scales the window's spend to a year and monthly is annual / 12.
+    /// </summary>
+    public async Task<IReadOnlyList<MicroHabitDto>> GetMicroHabitsAsync(
+        string userId, int daysToAnalyze = 90, CancellationToken ct = default)
+    {
+        if (daysToAnalyze <= 0) return [];
+
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var since = Today.AddDays(-daysToAnalyze);
+
+        var groups = await db.Transactions
+            .Where(t => t.UserId == userId
+                        && t.Type == TransactionType.Standard
+                        && t.Category.Kind == CategoryKind.Expense
+                        && t.Description != null
+                        && t.Description != ""
+                        && t.Date >= since)
+            .GroupBy(t => t.Description!)
+            .Select(g => new { Description = g.Key, Count = g.Count(), TotalMinor = g.Sum(t => t.AmountMinor) })
+            .Where(g => g.Count >= HabitMinOccurrences && g.TotalMinor / g.Count < HabitMaxAverageCostMinor)
+            .ToListAsync(ct);
+
+        return groups
+            .Select(g =>
+            {
+                var annual = (long)Math.Round((double)g.TotalMinor * 365d / daysToAnalyze, MidpointRounding.AwayFromZero);
+                return new MicroHabitDto(g.Description, g.Count, g.TotalMinor / g.Count, annual / 12, annual);
+            })
+            .OrderByDescending(h => h.AnnualCostMinor)
+            .Take(5)
+            .ToList();
+    }
 }
