@@ -22,6 +22,8 @@ public static partial class ApiEndpoints
             var tokens = antiforgery.GetAndStoreTokens(http);
             return Results.Ok(new { token = tokens.RequestToken });
         });
+
+        MapCategories(api);
     }
 
     /// <summary>The caller's user id, from the authenticated principal.</summary>
