@@ -271,6 +271,7 @@ public sealed class RecurringTransactionService(
             var asOf = Today;
             await using var db = await dbFactory.CreateDbContextAsync(ct);
             var due = await db.RecurringTransactions
+                .Include(r => r.Category)
                 .Include(r => r.SavingsAccount)
                 .Include(r => r.Debt)
                 .Where(scope)
@@ -307,8 +308,10 @@ public sealed class RecurringTransactionService(
 
         foreach (var profile in profiles)
         {
-            var goal = profile.SavingsAccount is { IsArchived: false } g ? g : null;
-            var debt = profile.Debt is { IsArchived: false } d ? d : null;
+            // Only income is split; allocation fields on any other row are ignored (backstop to validation).
+            var splits = profile.Category.Kind == CategoryKind.Income;
+            var goal = splits && profile.SavingsAccount is { IsArchived: false } g ? g : null;
+            var debt = splits && profile.Debt is { IsArchived: false } d ? d : null;
             var guard = 0;
             while (profile.NextDueDate <= asOf && guard++ < MaxCatchUpPerProfile)
             {
@@ -394,6 +397,18 @@ public sealed class RecurringTransactionService(
     private static async Task EnsureAllocationTargetsAsync(
         AppDbContext db, string userId, RecurringTransactionInput input, bool checkSavings, bool checkDebt, CancellationToken ct)
     {
+        var hasSavings = input.SavingsAccountId is not null;
+        if (hasSavings || DebtAllocationApplies(input))
+        {
+            var kind = await db.Categories.Where(c => c.Id == input.CategoryId && c.UserId == userId)
+                .Select(c => (CategoryKind?)c.Kind).FirstOrDefaultAsync(ct);
+            if (kind != CategoryKind.Income)
+                throw new RecurringTransactionException("Only income can be split to a savings goal or debt.");
+        }
+        if (input.SavingsAllocationAmount is < 0 || input.DebtAllocationAmount is < 0)
+            throw new RecurringTransactionException("Allocation amount can't be negative.");
+        if (hasSavings && input.SavingsAllocationAmount is null && input.SavingsAllocationPercentage is < 0 or > 100)
+            throw new RecurringTransactionException("Allocation percentage must be between 0 and 100.");
         if (checkSavings && input.SavingsAccountId is { } goalId
             && !await db.SavingsAccounts.AnyAsync(g => g.Id == goalId && g.UserId == userId && !g.IsArchived, ct))
             throw new RecurringTransactionException("That savings goal isn't available.");

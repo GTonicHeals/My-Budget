@@ -389,6 +389,135 @@ public class RecurringAllocationTests(SqliteInMemoryFixture fx) : IClassFixture<
         debts.Should().ContainSingle().Which.Should().Be(new AllocationDebtOption(debt, "Loan", 500_000));
     }
 
+    [Fact]
+    public async Task Expense_item_with_a_goal_or_debt_is_rejected()
+    {
+        const string user = "ra-expense";
+        var (_, goal, debt) = await SeedAsync(user);
+        int expense;
+        await using (var ctx = fx.NewContext())
+        {
+            var c = new Category { UserId = user, Name = "Rent", Kind = CategoryKind.Expense };
+            ctx.Categories.Add(c);
+            await ctx.SaveChangesAsync();
+            expense = c.Id;
+        }
+
+        var g = async () => await NewService().AddAsync(user, Input(expense, 10m, Today, goal: goal, flat: 1m));
+        var d = async () => await NewService().AddAsync(user, Input(expense, 10m, Today, debt: debt, debtFlat: 1m));
+
+        await g.Should().ThrowAsync<RecurringTransactionException>().WithMessage("Only income can be split to a savings goal or debt.");
+        await d.Should().ThrowAsync<RecurringTransactionException>().WithMessage("Only income can be split to a savings goal or debt.");
+        var plain = await NewService().AddAsync(user, Input(expense, 10m, Today.AddDays(30)));
+        var edit = async () => await NewService().UpdateAsync(user, plain.Id, Input(expense, 10m, Today.AddDays(30), goal: goal, flat: 1m));
+        await edit.Should().ThrowAsync<RecurringTransactionException>().WithMessage("Only income can be split to a savings goal or debt.");
+    }
+
+    [Fact]
+    public async Task Generation_ignores_allocation_fields_on_a_non_income_row()
+    {
+        const string user = "ra-expense-gen";
+        var (_, goal, debt) = await SeedAsync(user);
+        await using (var ctx = fx.NewContext())
+        {
+            var c = new Category { UserId = user, Name = "Rent", Kind = CategoryKind.Expense };
+            ctx.Categories.Add(c);
+            await ctx.SaveChangesAsync();
+            ctx.RecurringTransactions.Add(new RecurringTransaction
+            {
+                UserId = user, CategoryId = c.Id, AmountMinor = 100_000, Currency = "CAD",
+                Frequency = RecurrenceFrequency.Monthly, StartDate = Today, NextDueDate = Today, IsActive = true,
+                SavingsAccountId = goal, SavingsAllocationAmountMinor = 10_000, DebtId = debt, DebtAllocationAmountMinor = 5_000,
+                CreatedAt = Now,
+            });
+            await ctx.SaveChangesAsync();
+        }
+
+        (await NewService().GenerateDueForUserAsync(user)).Should().Be(1);
+
+        await using var check = fx.NewContext();
+        (await check.Transactions.SingleAsync(t => t.UserId == user)).AmountMinor.Should().Be(100_000);
+        (await check.SavingsContributions.AnyAsync(c => c.SavingsAccountId == goal)).Should().BeFalse();
+        (await check.DebtPayments.AnyAsync(p => p.DebtId == debt)).Should().BeFalse();
+        (await check.Debts.SingleAsync(x => x.Id == debt)).CurrentBalanceMinor.Should().Be(500_000);
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(101)]
+    public async Task Percentage_outside_0_to_100_is_rejected(double pct)
+    {
+        var user = $"ra-pctbad{pct}";
+        var (cat, goal, _) = await SeedAsync(user);
+
+        var act = async () => await NewService().AddAsync(user, Input(cat, 10m, Today, goal: goal, pct: (decimal)pct));
+
+        await act.Should().ThrowAsync<RecurringTransactionException>();
+        await using var ctx = fx.NewContext();
+        (await ctx.RecurringTransactions.AnyAsync(r => r.UserId == user)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Negative_flat_amounts_are_rejected()
+    {
+        const string user = "ra-negflat";
+        var (cat, goal, debt) = await SeedAsync(user);
+
+        var g = async () => await NewService().AddAsync(user, Input(cat, 10m, Today, goal: goal, flat: -1m));
+        var d = async () => await NewService().AddAsync(user, Input(cat, 10m, Today, debt: debt, debtFlat: -1m));
+
+        await g.Should().ThrowAsync<RecurringTransactionException>();
+        await d.Should().ThrowAsync<RecurringTransactionException>();
+    }
+
+    [Fact]
+    public async Task Zero_percent_allocation_posts_the_full_amount_and_no_contribution()
+    {
+        const string user = "ra-zero";
+        var (cat, goal, _) = await SeedAsync(user);
+        await NewService().AddAsync(user, Input(cat, 100m, Today, goal: goal, pct: 0m));
+
+        await NewService().GenerateDueForUserAsync(user);
+
+        await using var ctx = fx.NewContext();
+        (await ctx.Transactions.SingleAsync(t => t.UserId == user)).AmountMinor.Should().Be(10_000);
+        (await ctx.SavingsContributions.AnyAsync(c => c.SavingsAccountId == goal)).Should().BeFalse();
+        await AssertGoalInvariantAsync(goal);
+    }
+
+    // Pins the source: 100% (or a flat amount above the income) clamps to the income, so the whole occurrence
+    // is a contribution and no zero-value ledger row is posted.
+    [Theory]
+    [InlineData(100, null)]
+    [InlineData(null, 250)]
+    public async Task Full_or_oversized_allocation_clamps_to_income_and_posts_no_remainder(int? pct, int? flat)
+    {
+        var user = $"ra-clampfull{pct}{flat}";
+        var (cat, goal, _) = await SeedAsync(user);
+        await NewService().AddAsync(user, Input(cat, 100m, Today, goal: goal, pct: pct, flat: flat));
+
+        await NewService().GenerateDueForUserAsync(user);
+
+        await using var ctx = fx.NewContext();
+        (await ctx.Transactions.AnyAsync(t => t.UserId == user)).Should().BeFalse();
+        (await ctx.SavingsContributions.SingleAsync(c => c.SavingsAccountId == goal)).AmountMinor.Should().Be(10_000);
+        await AssertGoalInvariantAsync(goal);
+    }
+
+    [Fact]
+    public async Task Allocation_leaves_budget_month_income_equal_to_the_remainder_and_spent_unchanged()
+    {
+        const string user = "ra-month";
+        var (cat, goal, debt) = await SeedAsync(user);
+        await NewService().AddAsync(user, Input(cat, 3000m, Today, goal: goal, flat: 500m, debt: debt, debtFlat: 200m));
+        await NewService().GenerateDueForUserAsync(user);
+
+        var month = await new BudgetMonthService(fx).GetMonthAsync(user, Today.Year, Today.Month);
+
+        month.IncomeMinor.Should().Be(230_000, "3000 - 500 to the goal - 200 to the debt");
+        month.Groups.SelectMany(g => g.Categories).Sum(c => c.SpentMinor).Should().Be(0);
+    }
+
     private sealed class RunRivalBeforeSave(Func<Task<int>> rival) : SaveChangesInterceptor
     {
         public bool Ran { get; private set; }

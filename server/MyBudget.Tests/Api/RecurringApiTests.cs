@@ -332,6 +332,32 @@ public sealed class RecurringApiTests : IDisposable
     }
 
     [Fact]
+    public async Task Allocation_on_an_expense_item_or_with_bad_amounts_is_400_and_saves_nothing()
+    {
+        var client = await CsrfClientAsync("user-a");
+        var (goal, debt) = await SeedTargetsAsync("user-a");
+        var housing = await CategoryIdAsync(client, "Housing");
+        var salary = await CategoryIdAsync(client, "Salary");
+
+        (await client.PostAsJsonAsync("/api/recurring", AllocBody(housing, goal, 10m, null, null, null)))
+            .StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        var expenseDebt = await client.PostAsJsonAsync("/api/recurring", AllocBody(housing, null, null, null, debt, 10m));
+        expenseDebt.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await expenseDebt.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("detail").GetString()
+            .Should().Be("Only income can be split to a savings goal or debt.");
+        foreach (var body in new[]
+        {
+            AllocBody(salary, goal, null, -1m, null, null),
+            AllocBody(salary, goal, null, 101m, null, null),
+            AllocBody(salary, goal, -5m, null, null, null),
+            AllocBody(salary, null, null, null, debt, -5m),
+        })
+            (await client.PostAsJsonAsync("/api/recurring", body)).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+
+        (await ItemsAsync(client)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Recurring_state_lists_options_and_allocation_names()
     {
         var client = await CsrfClientAsync("user-a");
