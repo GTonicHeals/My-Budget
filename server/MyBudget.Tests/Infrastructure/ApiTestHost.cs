@@ -86,9 +86,13 @@ public sealed class ApiTestHost : IDisposable
 
     /// <summary>A cookie-handling client signed in as <paramref name="userId"/>, or anonymous when null.
     /// No X-CSRF-TOKEN header is set; use <see cref="GetCsrfTokenAsync"/>.</summary>
-    public Task<HttpClient> CreateClientAsync(string? userId)
+    public Task<HttpClient> CreateClientAsync(string? userId, bool https = false)
     {
-        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false,
+            BaseAddress = new Uri(https ? "https://localhost" : "http://localhost"),
+        });
         if (userId is not null)
             client.DefaultRequestHeaders.Add(TestAuthHandler.UserHeader, userId);
         return Task.FromResult(client);

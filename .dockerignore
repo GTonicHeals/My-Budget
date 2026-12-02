@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/App_Data/
+node_modules/
+dist/
+.git/
+.github/
+.vs/
+.superpowers/
+docs/
+*.md
+Dockerfile
+docker-compose.yml

@@ -15,14 +15,18 @@ builder.Services.AddAuthentication(options =>
     })
     .AddIdentityCookies();
 
-// In Development the http launch profile serves plain HTTP, so a Secure-only cookie policy would make
-// antiforgery throw on every request. Soften to SameAsRequest in Development; pin to Always elsewhere.
-var secureCookiePolicy = builder.Environment.IsDevelopment()
-    ? CookieSecurePolicy.SameAsRequest
-    : CookieSecurePolicy.Always;
-var antiforgeryCookieName = builder.Environment.IsDevelopment()
-    ? ".AspNetCore.Antiforgery.MyBudget"
-    : "__Host-MyBudgetAntiforgery";
+// Cookies are Secure-only by default outside Development. A deployment that serves plain HTTP (for example
+// the Docker image on localhost, before a TLS reverse proxy is put in front) sets Cookies:RequireHttps=false,
+// otherwise the browser would drop the sign-in and antiforgery cookies. The "__Host-" cookie-name prefix
+// requires Secure, so the plain name is used whenever Secure is not enforced.
+var requireHttpsCookies = builder.Configuration.GetValue<bool?>("Cookies:RequireHttps")
+    ?? !builder.Environment.IsDevelopment();
+var secureCookiePolicy = requireHttpsCookies
+    ? CookieSecurePolicy.Always
+    : CookieSecurePolicy.SameAsRequest;
+var antiforgeryCookieName = requireHttpsCookies
+    ? "__Host-MyBudgetAntiforgery"
+    : ".AspNetCore.Antiforgery.MyBudget";
 
 // SameSite=Lax (not Strict): following a link or launching the installed app is a cross-site top-level
 // navigation, on which a Strict cookie is withheld. Lax still withholds it on cross-site POSTs/fetches,

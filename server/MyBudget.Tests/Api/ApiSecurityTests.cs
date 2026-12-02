@@ -57,3 +57,33 @@ public sealed class ApiSecurityTests(ApiTestHostFixture fixture) : IClassFixture
         res.IsSuccessStatusCode.Should().BeTrue();
     }
 }
+
+public sealed class CookiePolicyTests
+{
+    private static async Task<string> AntiforgeryCookieAsync(IReadOnlyDictionary<string, string?>? settings, bool https)
+    {
+        using var host = new ApiTestHost(settings: settings);
+        var client = await host.CreateClientAsync("user-a", https);
+        var res = await client.GetAsync("/api/antiforgery/token");
+        res.Headers.GetValues("Set-Cookie").Should().NotBeEmpty();
+        return string.Join("\n", res.Headers.GetValues("Set-Cookie"));
+    }
+
+    [Fact]
+    public async Task Cookies_require_https_when_configured()
+    {
+        var cookie = await AntiforgeryCookieAsync(new Dictionary<string, string?> { ["Cookies:RequireHttps"] = "true" }, https: true);
+
+        cookie.Should().Contain("__Host-MyBudgetAntiforgery");
+        cookie.Should().ContainEquivalentOf("secure");
+    }
+
+    [Fact]
+    public async Task Cookies_are_not_secure_when_https_not_required()
+    {
+        var cookie = await AntiforgeryCookieAsync(new Dictionary<string, string?> { ["Cookies:RequireHttps"] = "false" }, https: false);
+
+        cookie.Should().Contain(".AspNetCore.Antiforgery.MyBudget");
+        cookie.Should().NotContainEquivalentOf("secure");
+    }
+}

@@ -1,0 +1,24 @@
+services:
+  mybudget:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Plain HTTP on localhost: let cookies work without TLS. Remove this (or set true) once a TLS
+      # reverse proxy is in front, so cookies are marked Secure.
+      Cookies__RequireHttps: "false"
+      # Optional SMTP (enables email confirmation and password reset):
+      # Email__Smtp__Host: smtp.example.com
+      # Email__Smtp__Port: "587"
+      # Email__Smtp__UseStartTls: "true"
+      # Email__Smtp__Username: ""
+      # Email__Smtp__Password: ""
+      # Email__Smtp__FromAddress: no-reply@example.com
+      # Email__Smtp__FromName: My Budget
+    volumes:
+      - mybudget-data:/app/App_Data
+    restart: unless-stopped
+
+volumes:
+  mybudget-data:
