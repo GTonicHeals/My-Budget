@@ -112,11 +112,13 @@ builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetingService
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CarryOverPlanService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetMonthService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetLockService>();
+builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.RecurringTransactionService>();
+builder.Services.AddHostedService<MyBudget.Features.Budgeting.Services.RecurringTransactionGenerator>();
 
 
 // API JSON: camelCase (the default for web) with enums as their names.
 builder.Services.ConfigureHttpJsonOptions(o =>
-    o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
+    o.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter(allowIntegerValues: false)));
 
 builder.Services.AddAuthorization();
 builder.Services.AddProblemDetails();

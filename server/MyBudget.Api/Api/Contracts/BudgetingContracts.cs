@@ -93,3 +93,32 @@ public sealed record SetAutoLockRequest(bool Enabled);
 public sealed record SetOwnerRequest(string? OwnerId);
 
 public sealed record SetThemeRequest(string? Theme);
+
+// Recurring transactions (RecurringItem / RecurringState / SaveRecurringInput in src/api/types.ts).
+
+/// <summary>
+/// Save a recurring item. <c>Amount</c> is dollars. The allocation fields mirror the client's input so a
+/// non-null savings goal or debt can be rejected; allocations arrive in a later slice.
+/// </summary>
+public sealed record SaveRecurringRequest(
+    int CategoryId, decimal Amount, RecurrenceFrequency Frequency, DateOnly StartDate, string? Description,
+    int? SavingsAccountId = null, decimal? SavingsAllocationAmount = null, decimal? SavingsAllocationPercentage = null,
+    int? DebtId = null, decimal? DebtAllocationAmount = null);
+
+public sealed record SetRecurringActiveRequest(bool IsActive);
+
+/// <summary>One recurring item. The allocation fields are always null until savings goals and debts exist.</summary>
+public sealed record RecurringItemResponse(
+    int Id, int CategoryId, string CategoryName, CategoryKind Kind, long AmountMinor, RecurrenceFrequency Frequency,
+    DateOnly StartDate, DateOnly NextDueDate, bool IsActive, string? Description,
+    int? SavingsAccountId, string? SavingsAccountName, long? SavingsAllocationAmountMinor,
+    decimal? SavingsAllocationPercentage, int? DebtId, string? DebtName, long? DebtAllocationAmountMinor);
+
+public sealed record RecurringSavingsOption(int Id, string Name);
+
+public sealed record RecurringDebtOption(int Id, string Name, long BalanceMinor);
+
+public sealed record RecurringStateResponse(
+    IReadOnlyList<RecurringItemResponse> Items,
+    IReadOnlyList<RecurringSavingsOption> SavingsOptions,
+    IReadOnlyList<RecurringDebtOption> DebtOptions);

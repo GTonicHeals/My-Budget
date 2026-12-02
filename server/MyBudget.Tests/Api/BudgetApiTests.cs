@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Tests.Infrastructure;
@@ -250,15 +251,88 @@ public sealed class BudgetApiTests : IDisposable
         (await db.Budgets.AnyAsync(x => x.CategoryId == aCat)).Should().BeFalse();
     }
 
-    [Fact]
-    public async Task Upcoming_bills_is_empty_array()
+    // Today is pinned to 2026-11-15 (UTC) in a dedicated host so the bills window is deterministic.
+    private static ApiTestHost UpcomingHost() =>
+        new(createSchema: true, configureServices: s =>
+            s.AddSingleton<TimeProvider>(new FixedTimeProvider(new DateTimeOffset(2026, 11, 15, 12, 0, 0, TimeSpan.Zero))));
+
+    private static object RecurringBody(int categoryId, string startDate, string? description = null, decimal amount = 30m) => new
     {
-        var client = await CsrfClientAsync("user-a");
+        categoryId, amount, frequency = "Monthly", startDate, description,
+        savingsAccountId = (int?)null, savingsAllocationAmount = (decimal?)null, savingsAllocationPercentage = (decimal?)null,
+        debtId = (int?)null, debtAllocationAmount = (decimal?)null,
+    };
+
+    private static async Task<HttpClient> CsrfClientOnAsync(ApiTestHost host, string userId)
+    {
+        await host.SeedAsync(db =>
+        {
+            db.Users.Add(new AppUser { Id = userId, UserName = userId, NormalizedUserName = userId.ToUpperInvariant() });
+            return Task.CompletedTask;
+        });
+        var client = await host.CreateClientAsync(userId);
+        client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", await host.GetCsrfTokenAsync(client));
+        return client;
+    }
+
+    [Fact]
+    public async Task Upcoming_bills_lists_active_expense_items_in_window_sorted()
+    {
+        using var host = UpcomingHost();
+        var client = await CsrfClientOnAsync(host, "user-a");
+        var groceries = await CategoryIdAsync(client, "Groceries");
+        var housing = await CategoryIdAsync(client, "Housing");
+        var utilities = await CategoryIdAsync(client, "Utilities");
+        var salary = await CategoryIdAsync(client, "Salary");
+        await client.PostAsJsonAsync("/api/recurring", RecurringBody(housing, "2026-11-30", "Rent", 1200m));
+        await client.PostAsJsonAsync("/api/recurring", RecurringBody(groceries, "2026-11-18"));          // no description: named by category
+        await client.PostAsJsonAsync("/api/recurring", RecurringBody(salary, "2026-11-17", "Pay"));      // income: absent
+        await client.PostAsJsonAsync("/api/recurring", RecurringBody(utilities, "2027-03-01", "Power")); // outside the 45-day window: absent
+        await client.PostAsJsonAsync("/api/recurring", RecurringBody(utilities, "2026-11-19", "Water")); // paused below: absent
+        var items = await client.GetFromJsonAsync<JsonElement>("/api/recurring");
+        var waterId = items.GetProperty("items").EnumerateArray()
+            .Single(i => i.GetProperty("description").GetString() == "Water").GetProperty("id").GetInt32();
+        await client.PostAsJsonAsync($"/api/recurring/{waterId}/toggle", new { isActive = false });
 
         var bills = await client.GetFromJsonAsync<JsonElement>("/api/budget/upcoming-bills?days=45");
 
-        bills.ValueKind.Should().Be(JsonValueKind.Array);
-        bills.GetArrayLength().Should().Be(0);
+        var rows = bills.EnumerateArray().ToList();
+        rows.Select(r => r.GetProperty("name").GetString()).Should().Equal("Groceries", "Rent");
+        rows.Select(r => r.GetProperty("date").GetString()).Should().Equal("2026-11-18", "2026-11-30");
+        rows[1].GetProperty("amountMinor").GetInt64().Should().Be(120000);
+        rows[1].GetProperty("category").GetString().Should().Be("Housing");
+    }
+
+    [Fact]
+    public async Task Upcoming_bills_json_matches_contract()
+    {
+        using var host = UpcomingHost();
+        var client = await CsrfClientOnAsync(host, "user-a");
+        var housing = await CategoryIdAsync(client, "Housing");
+        await client.PostAsJsonAsync("/api/recurring", RecurringBody(housing, "2026-11-20", "Rent"));
+
+        var bills = await client.GetFromJsonAsync<JsonElement>("/api/budget/upcoming-bills?days=45");
+
+        var bill = bills.EnumerateArray().Single();
+        Names(bill).Should().BeEquivalentTo(["name", "category", "date", "amountMinor"]);
+        bill.GetProperty("date").GetString().Should().Be("2026-11-20");
+        bill.GetProperty("amountMinor").ValueKind.Should().Be(JsonValueKind.Number);
+    }
+
+    [Fact]
+    public async Task Upcoming_bills_days_window_is_respected_and_clamped()
+    {
+        using var host = UpcomingHost();
+        var client = await CsrfClientOnAsync(host, "user-a");
+        var housing = await CategoryIdAsync(client, "Housing");
+        await client.PostAsJsonAsync("/api/recurring", RecurringBody(housing, "2026-11-25", "Rent"));
+
+        (await client.GetFromJsonAsync<JsonElement>("/api/budget/upcoming-bills?days=5")).GetArrayLength().Should().Be(0);
+        (await client.GetFromJsonAsync<JsonElement>("/api/budget/upcoming-bills?days=10")).GetArrayLength().Should().Be(1);
+        // No days: the default window includes it; an absurd one is clamped, not an error.
+        (await client.GetFromJsonAsync<JsonElement>("/api/budget/upcoming-bills")).GetArrayLength().Should().Be(1);
+        (await client.GetAsync("/api/budget/upcoming-bills?days=100000")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await client.GetAsync("/api/budget/upcoming-bills?days=-3")).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

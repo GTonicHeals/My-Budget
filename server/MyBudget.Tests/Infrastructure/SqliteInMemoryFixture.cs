@@ -36,6 +36,10 @@ public sealed class SqliteInMemoryFixture : IDisposable, IDbContextFactory<AppDb
     public AppDbContext CreateDbContext() =>
         new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).UseApplicationServiceProvider(_appServices).Options);
 
+    /// <summary>A context with an EF interceptor attached, for tests that need to interleave work with a save.</summary>
+    public AppDbContext CreateDbContext(Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor interceptor) =>
+        new(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(_connection).UseApplicationServiceProvider(_appServices).AddInterceptors(interceptor).Options);
+
     public AppDbContext NewContext() => CreateDbContext();
 
     public void Dispose() => _connection.Dispose();
