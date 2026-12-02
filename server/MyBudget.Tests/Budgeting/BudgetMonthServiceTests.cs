@@ -170,6 +170,78 @@ public class BudgetMonthServiceTests(SqliteInMemoryFixture fx) : IClassFixture<S
         month.Groups.Select(g => g.Group).Should().ContainInOrder(BudgetGroup.Essentials, BudgetGroup.Lifestyle, BudgetGroup.Goals);
     }
 
+    // ---- Upcoming income (recurring income items still to land in the viewed month) ----
+
+    private static DateOnly D(int y, int m, int d) => new(y, m, d);
+
+    // Seeds a weekly item starting Jun 3 2026 and generates up to Jun 12, so Jun 3 and 10 are posted and
+    // the schedule's next occurrences are Jun 17 and 24.
+    private async Task<(string User, RecurringTransactionService Svc, int CategoryId)> SeedMidMonthWeeklyAsync(string user, decimal amount = 500m)
+    {
+        var cat = await SeedIncomeAsync(user, 0);
+        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(new DateTimeOffset(2026, 6, 12, 9, 0, 0, TimeSpan.Zero)));
+        await svc.AddAsync(user, new RecurringTransactionInput(cat, amount, RecurrenceFrequency.Weekly, D(2026, 6, 3)));
+        await svc.GenerateDueForUserAsync(user);
+        return (user, svc, cat);
+    }
+
+    [Fact]
+    public async Task Upcoming_income_counts_remaining_income_occurrences_this_month()
+    {
+        var (user, _, _) = await SeedMidMonthWeeklyAsync("bm-up-weekly");
+
+        var month = await Sut.GetMonthAsync(user, 2026, 6);
+
+        month.UpcomingIncomeMinor.Should().Be(2 * 50000, "Jun 17 and Jun 24 are still to land");
+        month.IncomeMinor.Should().Be(2 * 50000, "Jun 3 and Jun 10 are already posted, and not counted twice");
+    }
+
+    [Fact]
+    public async Task Upcoming_income_is_zero_for_a_month_that_is_already_fully_generated()
+    {
+        var (user, _, _) = await SeedMidMonthWeeklyAsync("bm-up-past");
+
+        (await Sut.GetMonthAsync(user, 2026, 5)).UpcomingIncomeMinor.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Upcoming_income_projects_a_future_month_as_the_source_does()
+    {
+        // Pins the source: the projection is not limited to the current month. Walking on from Jun 17:
+        // Jul 1, 8, 15, 22, 29 and Aug 5, 12, 19, 26.
+        var (user, _, _) = await SeedMidMonthWeeklyAsync("bm-up-future");
+
+        var month = await Sut.GetMonthAsync(user, 2026, 8);
+
+        month.UpcomingIncomeMinor.Should().Be(4 * 50000);
+    }
+
+    [Fact]
+    public async Task Upcoming_income_ignores_paused_items_and_expense_items()
+    {
+        const string user = "bm-up-ignored";
+        var (_, svc, incomeCat) = await SeedMidMonthWeeklyAsync(user);
+        var paused = (await svc.GetAllAsync(user)).Single();
+        await svc.SetActiveAsync(user, paused.Id, false);
+        var expenseCat = await SeedCategoryAsync(user, "Rent", BudgetGroup.Essentials);
+        await svc.AddAsync(user, new RecurringTransactionInput(expenseCat, 900m, RecurrenceFrequency.Weekly, D(2026, 6, 17)));
+
+        (await Sut.GetMonthAsync(user, 2026, 6)).UpcomingIncomeMinor.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Upcoming_income_keeps_month_end_schedules_anchored()
+    {
+        // Monthly from Jan 31, generated through Feb 28: the next occurrence is Mar 31, not Mar 28.
+        const string user = "bm-up-monthend";
+        var cat = await SeedIncomeAsync(user, 0);
+        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(new DateTimeOffset(2026, 2, 28, 9, 0, 0, TimeSpan.Zero)));
+        await svc.AddAsync(user, new RecurringTransactionInput(cat, 100m, RecurrenceFrequency.Monthly, D(2026, 1, 31)));
+        await svc.GenerateDueForUserAsync(user);
+
+        (await Sut.GetMonthAsync(user, 2026, 3)).UpcomingIncomeMinor.Should().Be(10000);
+    }
+
     private static BudgetStatus Status(BudgetMonth month, string name) =>
         month.Groups.SelectMany(g => g.Categories).Single(c => c.Name == name).Status;
 }

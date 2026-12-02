@@ -31,6 +31,7 @@ public sealed class ApiTestHost : IDisposable
     /// <param name="configureServices">Extra service overrides, applied after the app's own registrations.</param>
     /// <param name="createSchema">Create the database schema in the host's throwaway SQLite file (tests that
     /// touch Identity tables). Production creates it through migrations, never here.</param>
+    /// <param name="runBackgroundGenerator">Keep the recurring-transaction hosted service; off by default so no test races a background pass.</param>
     /// <param name="environment">The hosting environment (Production to exercise the secure-by-default settings).</param>
     /// <param name="createWebRoot">Create the wwwroot directory; false leaves WebRootPath null, as in a bare checkout.</param>
     public ApiTestHost(
@@ -38,6 +39,7 @@ public sealed class ApiTestHost : IDisposable
         IReadOnlyDictionary<string, string?>? settings = null,
         Action<IServiceCollection>? configureServices = null,
         bool createSchema = false,
+        bool runBackgroundGenerator = false,
         string environment = "Development",
         bool createWebRoot = true)
     {
@@ -73,6 +75,12 @@ public sealed class ApiTestHost : IDisposable
                         .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { });
                     services.PostConfigure<AuthenticationOptions>(o =>
                         o.DefaultAuthenticateScheme = TestAuthHandler.SchemeName);
+                }
+
+                if (!runBackgroundGenerator)
+                {
+                    foreach (var d in services.Where(d => d.ImplementationType == typeof(Features.Budgeting.Services.RecurringTransactionGenerator)).ToList())
+                        services.Remove(d);
                 }
 
                 services.AddSingleton<IStartupFilter, ProbeStartupFilter>();

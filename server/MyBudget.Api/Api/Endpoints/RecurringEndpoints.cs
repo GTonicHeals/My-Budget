@@ -21,7 +21,7 @@ public static partial class ApiEndpoints
         recurring.MapGet("", async (ClaimsPrincipal user, RecurringTransactionService service, CancellationToken ct) =>
         {
             var uid = UserId(user);
-            await service.GenerateDueForUserAsync(uid, ct);
+            await service.TryGenerateDueForUserAsync(uid, ct);
             var items = (await service.GetAllAsync(uid, ct)).Select(ToResponse).ToList();
             return Results.Ok(new RecurringStateResponse(items, [], []));
         });
@@ -36,7 +36,7 @@ public static partial class ApiEndpoints
             {
                 await service.AddAsync(uid, ToInput(req), ct);
                 // A start date of today or earlier is due immediately.
-                await service.GenerateDueForUserAsync(uid, ct);
+                await service.TryGenerateDueForUserAsync(uid, ct);
                 return Results.NoContent();
             }
             catch (RecurringTransactionException ex)

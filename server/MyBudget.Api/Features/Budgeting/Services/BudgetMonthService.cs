@@ -19,9 +19,12 @@ public sealed class BudgetMonthService(IDbContextFactory<AppDbContext> dbFactory
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
 
+        var firstOfMonth = new DateOnly(year, month, 1);
+        var firstOfNext = firstOfMonth.AddMonths(1);
+
         var report = await BudgetingService.BuildMonthlyReportAsync(db, userId, year, month, ct);
-        var groupById = (await db.Categories.Where(c => c.UserId == userId).ToListAsync(ct))
-            .ToDictionary(c => c.Id, c => c.Group);
+        var categories = await db.Categories.Where(c => c.UserId == userId).ToListAsync(ct);
+        var groupById = categories.ToDictionary(c => c.Id, c => c.Group);
 
         // Income = inflow recorded against income categories this month (their "spend" is income).
         var incomeMinor = report.Where(r => r.Kind == CategoryKind.Income).Sum(r => r.SpentMinor);
@@ -38,7 +41,53 @@ public sealed class BudgetMonthService(IDbContextFactory<AppDbContext> dbFactory
                 g.Key, g.OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToList()))
             .ToList();
 
-        // Upcoming income needs recurring transactions, which arrive in a later slice.
-        return new BudgetMonth(year, month, incomeMinor, 0, groups);
+        var upcomingIncomeMinor = await ProjectUpcomingIncomeAsync(
+            db, userId, categories.Where(c => !c.IsArchived).ToList(), firstOfMonth, firstOfNext, ct);
+
+        return new BudgetMonth(year, month, incomeMinor, upcomingIncomeMinor, groups);
+    }
+
+    // Defensive cap so a misconfigured schedule (e.g. far-past next-due date) can never loop forever.
+    private const int MaxProjectedStepsPerProfile = RecurringTransactionService.MaxCatchUpPerProfile;
+
+    /// <summary>
+    /// Income still scheduled to land inside the month: for each active recurring item on an income
+    /// category, walks the schedule from <c>NextDueDate</c> and sums the occurrences that fall in
+    /// [firstOfMonth, firstOfNext). Occurrences already generated are ordinary transactions (counted in the
+    /// month's income) and <c>NextDueDate</c> always sits past the last generated one, so posted and
+    /// projected income never double-count. Any month can be projected: a month whose items have all been
+    /// generated yields 0, a future month yields its scheduled occurrences. Allocations are deferred, so
+    /// each occurrence counts at its full amount.
+    /// </summary>
+    private static async Task<long> ProjectUpcomingIncomeAsync(
+        AppDbContext db, string userId, IReadOnlyList<Category> categories,
+        DateOnly firstOfMonth, DateOnly firstOfNext, CancellationToken ct)
+    {
+        var incomeCategoryIds = categories
+            .Where(c => c.Kind == CategoryKind.Income)
+            .Select(c => c.Id)
+            .ToHashSet();
+        if (incomeCategoryIds.Count == 0)
+            return 0;
+
+        var items = await db.RecurringTransactions
+            .Where(r => r.UserId == userId && r.IsActive && r.NextDueDate < firstOfNext
+                        && incomeCategoryIds.Contains(r.CategoryId))
+            .ToListAsync(ct);
+
+        long upcomingMinor = 0;
+        foreach (var item in items)
+        {
+            var due = item.NextDueDate;
+            var guard = 0;
+            while (due < firstOfNext && guard++ < MaxProjectedStepsPerProfile)
+            {
+                // Steps before the month belong to earlier months (they'll generate there).
+                if (due >= firstOfMonth)
+                    upcomingMinor += item.AmountMinor;
+                due = RecurringTransaction.NextAfter(due, item.Frequency, item.StartDate);
+            }
+        }
+        return upcomingMinor;
     }
 }

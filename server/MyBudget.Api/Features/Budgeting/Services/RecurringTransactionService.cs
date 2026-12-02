@@ -12,7 +12,8 @@ namespace MyBudget.Features.Budgeting.Services;
 /// per user (on demand) or across all users (the background pass). A short-lived context is created
 /// per operation via the factory.
 /// </summary>
-public sealed class RecurringTransactionService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock)
+public sealed class RecurringTransactionService(
+    IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock, ILogger<RecurringTransactionService>? logger = null)
 {
     // Defensive cap so a misconfigured profile (e.g. far-past start date) can never loop forever.
     public const int MaxCatchUpPerProfile = 500;
@@ -152,6 +153,24 @@ public sealed class RecurringTransactionService(IDbContextFactory<AppDbContext> 
     /// </summary>
     public Task<int> GenerateDueForUserAsync(string userId, CancellationToken ct = default) =>
         GenerateAsync(r => r.UserId == userId, ct);
+
+    /// <summary>
+    /// <see cref="GenerateDueForUserAsync"/> for request paths where generation is a courtesy: if another pass
+    /// keeps winning the race (a conflict that survives the retry), log and carry on, because the next read or
+    /// the background pass will catch up. Any other failure still propagates.
+    /// </summary>
+    public async Task<int> TryGenerateDueForUserAsync(string userId, CancellationToken ct = default)
+    {
+        try
+        {
+            return await GenerateDueForUserAsync(userId, ct);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            logger?.LogWarning(ex, "Recurring generation lost a race twice; skipping it for this request.");
+            return 0;
+        }
+    }
 
     /// <summary>Generates any transactions due across all users as of today. Used by the background pass. Returns the number created.</summary>
     public Task<int> GenerateAllDueAsync(CancellationToken ct = default) =>

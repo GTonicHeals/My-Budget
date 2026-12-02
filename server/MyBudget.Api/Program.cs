@@ -113,6 +113,7 @@ builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CarryOverPlanSer
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetMonthService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetLockService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.RecurringTransactionService>();
+builder.Services.AddHostedService<MyBudget.Features.Budgeting.Services.RecurringTransactionGenerator>();
 
 
 // API JSON: camelCase (the default for web) with enums as their names.
