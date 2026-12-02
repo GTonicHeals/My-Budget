@@ -13,7 +13,8 @@ namespace MyBudget.Features.Budgeting.Services;
 /// Read/write reporting over Caps and transactions (planned vs actual per month). Every method takes the
 /// already-resolved Budget owner's user id; the <c>ForOwner</c> methods also take the caller and gate on their share role.
 /// </summary>
-public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock)
+public sealed class BudgetingService(
+    IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock, IBudgetNotificationWriter? notifications = null)
 {
     // UTC calendar date: drives the current-month weekly view.
     private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
@@ -253,14 +254,21 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
     public async Task UpsertBudgetAsync(
         string userId, int categoryId, int year, int month, decimal limit,
         bool enableCarryOver = false, CancellationToken ct = default)
+        => await UpsertBudgetCoreAsync(userId, categoryId, year, month, limit, enableCarryOver, ct);
+
+    private async Task<(bool Applied, long? OldMinor, long NewMinor, string? CategoryName)> UpsertBudgetCoreAsync(
+        string userId, int categoryId, int year, int month, decimal limit, bool enableCarryOver, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
 
-        if (!await db.Categories.AnyAsync(c => c.Id == categoryId && c.UserId == userId, ct))
-            return;
+        var categoryName = await db.Categories.Where(c => c.Id == categoryId && c.UserId == userId)
+            .Select(c => c.Name).FirstOrDefaultAsync(ct);
+        if (categoryName is null)
+            return (false, null, 0, null);
 
         var existing = await db.Budgets.FirstOrDefaultAsync(
             b => b.UserId == userId && b.CategoryId == categoryId && b.Year == year && b.Month == month, ct);
+        long? oldMinor = existing?.LimitMinor;
 
         var limitMinor = Money.ToMinor(limit);
         if (limitMinor <= 0)
@@ -270,7 +278,7 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
                 db.Budgets.Remove(existing);
                 await db.SaveChangesAsync(ct);
             }
-            return;
+            return (true, oldMinor, 0, categoryName);
         }
 
         if (existing is null)
@@ -286,6 +294,7 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
         }
 
         await db.SaveChangesAsync(ct);
+        return (true, oldMinor, limitMinor, categoryName);
     }
 
     /// <summary>
@@ -299,7 +308,11 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
     {
         if (!await CanEditAsync(editorUserId, ownerUserId, ct))
             return false;
-        await UpsertBudgetAsync(ownerUserId, categoryId, year, month, limit, enableCarryOver, ct);
+        var r = await UpsertBudgetCoreAsync(ownerUserId, categoryId, year, month, limit, enableCarryOver, ct);
+        if (r.Applied && (r.OldMinor ?? 0) != r.NewMinor && notifications is not null)
+            await notifications.NotifyPlanChangeAsync(new PlanChange(
+                ownerUserId, editorUserId, BudgetNotificationKind.CapChanged, categoryId, r.CategoryName,
+                year, month, r.OldMinor, r.NewMinor), ct);
         return true;
     }
 
@@ -310,7 +323,11 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
     {
         if (!await CanEditAsync(editorUserId, ownerUserId, ct))
             return false;
-        await SetCategoryDefaultAsync(ownerUserId, categoryId, amount, enableCarryOver, ct);
+        var r = await SetCategoryDefaultCoreAsync(ownerUserId, categoryId, amount, enableCarryOver, ct);
+        if (r.Applied && r.OldMinor != r.NewMinor && notifications is not null)
+            await notifications.NotifyPlanChangeAsync(new PlanChange(
+                ownerUserId, editorUserId, BudgetNotificationKind.DefaultChanged, categoryId, r.CategoryName,
+                OldMinor: r.OldMinor, NewMinor: r.NewMinor), ct);
         return true;
     }
 
@@ -323,7 +340,12 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
     {
         if (!await CanEditAsync(editorUserId, ownerUserId, ct))
             return null;
-        return await CopyPreviousMonthAsync(ownerUserId, year, month, ct);
+        var copied = await CopyPreviousMonthAsync(ownerUserId, year, month, ct);
+        if (copied > 0 && notifications is not null)
+            await notifications.NotifyPlanChangeAsync(new PlanChange(
+                ownerUserId, editorUserId, BudgetNotificationKind.CopiedPrevious,
+                Year: year, Month: month, NewMinor: copied), ct);
+        return copied;
     }
 
     private async Task<bool> CanEditAsync(string editorUserId, string ownerUserId, CancellationToken ct)
@@ -340,16 +362,22 @@ public sealed class BudgetingService(IDbContextFactory<AppDbContext> dbFactory, 
     /// </summary>
     public async Task SetCategoryDefaultAsync(
         string userId, int categoryId, decimal amount, bool enableCarryOver = false, CancellationToken ct = default)
+        => await SetCategoryDefaultCoreAsync(userId, categoryId, amount, enableCarryOver, ct);
+
+    private async Task<(bool Applied, long OldMinor, long NewMinor, string? CategoryName)> SetCategoryDefaultCoreAsync(
+        string userId, int categoryId, decimal amount, bool enableCarryOver, CancellationToken ct)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         var category = await db.Categories.FirstOrDefaultAsync(c => c.Id == categoryId && c.UserId == userId, ct);
         if (category is null)
-            return;
+            return (false, 0, 0, null);
 
+        var oldMinor = category.DefaultBudgetMinor;
         var minor = Money.ToMinor(amount);
         category.DefaultBudgetMinor = minor > 0 ? minor : 0;
         category.DefaultBudgetCarryOver = minor > 0 && enableCarryOver;
         await db.SaveChangesAsync(ct);
+        return (true, oldMinor, category.DefaultBudgetMinor, category.Name);
     }
 
     /// <summary>

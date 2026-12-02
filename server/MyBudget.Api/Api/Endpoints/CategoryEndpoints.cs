@@ -48,8 +48,9 @@ public static partial class ApiEndpoints
         {
             try
             {
-                var uid = await joint.GetLedgerUserIdAsync(UserId(user), ct);
-                var created = await service.CreateAsync(uid, req.Name, req.Kind, req.ColorHex, req.ShowWeekly, ct);
+                var actor = UserId(user);
+                var uid = await joint.GetLedgerUserIdAsync(actor, ct);
+                var created = await service.CreateAsync(uid, req.Name, req.Kind, req.ColorHex, req.ShowWeekly, actor, ct);
                 // Expense categories carry a zero-based group; apply it when it isn't the default Essentials.
                 var group = req.Kind == CategoryKind.Expense ? req.Group : BudgetGroup.Essentials;
                 if (group != BudgetGroup.Essentials)
@@ -69,7 +70,7 @@ public static partial class ApiEndpoints
         {
             try
             {
-                await service.UpdateAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, req.Name, req.ColorHex, req.ShowWeekly, ct);
+                await service.UpdateAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, req.Name, req.ColorHex, req.ShowWeekly, UserId(user), ct);
                 return Results.NoContent();
             }
             catch (CategoryException ex)
@@ -90,12 +91,12 @@ public static partial class ApiEndpoints
 
         categories.MapPost("/{id:int}/archive", (int id, ClaimsPrincipal user, CategoryService service,
             IJointBudgetResolver joint, CancellationToken ct) =>
-            OwnedAsync(async () => await service.ArchiveAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, ct)))
+            OwnedAsync(async () => await service.ArchiveAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, UserId(user), ct)))
             .AddEndpointFilter<AntiforgeryFilter>();
 
         categories.MapPost("/{id:int}/restore", (int id, ClaimsPrincipal user, CategoryService service,
             IJointBudgetResolver joint, CancellationToken ct) =>
-            OwnedAsync(async () => await service.RestoreAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, ct)))
+            OwnedAsync(async () => await service.RestoreAsync(await joint.GetLedgerUserIdAsync(UserId(user), ct), id, UserId(user), ct)))
             .AddEndpointFilter<AntiforgeryFilter>();
     }
 

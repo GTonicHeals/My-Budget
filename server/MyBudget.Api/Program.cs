@@ -109,6 +109,8 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IJointBudgetResolver, MyBudget.Features.Sharing.Services.JointBudgetResolver>();
 builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IUserLookup, MyBudget.Features.Sharing.Services.IdentityUserLookup>();
 builder.Services.AddScoped<MyBudget.Features.Sharing.Services.ISharingService, MyBudget.Features.Sharing.Services.SharingService>();
+builder.Services.AddScoped<MyBudget.Features.Sharing.Services.IBudgetNotificationWriter, MyBudget.Features.Sharing.Services.BudgetNotificationWriter>();
+builder.Services.AddScoped<MyBudget.Features.Sharing.Services.BudgetNotificationService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.CategoryService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.TransactionService>();
 builder.Services.AddScoped<MyBudget.Features.Budgeting.Services.BudgetingService>();

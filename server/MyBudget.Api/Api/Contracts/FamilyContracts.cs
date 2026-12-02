@@ -46,3 +46,8 @@ public sealed record DebtRevokeRequest(int DebtId, string MemberUserId);
 /// <summary>Echoes the <c>GrantAccessStatus</c> name for the SPA's toast.</summary>
 public sealed record GrantResponse(string Status);
 public sealed record InviteCancelRequest(Guid InvitationId, ResourceType ResourceType);
+
+public sealed record NotificationsResponse(int Unread, IReadOnlyList<NotificationDto> Items);
+public sealed record NotificationDto(int Id, string Kind, string Text, DateTimeOffset CreatedAt, bool Read);
+/// <summary><c>Ids</c> null marks every unread notification read.</summary>
+public sealed record MarkNotificationsReadRequest(int[]? Ids);
