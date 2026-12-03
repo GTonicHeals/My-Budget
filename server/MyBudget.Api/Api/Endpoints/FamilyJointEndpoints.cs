@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using MyBudget.Data;
 using MyBudget.Features.Sharing.Services;
 
 namespace MyBudget.Api;
@@ -54,12 +56,12 @@ public static partial class ApiEndpoints
         ).AddEndpointFilter<AntiforgeryFilter>();
 
         joint.MapPost("/import-transactions", async (JointImportTransactionsRequest req, ClaimsPrincipal user,
-            IJointBudgetService svc, TimeProvider clock, CancellationToken ct) =>
+            IJointBudgetService svc, IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock, CancellationToken ct) =>
         {
             // A missing `since` binds to DateOnly.MinValue, which would silently import the whole history.
             if (req.Since == DateOnly.MinValue)
                 return Results.Problem(detail: "Pick a start date.", statusCode: StatusCodes.Status400BadRequest);
-            if (req.Since > DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))
+            if (req.Since > await TodayForAsync(dbFactory, clock, UserId(user), ct))
                 return Results.Problem(detail: "Pick a date that isn't in the future.", statusCode: StatusCodes.Status400BadRequest);
             return JointImportResult(await svc.ImportTransactionsAsync(UserId(user), req.Since, ct));
         }).AddEndpointFilter<AntiforgeryFilter>();

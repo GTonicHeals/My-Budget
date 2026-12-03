@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using MyBudget.Common;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Budgeting.Dtos;
@@ -10,15 +11,15 @@ namespace MyBudget.Features.Budgeting.Services;
 /// The Lock marker: "next month's Caps are planned". Locking never freezes the plan (the budget stays
 /// editable) and has no side effects beyond the <see cref="BudgetMonthLock"/> row. With the auto-lock
 /// preference on, reading the status stamps the Lock lazily (there is no background worker).
-/// <para>"Next month" is server-authoritative: always first-of-this-month + 1 in UTC, never supplied by
-/// the client.</para>
+/// <para>"Next month" is server-authoritative: the month after the budget owner's today in their time zone
+/// (<see cref="UserCalendar"/>), never supplied by the client.</para>
 /// </summary>
 public sealed class BudgetLockService(IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock)
 {
-    /// <summary>The (year, month) of the upcoming month, server-authoritative in UTC.</summary>
-    public (int Year, int Month) NextMonth(DateTimeOffset now)
+    /// <summary>The (year, month) after the one <paramref name="today"/> falls in.</summary>
+    public static (int Year, int Month) NextMonth(DateOnly today)
     {
-        var firstOfNext = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc).AddMonths(1);
+        var firstOfNext = new DateOnly(today.Year, today.Month, 1).AddMonths(1);
         return (firstOfNext.Year, firstOfNext.Month);
     }
 
@@ -29,8 +30,8 @@ public sealed class BudgetLockService(IDbContextFactory<AppDbContext> dbFactory,
     public async Task<NextMonthLockStatus> GetNextMonthStatusAsync(string userId, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
-        var (y, m) = NextMonth(now);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var (y, m) = NextMonth(await UserCalendar.TodayAsync(db, clock, userId, ct));
 
         var autoLock = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId).Select(u => u.AutoLockNextMonthBudget).FirstOrDefaultAsync(ct);
@@ -62,8 +63,8 @@ public sealed class BudgetLockService(IDbContextFactory<AppDbContext> dbFactory,
         string userId, bool lockIt, string? actorUserId = null, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow();
-        var (y, m) = NextMonth(now);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        var (y, m) = NextMonth(await UserCalendar.TodayAsync(db, clock, userId, ct));
         var autoLock = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId).Select(u => (bool?)u.AutoLockNextMonthBudget).FirstOrDefaultAsync(ct)
             ?? throw new BudgetLockException("We couldn't find your account.");

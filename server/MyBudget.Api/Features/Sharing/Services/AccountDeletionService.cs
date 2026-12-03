@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using MyBudget.Common;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Services;
 using MyBudget.Features.Savings.Domain;
@@ -54,8 +55,6 @@ public sealed class AccountDeletionService(
 
     private async Task KeepSurvivorsWholeAsync(string userId, DateTimeOffset now, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
-
         // Allocation legs that go with the user's own goals but drew on someone else's Checking: that money stays spent.
         var lostBySurvivor = await db.SavingsContributions
             .Where(c => c.SavingsAccount.UserId == userId && c.Source == SavingsContributionSource.IncomeAllocation
@@ -64,7 +63,11 @@ public sealed class AccountDeletionService(
             .Select(g => new { Ledger = g.Key, Minor = g.Sum(c => c.AmountMinor) })
             .ToListAsync(ct);
         foreach (var lost in lostBySurvivor)
+        {
+            // Dated on the survivor's own calendar: it is their ledger.
+            var today = await UserCalendar.TodayAsync(db, clock, lost.Ledger, ct);
             await TransactionService.AddReconciliationVarianceAsync(db, lost.Ledger, -lost.Minor, today, now, ct);
+        }
 
         // Surviving allocation legs that drew on the deleted user's Checking (filed by them, or by a partner in their
         // joint ledger): money from outside now, on no one's Checking.

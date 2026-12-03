@@ -18,10 +18,12 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
     private static readonly DateTimeOffset Now = new(2027, 1, 31, 9, 0, 0, TimeSpan.Zero);
     private static DateOnly D(int y, int m, int d) => new(y, m, d);
 
-    private async Task<int> SeedAsync(string userId)
+    private async Task<int> SeedAsync(string userId, string? timeZone = null)
     {
         await using var ctx = fx.NewContext();
-        ctx.Users.Add(TestData.User(userId));
+        var user = TestData.User(userId);
+        user.TimeZone = timeZone;
+        ctx.Users.Add(user);
         var category = new Category { UserId = userId, Name = "Cat", Kind = CategoryKind.Income };
         ctx.Categories.Add(category);
         await ctx.SaveChangesAsync();
@@ -31,10 +33,11 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
     private static RecurringTransactionInput Weekly(int cat, DateOnly start) =>
         new(cat, 10m, RecurrenceFrequency.Weekly, start);
 
-    private RecurringTransactionGenerator GeneratorOver(IDbContextFactory<AppDbContext> factory, ILogger<RecurringTransactionGenerator> logger)
+    private RecurringTransactionGenerator GeneratorOver(
+        IDbContextFactory<AppDbContext> factory, ILogger<RecurringTransactionGenerator> logger, DateTimeOffset? now = null)
     {
         var services = new ServiceCollection()
-            .AddSingleton<TimeProvider>(new FixedTimeProvider(Now))
+            .AddSingleton<TimeProvider>(new FixedTimeProvider(now ?? Now))
             .AddSingleton(factory)
             .AddLogging()
             .AddScoped<RecurringTransactionService>()
@@ -57,6 +60,27 @@ public class RecurringGeneratorTests(SqliteInMemoryFixture fx) : IClassFixture<S
         await using var ctx = fx.NewContext();
         (await ctx.Transactions.CountAsync(t => t.UserId == "rg-a")).Should().Be(3);
         (await ctx.Transactions.CountAsync(t => t.UserId == "rg-b")).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task RunOnce_posts_each_users_items_by_their_own_calendar_date()
+    {
+        // Noon UTC on Jan 31 is already Feb 1 on Kiritimati (UTC+14) but still Jan 31 in Honolulu and UTC.
+        var noon = new DateTimeOffset(2027, 1, 31, 12, 0, 0, TimeSpan.Zero);
+        var ahead = await SeedAsync("rg-tz-ahead", "Pacific/Kiritimati");
+        var behind = await SeedAsync("rg-tz-behind", "Pacific/Honolulu");
+        var utc = await SeedAsync("rg-tz-utc");
+        var svc = new RecurringTransactionService(fx, new FixedTimeProvider(noon), NullLogger<RecurringTransactionService>.Instance);
+        await svc.AddAsync("rg-tz-ahead", Weekly(ahead, D(2027, 2, 1)));
+        await svc.AddAsync("rg-tz-behind", Weekly(behind, D(2027, 2, 1)));
+        await svc.AddAsync("rg-tz-utc", Weekly(utc, D(2027, 2, 1)));
+
+        await GeneratorOver(fx, new ListLogger<RecurringTransactionGenerator>(), noon).RunOnceAsync(default);
+
+        await using var ctx = fx.NewContext();
+        (await ctx.Transactions.CountAsync(t => t.UserId == "rg-tz-ahead")).Should().Be(1);
+        (await ctx.Transactions.CountAsync(t => t.UserId == "rg-tz-behind")).Should().Be(0);
+        (await ctx.Transactions.CountAsync(t => t.UserId == "rg-tz-utc")).Should().Be(0);
     }
 
     [Fact]

@@ -48,7 +48,7 @@ public sealed class DebtService(IDbContextFactory<AppDbContext> dbFactory, TimeP
             .ToListAsync(ct);
 
         var monthlyByDebt = await MonthlyAllocationsByDebtAsync(db, debts.Select(d => d.Id), ct);
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var today = await UserCalendar.TodayAsync(db, clock, userId, ct);
 
         return debts.Select(d => new DebtSummary(d)
         {

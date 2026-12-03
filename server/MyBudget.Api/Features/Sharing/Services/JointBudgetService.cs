@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MyBudget.Common;
 using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Budgeting.Services;
@@ -56,7 +57,6 @@ public sealed class JointBudgetService(
 {
     private const string FallbackName = "Partner";
 
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
 
     public async Task<JointActionStatus> ProposeAsync(string proposerUserId, string partnerUserId, bool useMyBudget,
         CancellationToken ct = default)
@@ -284,7 +284,8 @@ public sealed class JointBudgetService(
         if (activePartner)
         {
             recurring = await db.RecurringTransactions.CountAsync(r => r.UserId == userId && r.IsActive, ct);
-            var first = new DateOnly(Today.Year, Today.Month, 1);
+            var today = await UserCalendar.TodayAsync(db, clock, userId, ct);
+            var first = new DateOnly(today.Year, today.Month, 1);
             transactions = await MovableTransactions(db, userId).CountAsync(t => t.Date >= first, ct);
         }
 

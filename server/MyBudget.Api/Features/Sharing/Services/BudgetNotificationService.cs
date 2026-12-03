@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MyBudget.Common;
 using MyBudget.Data;
 
 namespace MyBudget.Features.Sharing.Services;
@@ -40,7 +41,7 @@ public sealed class BudgetNotificationService(IDbContextFactory<AppDbContext> db
             : await db.Categories.AsNoTracking().Where(c => renamedIds.Contains(c.Id))
                 .ToDictionaryAsync(c => c.Id, c => c.Name, ct);
 
-        var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+        var today = await UserCalendar.TodayAsync(db, clock, recipientUserId, ct);
         var items = rows.Select(r =>
         {
             // Never the email: a partner with no display name is just "Partner".
