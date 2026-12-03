@@ -3,6 +3,22 @@
 A phone-first personal budgeting web app: monthly category budgets, transactions, savings goals,
 debts and accounts, with shared household budgets.
 
+<p>
+  <img src="docs/screenshots/home.png" alt="Home: left to spend, where income flowed, spending by month" width="200">
+  <img src="docs/screenshots/budgets.png" alt="Budgets: monthly plan with spend against each category's budget" width="200">
+  <img src="docs/screenshots/activity.png" alt="Activity: transactions grouped by day" width="200">
+  <img src="docs/screenshots/goals.png" alt="Goals: savings goals with progress toward each target" width="200">
+</p>
+
+<p>
+  <img src="docs/screenshots/home-dark.png" alt="Home in dark mode" width="200">
+  <img src="docs/screenshots/budgets-dark.png" alt="Budgets in dark mode" width="200">
+  <img src="docs/screenshots/activity-dark.png" alt="Activity in dark mode" width="200">
+  <img src="docs/screenshots/goals-dark.png" alt="Goals in dark mode" width="200">
+</p>
+
+<sub>Light and dark themes. Sample data from <code>scripts/seed-demo.js</code>; every name and amount is made up.</sub>
+
 Built with React 19, TypeScript, Vite, React Router, TanStack Query and Radix UI. Tested with
 Vitest, Testing Library and MSW.
 
