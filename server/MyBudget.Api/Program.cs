@@ -107,6 +107,8 @@ if (OperatingSystem.IsWindows())
 
 // Injectable clock so month-boundary logic is deterministic under test.
 builder.Services.AddSingleton(TimeProvider.System);
+// Caches each user's last-synced time zone (TimeZoneSyncFilter).
+builder.Services.AddMemoryCache();
 // One protector for the whole app; EF value converters capture it, so it must not vary by instance.
 builder.Services.AddSingleton<MyBudget.Security.IFieldProtector, MyBudget.Security.DataProtectionFieldProtector>();
 builder.Services.AddScoped<MyBudget.Features.Vault.Services.UtilityAccountService>();

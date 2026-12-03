@@ -1,5 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.EntityFrameworkCore;
+using MyBudget.Common;
+using MyBudget.Data;
 
 namespace MyBudget.Api;
 
@@ -14,6 +17,8 @@ public static partial class ApiEndpoints
     public static void MapApi(this WebApplication app)
     {
         var api = app.MapGroup("/api").RequireAuthorization();
+        // Saves the browser's time zone (X-Time-Zone) on the user before any endpoint works out a date.
+        api.AddEndpointFilter<TimeZoneSyncFilter>();
 
         // Hands the SPA a request token (and sets the antiforgery cookie); it echoes the token in the
         // X-CSRF-TOKEN header on every mutation. Safe GET, no state change.
@@ -37,6 +42,14 @@ public static partial class ApiEndpoints
         MapVault(api);
         MapChangelog(api);
         MapBugReports(api);
+    }
+
+    /// <summary>Today on <paramref name="userId"/>'s calendar (their stored time zone; see <see cref="UserCalendar"/>).</summary>
+    internal static async Task<DateOnly> TodayForAsync(
+        IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock, string userId, CancellationToken ct)
+    {
+        await using var db = await dbFactory.CreateDbContextAsync(ct);
+        return await UserCalendar.TodayAsync(db, clock, userId, ct);
     }
 
     /// <summary>The caller's user id, from the authenticated principal.</summary>

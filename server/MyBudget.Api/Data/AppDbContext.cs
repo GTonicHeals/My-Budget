@@ -49,6 +49,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, IFieldProtecto
             ciphertext => ciphertext == null ? null : protector.UnprotectOrSentinel(ciphertext));
 
         builder.Entity<AppUser>().Property(u => u.Theme).HasConversion<string>().HasMaxLength(32);
+        builder.Entity<AppUser>().Property(u => u.TimeZone).HasMaxLength(Common.UserCalendar.MaxZoneIdLength);
 
         builder.Entity<Category>(e =>
         {

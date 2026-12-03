@@ -1,4 +1,6 @@
 using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using MyBudget.Data;
 using MyBudget.Features.Budgeting.Domain;
 using MyBudget.Features.Budgeting.Dtos;
 using MyBudget.Features.Budgeting.Services;
@@ -9,17 +11,17 @@ namespace MyBudget.Api;
 public static partial class ApiEndpoints
 {
     // The Reports view: category trend vs baseline, merchants, weekday pattern, this month's pace vs budget,
-    // ranked insights, plus the recurring "drip" and repeat-purchase habits. Read-only, anchored to the UTC
-    // today (not the topbar month), and read from the caller's ledger (the joint ledger for an Active partner).
+    // ranked insights, plus the recurring "drip" and repeat-purchase habits. Read-only, anchored to the
+    // ledger owner's today (not the topbar month), and read from the caller's ledger (the joint ledger for an Active partner).
     private static void MapReports(RouteGroupBuilder api)
     {
         api.MapGet("/reports", async (int? months, ClaimsPrincipal user, SpendingAnalysisService analysis,
             BudgetingService budgeting, RecurringTransactionService recurring, IJointBudgetResolver joint,
-            TimeProvider clock, CancellationToken ct) =>
+            IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock, CancellationToken ct) =>
         {
             var ledger = await joint.GetLedgerUserIdAsync(UserId(user), ct);
             var n = Math.Clamp(months ?? 6, 3, 12);
-            var asOf = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            var asOf = await TodayForAsync(dbFactory, clock, ledger, ct);
 
             var subscriptions = (await recurring.GetAllAsync(ledger, ct))
                 .Where(r => r.IsActive && r.Category?.Kind == CategoryKind.Expense)

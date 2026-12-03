@@ -1,7 +1,10 @@
 using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
 using MyBudget.Common;
+using MyBudget.Data;
 using MyBudget.Features.Savings.Dtos;
 using MyBudget.Features.Savings.Services;
+using MyBudget.Features.Sharing.Services;
 
 namespace MyBudget.Api;
 
@@ -135,12 +138,14 @@ public static partial class ApiEndpoints
         // Move funds from Checking or another goal into a goal; the goals involved must be the caller's or shared
         // with them as Editor. Domain failures are 400.
         savings.MapPost("/transfer", async (SavingsTransferRequest req, ClaimsPrincipal user,
-            ITransferService transfers, TimeProvider clock, CancellationToken ct) =>
+            ITransferService transfers, IJointBudgetResolver joint, IDbContextFactory<AppDbContext> dbFactory,
+            TimeProvider clock, CancellationToken ct) =>
         {
             if (!TryMinor(req.Amount, out var rejected))
                 return rejected!;
             var uid = UserId(user);
-            var date = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+            // Dated on the calendar of the ledger the transfer is posted to.
+            var date = await TodayForAsync(dbFactory, clock, await joint.GetLedgerUserIdAsync(uid, ct), ct);
             try
             {
                 if (req.SourceKind == TransferSourceKind.Checking)

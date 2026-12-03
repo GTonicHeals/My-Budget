@@ -7,7 +7,7 @@ using MyBudget.Tests.Infrastructure;
 
 namespace MyBudget.Tests.Budgeting;
 
-/// <summary>Lock marker for the (server-authoritative, UTC) next month. Locking never freezes the plan.</summary>
+/// <summary>Lock marker for the (server-authoritative) next month in the owner's time zone. Locking never freezes the plan.</summary>
 public class BudgetLockServiceTests : IClassFixture<SqliteInMemoryFixture>
 {
     private readonly SqliteInMemoryFixture _fx;
@@ -45,11 +45,27 @@ public class BudgetLockServiceTests : IClassFixture<SqliteInMemoryFixture>
     }
 
     [Fact]
-    public void NextMonth_rolls_over_the_year_in_utc()
+    public void NextMonth_rolls_over_the_year()
     {
-        var svc = NewService(new FixedTimeProvider(MidJune));
-        svc.NextMonth(new DateTimeOffset(2026, 12, 31, 23, 59, 0, TimeSpan.Zero)).Should().Be((2027, 1));
-        svc.NextMonth(new DateTimeOffset(2026, 1, 31, 23, 30, 0, TimeSpan.Zero)).Should().Be((2026, 2));
+        BudgetLockService.NextMonth(new DateOnly(2026, 12, 31)).Should().Be((2027, 1));
+        BudgetLockService.NextMonth(new DateOnly(2026, 1, 31)).Should().Be((2026, 2));
+    }
+
+    [Fact]
+    public async Task Next_month_follows_the_owners_time_zone()
+    {
+        // 8 pm on Jan 31 in New York: already Feb 1 in UTC, but next month is still February.
+        var svc = NewService(new FixedTimeProvider(new DateTimeOffset(2027, 2, 1, 1, 0, 0, TimeSpan.Zero)));
+        var user = await SeedUserAsync();
+        await using (var db = _fx.CreateDbContext())
+        {
+            (await db.Users.SingleAsync(u => u.Id == user)).TimeZone = "America/New_York";
+            await db.SaveChangesAsync();
+        }
+
+        var status = await svc.LockNextMonthAsync(user, true);
+
+        (status.Year, status.Month).Should().Be((2027, 2));
     }
 
     [Fact]

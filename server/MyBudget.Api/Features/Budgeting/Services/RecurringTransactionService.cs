@@ -20,7 +20,9 @@ public sealed class RecurringTransactionService(
     // Defensive cap so a misconfigured profile (e.g. far-past start date) can never loop forever.
     public const int MaxCatchUpPerProfile = 500;
 
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
+    // Each ledger's dates follow its owner's time zone.
+    private Task<DateOnly> TodayAsync(AppDbContext db, string userId, CancellationToken ct) =>
+        UserCalendar.TodayAsync(db, clock, userId, ct);
 
     public async Task<List<RecurringTransaction>> GetAllAsync(string userId, CancellationToken ct = default)
     {
@@ -46,7 +48,7 @@ public sealed class RecurringTransactionService(
         if (days <= 0) return [];
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var today = Today;
+        var today = await TodayAsync(db, userId, ct);
         var horizon = today.AddDays(days);
 
         var rows = await db.RecurringTransactions
@@ -103,8 +105,8 @@ public sealed class RecurringTransactionService(
         actorUserId ??= userId;
         var minor = ValidateAmount(input.Amount);
         ValidateFrequency(input.Frequency);
-        ValidateStartDate(input.StartDate);
         await using var db = await dbFactory.CreateDbContextAsync(ct);
+        ValidateStartDate(input.StartDate, await TodayAsync(db, userId, ct));
         await EnsureOwnCategoryAsync(db, userId, input.CategoryId, checkArchived: true, ct);
         await EnsureAllocationTargetsAsync(db, userId, actorUserId, input, checkSavings: true, checkDebt: true, ct);
 
@@ -147,7 +149,7 @@ public sealed class RecurringTransactionService(
         // Existing older items stay editable: the start-date limit applies only when the date changes.
         var scheduleChanged = input.StartDate != entity.StartDate || input.Frequency != entity.Frequency;
         if (input.StartDate != entity.StartDate)
-            ValidateStartDate(input.StartDate);
+            ValidateStartDate(input.StartDate, await TodayAsync(db, userId, ct));
         await EnsureOwnCategoryAsync(db, userId, input.CategoryId, checkArchived: input.CategoryId != entity.CategoryId, ct);
         // A goal or debt is checked only when the target changes, so an unrelated edit is never blocked by a
         // target that was archived since.
@@ -192,7 +194,7 @@ public sealed class RecurringTransactionService(
         // after today. Pausing, or toggling an item that is already in that state, moves no dates.
         if (isActive && !entity.IsActive)
         {
-            var today = Today;
+            var today = await TodayAsync(db, userId, ct);
             while (entity.NextDueDate < today)
                 entity.NextDueDate = RecurringTransaction.NextAfter(entity.NextDueDate, entity.Frequency, entity.StartDate);
         }
@@ -218,7 +220,7 @@ public sealed class RecurringTransactionService(
     /// Safe to call on every page load: it only writes when something is actually due.
     /// </summary>
     public Task<int> GenerateDueForUserAsync(string userId, CancellationToken ct = default) =>
-        GenerateAsync(r => r.UserId == userId, ct);
+        GenerateAsync(userId, ct);
 
     /// <summary>
     /// <see cref="GenerateDueForUserAsync"/> for request paths where generation is a courtesy: if another pass
@@ -238,13 +240,15 @@ public sealed class RecurringTransactionService(
         }
     }
 
-    /// <summary>Generates any transactions due across all users as of today. Used by the background pass. Returns the number created.</summary>
+    /// <summary>Generates any transactions due across all users, each as of their own today. Used by the background
+    /// pass. Returns the number created.</summary>
     public async Task<int> GenerateAllDueAsync(CancellationToken ct = default)
     {
         string[] userIds;
         await using (var db = await dbFactory.CreateDbContextAsync(ct))
         {
-            var asOf = Today;
+            // Anyone it is already this date for, anywhere; each user's own pass then applies their zone.
+            var asOf = UserCalendar.LatestToday(clock.GetUtcNow());
             userIds = await db.RecurringTransactions
                 .Where(r => r.IsActive && r.NextDueDate <= asOf)
                 .Select(r => r.UserId)
@@ -271,17 +275,17 @@ public sealed class RecurringTransactionService(
     // NextDueDate is a concurrency token, so when another pass has already advanced an item between our read
     // and our save, our (atomic) SaveChanges writes nothing and throws. We then re-read and retry once; the
     // second read sees the advanced dates and generates only what is still due.
-    private async Task<int> GenerateAsync(System.Linq.Expressions.Expression<Func<RecurringTransaction, bool>> scope, CancellationToken ct)
+    private async Task<int> GenerateAsync(string userId, CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)
         {
-            var asOf = Today;
             await using var db = await dbFactory.CreateDbContextAsync(ct);
+            var asOf = await TodayAsync(db, userId, ct);
             var due = await db.RecurringTransactions
                 .Include(r => r.Category)
                 .Include(r => r.SavingsAccount)
                 .Include(r => r.Debt)
-                .Where(scope)
+                .Where(r => r.UserId == userId)
                 .Where(r => r.IsActive && r.NextDueDate <= asOf)
                 .ToListAsync(ct);
 
@@ -482,9 +486,9 @@ public sealed class RecurringTransactionService(
     }
 
     // A missing date binds to 0001-01-01 and a typo year would flood the ledger with backfill.
-    private void ValidateStartDate(DateOnly startDate)
+    private static void ValidateStartDate(DateOnly startDate, DateOnly today)
     {
-        if (startDate == default || startDate < Today.AddYears(-1))
+        if (startDate == default || startDate < today.AddYears(-1))
             throw new RecurringTransactionException("Pick a start date within the last year.");
     }
 

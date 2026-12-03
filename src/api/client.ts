@@ -57,12 +57,23 @@ async function errorMessage(res: Response): Promise<string> {
   return GENERIC_MESSAGE;
 }
 
+/** The browser's IANA time zone; the server saves it so its month boundaries follow the user. */
+function browserTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function api<T>(
   path: string,
   opts: { method?: "GET" | "POST" | "PUT" | "DELETE"; body?: unknown } = {},
 ): Promise<T> {
   const method = opts.method ?? "GET";
   const headers: Record<string, string> = { Accept: "application/json" };
+  const timeZone = browserTimeZone();
+  if (timeZone) headers["X-Time-Zone"] = timeZone;
   const init: RequestInit = { method, credentials: "same-origin", headers };
   if (opts.body !== undefined) {
     headers["Content-Type"] = "application/json";

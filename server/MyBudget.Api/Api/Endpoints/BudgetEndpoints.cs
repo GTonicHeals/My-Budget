@@ -56,7 +56,7 @@ public static partial class ApiEndpoints
             return Results.Ok(await months.GetMonthForViewerAsync(uid, owner, year, month, ct));
         });
 
-        // The next month's Lock state (server-authoritative UTC month; auto-lock stamps lazily here). Joint
+        // The next month's Lock state (server-authoritative, in the ledger owner's time zone; auto-lock stamps lazily here). Joint
         // household: the Lock is the ledger's, so an Active partner reads (and sets) the ledger's state.
         budget.MapGet("/lock", async (ClaimsPrincipal user, BudgetLockService locks, IJointBudgetResolver joint,
             CancellationToken ct) =>

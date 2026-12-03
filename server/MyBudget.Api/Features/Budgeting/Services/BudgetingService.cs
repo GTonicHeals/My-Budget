@@ -16,9 +16,6 @@ namespace MyBudget.Features.Budgeting.Services;
 public sealed class BudgetingService(
     IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock, IBudgetNotificationWriter? notifications = null)
 {
-    // UTC calendar date: drives the current-month weekly view.
-    private DateOnly Today => DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
-
     /// <summary>
     /// Builds the spend-vs-Cap report for one month. Spend is aggregated server-side with SQL <c>SUM</c>
     /// over the integer minor-unit column, scoped to the month [first, firstOfNext) so neighbouring months
@@ -29,7 +26,8 @@ public sealed class BudgetingService(
         string userId, int year, int month, CancellationToken ct = default)
     {
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        return await BuildMonthlyReportAsync(db, userId, year, month, ct, today: Today);
+        return await BuildMonthlyReportAsync(db, userId, year, month, ct,
+            today: await UserCalendar.TodayAsync(db, clock, userId, ct));
     }
 
     /// <summary>
@@ -42,7 +40,8 @@ public sealed class BudgetingService(
         await using var db = await dbFactory.CreateDbContextAsync(ct);
         if (await LedgerAccessCheck.GetAsync(db, viewerUserId, ownerUserId, ct) == LedgerAccess.None)
             return [];
-        return await BuildMonthlyReportAsync(db, ownerUserId, year, month, ct, today: Today);
+        return await BuildMonthlyReportAsync(db, ownerUserId, year, month, ct,
+            today: await UserCalendar.TodayAsync(db, clock, ownerUserId, ct));
     }
 
     /// <remarks>
@@ -605,7 +604,7 @@ public sealed class BudgetingService(
 
     /// <summary>
     /// "Latte Factor" analyser: low-cost, high-frequency expenses grouped by exact Description over the
-    /// trailing <paramref name="daysToAnalyze"/> days (UTC today). A habit has an average cost under $25 and
+    /// trailing <paramref name="daysToAnalyze"/> days (the user's today). A habit has an average cost under $25 and
     /// at least 10 occurrences in the window. Standard expense rows only. Top 5 by annual
     /// cost; annual scales the window's spend to a year and monthly is annual / 12.
     /// </summary>
@@ -615,7 +614,7 @@ public sealed class BudgetingService(
         if (daysToAnalyze <= 0) return [];
 
         await using var db = await dbFactory.CreateDbContextAsync(ct);
-        var today = Today;
+        var today = await UserCalendar.TodayAsync(db, clock, userId, ct);
         var since = today.AddDays(-daysToAnalyze);
 
         var groups = await db.Transactions

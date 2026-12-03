@@ -34,6 +34,19 @@ describe("api client", () => {
     expect(csrf).toBeNull();
   });
 
+  test("every request carries the browser's time zone", async () => {
+    let zone: string | null = null;
+    server.use(
+      http.get("/api/thing", ({ request }) => {
+        zone = request.headers.get("X-Time-Zone");
+        return HttpResponse.json({});
+      }),
+    );
+    await api("/thing");
+    expect(zone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    expect(zone).toBeTruthy();
+  });
+
   test("POST fetches /api/antiforgery/token once and sends X-CSRF-TOKEN on every mutation, including bodyless DELETE", async () => {
     const { api: freshApi } = await freshClient();
     let tokenCalls = 0;

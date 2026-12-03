@@ -171,10 +171,10 @@ public sealed class SavingsService(IDbContextFactory<AppDbContext> dbFactory, Ti
         // return, and to the Checking the owner draws on now (the joint ledger while they are an Active partner).
         var home = await JointLedger.ResolveLedgerAsync(db, userId, ct);
         var now = clock.GetUtcNow();
-        var today = DateOnly.FromDateTime(now.UtcDateTime);
         foreach (var ledgerUser in allocatedByLedger.Keys.Append(home).Distinct())
         {
             var variance = (ledgerUser == home ? goal.CurrentBalanceMinor : 0) - allocatedByLedger.GetValueOrDefault(ledgerUser);
+            var today = await UserCalendar.TodayAsync(db, clock, ledgerUser, ct);
             await TransactionService.AddReconciliationVarianceAsync(db, ledgerUser, variance, today, now, ct, userId);
         }
 

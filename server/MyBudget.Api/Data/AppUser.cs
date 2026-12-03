@@ -21,4 +21,7 @@ public class AppUser : IdentityUser
 
     /// <summary>The Money app version (major.minor, e.g. "1.0") whose what's-new card this user last dismissed; null = never seen.</summary>
     public string? LastSeenMoneyVersion { get; set; }
+
+    /// <summary>IANA time zone the user's calendar follows (see <see cref="Common.UserCalendar"/>), synced from the browser; null = UTC.</summary>
+    public string? TimeZone { get; set; }
 }
